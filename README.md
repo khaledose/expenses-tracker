@@ -40,7 +40,9 @@ powershell -ExecutionPolicy Bypass -File scripts/connected-test.ps1
 Toolchain: AGP 8.13.2, Gradle 8.14.3, Kotlin 2.4.21, compile/target SDK 36,
 JDK 17. See `AGENTS.md` and `docs/DECISIONS.md`.
 
-The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+Installable debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
+An unsigned release APK is built at `app/build/outputs/apk/release/app-release-unsigned.apk`
+by `scripts/gradle.ps1 :app:assembleRelease`; add a signing config before distribution.
 
 ## First run
 
