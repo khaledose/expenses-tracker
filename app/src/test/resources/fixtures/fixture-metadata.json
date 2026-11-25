@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "id": "cib_credit_card_charge_en",
+      "file": "cib_credit_card_charge_en.txt",
+      "sender": "CIB",
+      "receivedAt": "2026-11-25T11:05:00+02:00"
+    },
+    {
+      "id": "cib_instapay_transfer_ar",
+      "file": "cib_instapay_transfer_ar.txt",
+      "sender": "CIB",
+      "receivedAt": "2026-11-19T15:30:00+02:00"
+    },
+    {
+      "id": "cib_debit_card_charge_ar",
+      "file": "cib_debit_card_charge_ar.txt",
+      "sender": "CIB",
+      "receivedAt": "2026-11-21T13:50:00+02:00"
+    },
+    {
+      "id": "hsbc_credit_card_use_en",
+      "file": "hsbc_credit_card_use_en.txt",
+      "sender": "HSBC",
+      "receivedAt": "2026-11-23T14:15:00+02:00"
+    }
+  ]
+}

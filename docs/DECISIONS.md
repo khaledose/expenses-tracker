@@ -54,3 +54,44 @@ Revisit when the project can move to AGP 9 / Hilt 2.60+.
 Kotlin 2.4.21 emits an informational warning that Gradle 8.14.3 will become unsupported
 in Kotlin 2.5.0 (minimum 8.14.4). Gradle remains at the planned `8.14.3`; the warning does
 not affect the build.
+
+## Phase 1 — SQLCipher 4.20.0 API
+
+The artifact `net.zetetic:sqlcipher-android:4.20.0` was inspected from the resolved AAR.
+It does not expose the old `SQLiteDatabase.loadLibs(context)` entry point. The supported
+flow, verified by `javap` against the AAR and exercised by an on-device test, is:
+
+- `System.loadLibrary("sqlcipher")` once before opening the database;
+- `net.zetetic.database.sqlcipher.SupportOpenHelperFactory(byte[])` with a 32-byte
+  passphrase passed to `Room.databaseBuilder(...).openHelperFactory(...)`.
+
+The passphrase is generated with `SecureRandom`, stored as AES-256-GCM ciphertext in a
+private SharedPreferences file, and the wrapping key is non-exportable in
+`AndroidKeyStore`. `fallbackToDestructiveMigration()` is intentionally absent.
+
+## Phase 1 — DataStore tests on Windows
+
+`androidx.datastore` 1.3.0 writes by renaming a `.tmp` file over the target. On Windows
+`File.renameTo` cannot replace an existing file, so the second write in a JVM unit test
+fails with:
+
+```text
+java.io.IOException: Unable to rename ...settings.preferences_pb.tmp to ...settings.preferences_pb
+```
+
+Unit tests therefore exercise `SettingsRepository` against an in-memory DataStore fake.
+Real file-backed persistence is covered by `SettingsDataStoreInstrumentationTest` on the
+emulator (connected tests). No production behavior depends on the fake.
+
+## Phase 1 — Default local model id
+
+The plan does not pin an exact local model filename. `ParserSettings` defaults to the
+stable identifier `Qwen3-0.6B`; Phase 3 can map that id to the downloaded `.litertlm`
+file and its SHA-256 without a settings migration.
+
+## Phase 1 — raw SMS retention foreign key
+
+`transactions.rawSmsId` is nullable and uses `ON DELETE SET NULL` rather than CASCADE.
+The raw SMS body is retained only for audit/reparse and may be purged by a later retention
+policy; parsed transactions and their outbox rows must survive that purge. Covered by
+`DatabaseDaoTest.deletingRawSmsRetainsTransactionAndNullsReference`.
