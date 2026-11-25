@@ -1,0 +1,102 @@
+# Phase Map
+
+Each phase runs in a fresh subagent session. The orchestrator validates the build, tests, and diff before accepting it. A phase that exceeds its budget must write `docs/handover/<phase>.md` and stop; a fresh agent continues.
+
+## Phase 0 — Scaffold
+
+Deliverable:
+
+- Gradle Kotlin DSL project, single `:app` module.
+- Version catalog, wrapper, `local.properties`, scripts, `.gitignore`.
+- Hilt application, minimal Compose setup screen, theme.
+- Manifest permissions and LiteRT GPU native-library declarations.
+- Dependency graph for Room/SQLCipher, WorkManager, DataStore, OkHttp/serialization, LiteRT.
+- Smoke tests.
+
+Acceptance: `assembleDebug` and `testDebugUnitTest` pass, APK exists.
+
+## Phase 1 — Domain, database, configuration
+
+Deliverable:
+
+- Domain enums/models.
+- Room entities/DAOs/database with SQLCipher + Keystore passphrase.
+- Outbox entity/DAO.
+- DataStore settings repository and secret store.
+- Bank config asset loader with CIB/HSBC, exact senders, templates.
+- Four fixture resources.
+- Unit tests for models, config, DAO behavior where feasible.
+
+Acceptance: build + tests pass. SQLCipher schema v1 is created. No parser/sync logic yet.
+
+## Phase 2 — Deterministic parsing
+
+Deliverable:
+
+- Arabic/English normalization.
+- Template detection and rule parsers for CIB credit, CIB debit, CIB InstaPay, HSBC credit.
+- Time fallback, direction, currency, balance exclusion, category map.
+- Shared LLM prompt builder, response DTO, validator, merge layer (no network/engine).
+- Fixture tests for all four plus synthetic variants.
+
+Acceptance: exact canonical records for four fixtures; all edge tests pass.
+
+## Phase 3 — LLM providers
+
+Deliverable:
+
+- `LlmParser`, `LlmRouter`, provider config snapshot.
+- OpenAI-compatible client: models list, chat completions, JSON fallback, timeouts, one retry, MockWebServer tests.
+- LiteRT-LM local provider, model download/checksum/status manager, RAM gate, engine lifecycle.
+- Key loading from secret store; no key leakage.
+- Tests for routing, fallback, request/response, errors.
+
+Acceptance: build + tests pass. Remote flow covered by MockWebServer. Local provider compiles; device/model runtime is validated in Phase 7.
+
+## Phase 4 — SMS ingestion and processing
+
+Deliverable:
+
+- Manifest receiver and exact allowlist.
+- Multipart SMS handling, timestamp, fingerprint, raw insert.
+- OTP/promo prefilter.
+- `ProcessSmsWorker` rule/LLM pipeline and atomic transaction + outbox insert.
+- WorkManager Hilt wiring.
+- Receiver/worker tests using Robolectric/fakes.
+
+Acceptance: injecting the four fixtures creates correct transactions and pending outbox rows; duplicates do not create duplicates.
+
+## Phase 5 — Sync
+
+Deliverable:
+
+- Sync API client with configurable base URL/token.
+- Outbox state machine, batching, idempotency, per-item results.
+- One-time + periodic workers, network constraint, connectivity callback.
+- Retry/backoff, 401 pause, 409 success, blocked items.
+- MockWebServer tests and offline/online tests.
+
+Acceptance: offline rows sync when online; server 500 retries; 400 blocks only that item; no duplicates after retry.
+
+## Phase 6 — Setup/settings UI
+
+Deliverable:
+
+- Compose setup screen: SMS permission, parser mode, local model management, remote URL/key/model/consent/test, sync URL/token/test, status counts, debug reparse/sync.
+- API keys masked; no raw SMS display.
+- ViewModels and validation.
+- Instrumentation tests for the main flows.
+
+Acceptance: app launches to setup; provider switch and configuration persist; permission flow works on emulator.
+
+## Phase 7 — Integration, hardening, validation
+
+Deliverable:
+
+- End-to-end instrumentation: synthetic SMS → transaction → mock sync; offline/online; restart.
+- SQLCipher reopen, WorkManager wiring, APK install/launch.
+- Fix all findings.
+- README, privacy notice, Play policy notes, final test report.
+- Final `assembleDebug`, unit tests, connected tests.
+
+Acceptance: all gates pass; final report lists exact commands/results and remaining known limitations.

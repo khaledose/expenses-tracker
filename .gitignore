@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+.idea/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+*.hprof
+*.litertlm
+models/
+app/src/main/assets/models/
+.DS_Store
+Thumbs.db
