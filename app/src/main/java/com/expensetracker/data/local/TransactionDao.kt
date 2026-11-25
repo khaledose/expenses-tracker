@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.expensetracker.domain.model.ParseStatus
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TransactionDao {
@@ -24,6 +25,9 @@ interface TransactionDao {
 
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM transactions")
+    fun observeCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM transactions WHERE parseStatus = :parseStatus")
     suspend fun countByParseStatus(parseStatus: ParseStatus): Int

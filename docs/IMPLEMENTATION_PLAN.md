@@ -229,11 +229,12 @@ One repair retry, then rules fallback.
 ### Fallback order
 
 1. Selected provider.
-2. If remote fails and a local model is usable, local LLM.
-3. Rules.
-4. Save partial/failed; raw SMS retained.
+2. Rules fallback.
+3. Save partial/failed; raw SMS retained.
 
-Local selection must never silently call remote.
+A remote failure does not silently switch to the local model: that would make the
+persisted provider metadata inaccurate. Local selection must never silently call
+remote.
 
 ## SMS ingestion
 

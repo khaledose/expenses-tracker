@@ -33,7 +33,12 @@ interface DeviceCapabilityGate {
 
 object DeviceCapabilityRules {
 
-    const val MIN_TOTAL_RAM_BYTES: Long = 4L * 1024 * 1024 * 1024
+    /**
+     * Android reports less than the nominal RAM (a 4 GB phone typically
+     * reports ~3.7-3.9 GiB), so the gate uses 3.5 GiB to represent a nominal
+     * 4 GB device. Devices that still OOM fall back to rules.
+     */
+    const val MIN_TOTAL_RAM_BYTES: Long = 3_758_096_384L // 3.5 GiB
     const val PREFERRED_TOTAL_RAM_BYTES: Long = 6L * 1024 * 1024 * 1024
 
     fun assess(

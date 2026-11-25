@@ -17,6 +17,8 @@ import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionDraft
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 
 /**
  * Storage entry point for the ingestion pipeline.
@@ -165,6 +167,27 @@ class TransactionRepository(
         synced = outboxDao.countByState(OutboxState.SYNCED),
         blocked = outboxDao.countByState(OutboxState.BLOCKED),
     )
+
+    /**
+     * Room invalidates this query whenever raw SMS, transactions, or outbox
+     * rows change, so the setup screen reflects ingestion and sync without an
+     * explicit refresh while it is open.
+     */
+    override fun observeCounts(): Flow<SetupCounts> = combine(
+        transactionDao.observeCount(),
+        rawSmsDao.observeCount(),
+        outboxDao.observeCountByState(OutboxState.PENDING),
+        outboxDao.observeCountByState(OutboxState.SYNCED),
+        outboxDao.observeCountByState(OutboxState.BLOCKED),
+    ) { transactions, rawSms, pending, synced, blocked ->
+        SetupCounts(
+            transactions = transactions,
+            rawSms = rawSms,
+            pending = pending,
+            synced = synced,
+            blocked = blocked,
+        )
+    }
 
     companion object {
         const val DEFAULT_BATCH_SIZE: Int = 50

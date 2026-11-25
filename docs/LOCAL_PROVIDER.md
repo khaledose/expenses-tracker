@@ -48,7 +48,8 @@ val text = reply.toString() // delegates to Contents.toString()
 ## Device gating
 
 - 64-bit device.
-- At least 4 GB RAM, preferably 6 GB. Skip local inference on `isLowRamDevice`.
+- At least a nominal 4 GB RAM, preferably 6 GB. Android reports a 4 GB device as
+  roughly 3.7–3.9 GiB, so the gate uses 3.5 GiB and still rejects `isLowRamDevice`.
 - Catch `OutOfMemoryError` / native init failures and fall back to rules.
 - The model card reports roughly 1.5-2.1 GB peak RSS; the emulator should be given
   at least 4 GB RAM for manual runtime validation.
@@ -57,7 +58,8 @@ val text = reply.toString() // delegates to Contents.toString()
 
 - Local selected + model ready: local only. Never call remote.
 - Local selected + model unavailable: rules only.
-- Remote selected: remote; on failure, use local if ready, otherwise rules.
+- Remote selected: remote; on failure, rules. It does not silently switch to local,
+  because that would misreport provider metadata.
 - Remote requires matching consent host + key + model; never silently bypass consent.
 - The rule parser remains authoritative for numeric/date/direction fields.
 

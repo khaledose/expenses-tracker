@@ -24,6 +24,7 @@ import com.expensetracker.testing.MainDispatcherRule
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +115,24 @@ class SettingsViewModelTest {
             assertEquals(statusStore.counts, state.counts)
             assertNotNull(state.deviceCapability)
             assertEquals(1, modelManager.refreshCalls)
+        }
+
+    @Test
+    fun observedCountsUpdateWithoutManualRefresh() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            assertEquals(SetupCounts(), viewModel.uiState.value.counts)
+
+            statusStore.counts = SetupCounts(
+                transactions = 5,
+                rawSms = 5,
+                pending = 1,
+                synced = 4,
+                blocked = 0,
+            )
+            advanceUntilIdle()
+
+            assertEquals(statusStore.counts, viewModel.uiState.value.counts)
         }
 
     @Test
@@ -432,7 +451,13 @@ private class FakeDeviceCapabilityGate :
 }
 
 private class FakeSetupStatusStore : SetupStatusStore {
-    var counts: SetupCounts = SetupCounts()
+    private val countsFlow = MutableStateFlow(SetupCounts())
+
+    var counts: SetupCounts
+        get() = countsFlow.value
+        set(value) {
+            countsFlow.value = value
+        }
     var error: Exception? = null
     var reads: Int = 0
 
@@ -441,6 +466,8 @@ private class FakeSetupStatusStore : SetupStatusStore {
         error?.let { throw it }
         return counts
     }
+
+    override fun observeCounts(): Flow<SetupCounts> = countsFlow
 }
 
 private class FakeSyncScheduler : SyncScheduler {

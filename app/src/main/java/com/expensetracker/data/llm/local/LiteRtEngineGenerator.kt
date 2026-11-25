@@ -160,12 +160,15 @@ class LiteRtEngineGenerator(
         }
     }
 
-    private fun conversationConfig(systemPrompt: String): ConversationConfig =
+    internal fun conversationConfig(systemPrompt: String): ConversationConfig =
         ConversationConfig(
             systemInstruction = Contents.of(systemPrompt),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0),
             maxOutputToken = MAX_OUTPUT_TOKENS,
             thinkingConfig = ThinkingConfig(false),
+            // LiteRT-LM rejects ResponseFormat.json unless this opt-in is set;
+            // without it every local parse fails after the engine loads.
+            enableResponseFormat = true,
         )
 
     private fun markUnavailable() {

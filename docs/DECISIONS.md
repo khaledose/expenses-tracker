@@ -330,4 +330,26 @@ the URL text changes. "Test connection" saves first and then calls
 uses the saved settings and saved key. Device model download remains a
 foreground, keep-app-open operation for this phase.
 
+## Phase 7A — LiteRT-LM response-format opt-in
+
+LiteRT-LM 0.20.0 rejects `ResponseFormat.json(schema)` unless the conversation was
+created with `ConversationConfig.enableResponseFormat = true`. Without it, every
+local parse throws `IllegalArgumentException` after the engine loads, the pipeline
+correctly falls back to rules, and local mode silently never enriches anything.
+`LiteRtEngineGenerator` now sets the flag. The issue only appears on a real engine,
+so it is covered by `LocalLlmEngineInstrumentationTest` (configuration assertion plus
+a real inference with the downloaded model) rather than a JVM test; the LiteRT-LM
+classes are compiled for a newer JVM than the unit-test runtime.
+
+## Phase 7A — live setup counts
+
+The setup screen originally loaded status counts only on init, resume, and explicit
+refresh. A transaction arriving while the screen was open left the counts stale, which
+made the status acceptance criterion depend on a manual tap. `SetupStatusStore` now
+exposes `observeCounts()`. `TransactionRepository` implements it with Room `Flow`
+counts over `transactions`, `raw_sms`, and `outbox`; `SettingsViewModel` collects it on
+the injected IO dispatcher. The manual refresh remains as a fallback. The interface has
+a default one-shot flow so existing test fakes stay simple. This adds no schema or
+contract change to the sync payload.
+
 

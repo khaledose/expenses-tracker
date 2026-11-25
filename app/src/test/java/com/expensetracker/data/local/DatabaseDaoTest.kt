@@ -14,7 +14,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -61,6 +63,41 @@ class DatabaseDaoTest {
         assertEquals(-1L, rawSmsDao.insert(entity.copy(sender = "OTHER")))
         assertEquals(1, rawSmsDao.count())
         assertEquals(entity.sender, rawSmsDao.findByFingerprint("same-fingerprint")?.sender)
+    }
+
+    @Test
+    fun observedCountsReactToNewRows() = runBlocking {
+        val rawSmsId = rawSmsDao.insert(rawSms())
+        assertEquals(
+            1,
+            withTimeout(5_000) {
+                rawSmsDao.observeCount().first { it == 1 }
+            },
+        )
+        val transactionId = UUID.randomUUID().toString()
+        transactionDao.insert(transaction(id = transactionId, rawSmsId = rawSmsId))
+        assertEquals(
+            1,
+            withTimeout(5_000) {
+                transactionDao.observeCount().first { it == 1 }
+            },
+        )
+        outboxDao.insert(
+            OutboxEntity(
+                transactionId = transactionId,
+                state = OutboxState.PENDING,
+                attemptCount = 0,
+                lastError = null,
+                nextAttemptAt = null,
+                createdAt = Instant.parse("2026-11-25T09:05:00Z"),
+            ),
+        )
+        assertEquals(
+            1,
+            withTimeout(5_000) {
+                outboxDao.observeCountByState(OutboxState.PENDING).first { it == 1 }
+            },
+        )
     }
 
     @Test

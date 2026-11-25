@@ -1,5 +1,8 @@
 package com.expensetracker.data.repository
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+
 /**
  * Aggregate, non-content counts for the setup screen.
  *
@@ -20,4 +23,10 @@ data class SetupCounts(
  */
 interface SetupStatusStore {
     suspend fun setupCounts(): SetupCounts
+
+    /**
+     * Live aggregate counts. The default keeps simple test fakes working; the
+     * Room-backed repository overrides it with database-observation flows.
+     */
+    fun observeCounts(): Flow<SetupCounts> = flow { emit(setupCounts()) }
 }

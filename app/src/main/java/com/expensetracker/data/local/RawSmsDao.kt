@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RawSmsDao {
@@ -23,4 +24,7 @@ interface RawSmsDao {
 
     @Query("SELECT COUNT(*) FROM raw_sms")
     suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM raw_sms")
+    fun observeCount(): Flow<Int>
 }

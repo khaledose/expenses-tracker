@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.expensetracker.domain.model.OutboxState
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface OutboxDao {
@@ -64,6 +65,9 @@ interface OutboxDao {
 
     @Query("SELECT COUNT(*) FROM outbox WHERE state = :state")
     suspend fun countByState(state: OutboxState): Int
+
+    @Query("SELECT COUNT(*) FROM outbox WHERE state = :state")
+    fun observeCountByState(state: OutboxState): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM outbox")
     suspend fun count(): Int

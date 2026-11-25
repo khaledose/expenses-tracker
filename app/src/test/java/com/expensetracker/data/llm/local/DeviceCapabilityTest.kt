@@ -12,7 +12,7 @@ class DeviceCapabilityTest {
     private val sixGb = DeviceCapabilityRules.PREFERRED_TOTAL_RAM_BYTES
 
     @Test
-    fun a64BitDeviceWithExactlyFourGbIsSupportedButNotPreferred() {
+    fun a64BitDeviceAtTheMinimumIsSupportedButNotPreferred() {
         val assessment = DeviceCapabilityRules.assess(
             is64Bit = true,
             totalRamBytes = fourGb,
@@ -58,7 +58,7 @@ class DeviceCapabilityTest {
     }
 
     @Test
-    fun aDeviceBelowFourGbIsRejected() {
+    fun aDeviceBelowTheNominalFourGbFloorIsRejected() {
         val assessment = DeviceCapabilityRules.assess(
             is64Bit = true,
             totalRamBytes = fourGb - 1,
