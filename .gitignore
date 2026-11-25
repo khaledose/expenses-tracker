@@ -9,6 +9,8 @@ local.properties
 *.hprof
 *.litertlm
 models/
+__pycache__/
+*.pyc
 app/src/main/assets/models/
 .DS_Store
 Thumbs.db

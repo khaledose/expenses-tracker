@@ -125,3 +125,38 @@ Provider error bodies are read only to classify a 400/422 compatibility probe. T
 never logged, never persisted, and never included in a `RemoteCallError` message. The model
 response itself is returned as raw text (or an empty-envelope typed error) so Phase 2's
 `LlmResponseParser`/`LlmFieldValidator` remain the only validators.
+
+## Phase 3B — local inference is CPU-only
+
+`LiteRtEngineGenerator` always uses `Backend.CPU()`. The subphase brief explicitly prefers
+predictable background behaviour over GPU speed, and a GPU/OpenCL initialization failure can
+stall the process on unsupported devices. A GPU attempt can be added later behind the same
+`LiteRtGenerator` boundary; it must catch initialization failure and retry with CPU. The
+emulator has no useful OpenCL path, so Phase 7 validates CPU inference.
+
+## Phase 3B — no local fallback after a remote failure
+
+When `ParserType.REMOTE` is selected, `LlmRouter` returns only a `RemoteLlmParser`. Consent,
+key, and model checks remain inside that parser. A remote failure propagates, `ParserPipeline`
+catches it, and the deterministic rules result is used (`RULES_FALLBACK`). Falling back to the
+local model inside the same parse would either lose the real provider metadata or require a
+second merge pass; Phase 3B therefore treats rules as the only safe fallback. If this changes,
+the router must return a composite parser that reports the provider that actually answered.
+
+## Phase 3B — model deletion releases the engine without a Hilt cycle
+
+`DefaultLocalModelManager.delete()` must release a loaded LiteRT engine, but the generator
+also depends on the manager for the verified model path. Both inject a singleton
+`LocalEngineRegistry`; the generator registers a `release()` hook and the manager invokes it
+before deleting files. `release()` closes the engine but allows lazy re-initialization after
+a later download, while `close()` permanently shuts the generator's executor down.
+
+## Phase 3B — download storage headroom
+
+The downloader requires the remaining bytes plus 32 MiB of free space before starting or
+resuming. This covers filesystem metadata and avoids filling the device exactly to zero.
+Storage, HTTP, network, size, checksum, and IO failures are typed in `LocalModelError`; no
+response body is ever retained. A network/IO interruption keeps the `.part` for resume; a
+size or checksum failure deletes it so a corrupt artifact can never be promoted. The
+`.sha256` sidecar is written only after a successful atomic rename, and startup trusts the
+sidecar plus exact size instead of re-hashing 343 MB on every process start.
