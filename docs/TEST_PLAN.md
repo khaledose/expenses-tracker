@@ -1,0 +1,68 @@
+# End-to-End Test Plan (Phase 7)
+
+## Prerequisites
+
+- Emulator `expenses_api34` running; increase RAM to 4 GB for local-model testing.
+- `adb` at `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
+- Install the debug APK.
+- Grant SMS permission:
+
+```powershell
+adb shell pm grant com.expensetracker android.permission.RECEIVE_SMS
+```
+
+- Start the local mocks:
+
+```powershell
+python tools/mock_sync_server.py --port 8080 --token dev-token
+python tools/mock_openai_server.py --port 11434 --token dev-key
+adb reverse tcp:8080 tcp:8080
+adb reverse tcp:11434 tcp:11434
+```
+
+## Rule-only path (no model yet)
+
+1. Launch the app.
+2. In settings choose On-device; model not downloaded -> rules fallback.
+3. Send a locked CIB fixture:
+
+```powershell
+adb emu sms send CIB "Your credit card ending with#4017 was charged for EGP 87.21 at Flash Technolog on 25/11/26  at 11:02. Card available limit is EGP  160498.61. For more details, please visit https://cib.eg/mb"
+```
+
+4. Verify one transaction and one pending sync row in the status UI.
+5. Verify no body content appears in logcat or sync payload.
+
+## Remote parser path
+
+1. Set base URL `http://127.0.0.1:11434/v1`, key `dev-key`, model `mock-parser`.
+2. Confirm the consent checkbox; save.
+3. Use "Fetch models" and "Test connection".
+4. Send the CIB debit-card fixture. Rules classify PayPal as OTHER, so the
+   remote parser is consulted and returns SHOPPING.
+5. Verify the transaction's category and that the mock server received a request.
+
+## Sync path
+
+1. Set sync base URL `http://127.0.0.1:8080/v1`, token `dev-token`.
+2. Tap manual sync or wait for the one-time/periodic worker.
+3. Verify mock server accepted the transaction and outbox is SYNCED.
+4. Turn airplane mode on, send another fixture, verify it stays PENDING, then
+   restore network and verify automatic sync.
+
+## Local model path
+
+1. Use an AVD with >= 4 GB RAM or a physical device.
+2. Download the model from settings; verify progress and checksum success.
+3. Send the CIB debit-card fixture; verify local inference returns a category.
+4. If the model fails to initialize, verify the app still stores the rules result
+   and marks the parse as fallback/partial rather than crashing.
+
+## Regression
+
+- All four fixtures.
+- Duplicate SMS delivery creates no duplicate transaction.
+- Unknown sender and OTP are ignored.
+- App restart retains pending outbox and retries.
+- SQLCipher DB reopens.
+- Unit, connected, and lint/build gates.
