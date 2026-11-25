@@ -108,7 +108,7 @@ See `docs/SAMPLES.md`. Four fixtures must pass exactly:
 All canonical fields above plus:
 
 - `id` (client-generated UUID; sync idempotency key)
-- `rawSmsId`
+- `rawSmsId` nullable — becomes null if the encrypted raw SMS is purged by retention policy
 - `serverId` nullable
 - `createdAt`, `updatedAt`
 
