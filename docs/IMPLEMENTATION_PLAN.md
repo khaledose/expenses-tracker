@@ -245,14 +245,14 @@ Local selection must never silently call remote.
   - exact allowlist;
   - discard OTP/promotional messages early;
   - SHA-256 fingerprint;
-  - insert raw SMS;
-  - enqueue `ProcessSmsWorker`.
+  - insert the encrypted raw SMS first and enqueue `ProcessSmsWorker` with only the raw row id.
 - `ProcessSmsWorker`:
-  - idempotent;
-  - detect template, rule parse;
+  - idempotent; if the raw row already has a transaction, stop;
+  - load raw SMS, detect template, rule parse;
   - LLM only if needed (unknown template, missing merchant, ambiguous category);
-  - merge, store transaction + outbox atomically;
+  - merge and persist transaction + outbox atomically against the existing raw row;
   - enqueue sync.
+- A parse failure leaves the encrypted raw SMS row unprocessed for a later reparse. The receiver must not put message bodies into WorkManager input data, which is not SQLCipher-encrypted.
 - WorkManager Hilt integration; remove default initializer.
 
 ## Sync
