@@ -134,13 +134,16 @@ class TransactionRepositoryTest {
         repository.markBlocked(second.id, "422")
         repository.markRetry(third.id, "timeout", now.plusSeconds(120))
 
-        val pendingNow = repository.pendingOutbox(now)
+        val pendingNow = repository.pendingOutbox(now, TransactionRepository.DEFAULT_BATCH_SIZE)
         assertEquals(listOf(first.id), pendingNow.map { it.transactionId })
 
         repository.markRetry(first.id, "timeout", now.plusSeconds(60))
-        assertTrue(repository.pendingOutbox(now).isEmpty())
+        assertTrue(repository.pendingOutbox(now, TransactionRepository.DEFAULT_BATCH_SIZE).isEmpty())
 
-        val dueLater = repository.pendingOutbox(now.plusSeconds(60))
+        val dueLater = repository.pendingOutbox(
+            now.plusSeconds(60),
+            TransactionRepository.DEFAULT_BATCH_SIZE,
+        )
         assertEquals(listOf(first.id), dueLater.map { it.transactionId })
         assertEquals(1, dueLater.single().attemptCount)
         assertEquals("timeout", dueLater.single().lastError)

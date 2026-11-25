@@ -226,3 +226,79 @@ LLM failure falls back to rules.
 `SyncScheduler` is an interface bound to `NoOpSyncScheduler` in Phase 4. Phase 5
 replaces that single binding; no networking is present.
 
+## Phase 5 — no Room schema change
+
+`transactions.serverId` already existed in the Phase 1 schema. Phase 5 adds only
+`TransactionDao.updateServerId` and a `TransactionRepository.markSynced`
+overload that writes the server id and the outbox state in one transaction. The
+schema version stays `1`; the exported schema is unchanged.
+
+`SyncStore` is a narrow interface implemented by `TransactionRepository`. It
+keeps the engine independent of Room and lets unit tests cover impossible states
+(such as an outbox row whose transaction has vanished).
+
+## Phase 5 — sync endpoint normalization
+
+`SyncEndpointParser` mirrors `RemoteEndpointParser`:
+
+- blank disables sync and maps to `NotConfigured` (no request);
+- only http/https with a real host; credentials, query, and fragment are
+  rejected;
+- cleartext is allowed only in debug builds and only for loopback hosts, so the
+  release APK remains TLS-only;
+- an empty/root base path becomes `/v1/transactions:batch`, a path ending in
+  `/v1` (or any custom prefix) gets `/transactions:batch` appended, and a full
+  `.../transactions:batch` URL is accepted unchanged.
+
+The sync client uses its own OkHttp instance (15 s connect, 30 s read, 60 s
+call, no redirects, no connection-retry) so it cannot share cookies, timeouts,
+or headers with the LLM clients.
+
+## Phase 5 — outbox status semantics
+
+- `2xx` per-item accepted -> `SYNCED` plus `transactions.serverId`;
+- `409` -> the whole batch is treated as accepted (server upserts on
+  `clientId`);
+- `401/403` -> `AuthFailure`; rows are untouched and the worker returns success
+  so it waits for the periodic/manual retry instead of hot-looping;
+- whole-batch `400/422` -> each item is retried once in its own request;
+  an item rejected again is `BLOCKED` with `HTTP_400`/`HTTP_422`;
+- retryable per-item rejection -> `PENDING` with exponential `nextAttemptAt`
+  (60 s doubling, capped at 1 h);
+- missing per-item result -> retried with the same backoff and `NO_RESULT`;
+- `408/425/5xx`, timeouts, IO, and malformed `2xx` bodies -> transient; rows are
+  untouched and WorkManager backs off;
+- `429` -> each row gets `nextAttemptAt = now + Retry-After` (default 60 s,
+  capped at 30 min) and the run is transient.
+
+`lastError` only ever stores a short, sanitized identifier-shaped code; response
+bodies, URLs, and secrets are never persisted or logged.
+
+The engine holds a `Mutex`; a concurrent caller returns `Completed` because the
+active run already owns the queue. A run processes at most five batches of 50 and
+returns `HasMore` if due rows remain.
+
+## Phase 5 — scheduling and connectivity
+
+`WorkManagerSyncScheduler` enqueues unique one-time work `sync-now`
+(`KEEP`, `CONNECTED`, exponential backoff from 10 s) and unique periodic work
+`sync-periodic` (15 minutes, `CONNECTED`, `KEEP`). Neither carries input data:
+all state is in the encrypted outbox.
+
+`SyncWorker` maps `Completed`/`NotConfigured`/`AuthFailure` to success,
+`Transient`/`HasMore` to `Result.retry()`, and unexpected exceptions to retry.
+
+`ExpensesTrackerApp.onCreate` installs the periodic work and starts
+`ConnectivityMonitor`, which uses `registerDefaultNetworkCallback` and schedules
+an immediate sync only when the network has both `INTERNET` and `VALIDATED`
+capabilities. This is a while-process-alive optimization; WorkManager remains
+the durable path. No foreground service is used.
+
+The payload contains exactly: `clientId`, `occurredAt`, `occurredOn`,
+`timePrecision`, `bankCode`, `merchant`, `amountMinor`, `currency`, `direction`,
+`category`, `channel`, `reference`, `parserVersion`. `occurredAt` is formatted in
+`Africa/Cairo` with seconds (`2026-11-25T11:02:00+02:00`). Raw SMS, card/account
+suffixes, API keys, the sync token, confidence, and `serverId` never leave the
+device.
+
+

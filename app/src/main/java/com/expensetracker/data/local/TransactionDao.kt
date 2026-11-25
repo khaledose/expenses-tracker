@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.expensetracker.domain.model.ParseStatus
+import java.time.Instant
 
 @Dao
 interface TransactionDao {
@@ -14,6 +15,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun findById(id: String): TransactionEntity?
+
+    @Query("UPDATE transactions SET serverId = :serverId, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateServerId(id: String, serverId: String, updatedAt: Instant): Int
 
     @Query("SELECT * FROM transactions WHERE rawSmsId = :rawSmsId ORDER BY createdAt DESC LIMIT 1")
     suspend fun findByRawSmsId(rawSmsId: Long): TransactionEntity?

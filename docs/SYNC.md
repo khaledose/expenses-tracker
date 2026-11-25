@@ -78,7 +78,9 @@ Server upserts by `(user, clientId)`.
 
 ## Scheduling
 
-- `SyncScheduler.scheduleNow()` unique one-time work.
+- `SyncScheduler.scheduleNow()` unique one-time work using `APPEND_OR_REPLACE`:
+  a transaction inserted while a sync is already running gets a follow-up run
+  instead of waiting for the periodic worker.
 - `ensurePeriodic()` unique periodic work, 15-minute minimum.
 - `ConnectivityMonitor` uses `registerDefaultNetworkCallback` with validated
   internet; triggers immediate sync while the process is alive.
