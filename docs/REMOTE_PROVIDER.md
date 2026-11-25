@@ -81,6 +81,8 @@ parts. Never trust the response; pass it through the shared JSON extractor and v
 
 - The API key is loaded from `SecretStore` at call time; never put it in the settings
   object, Room, logs, URLs, or sync requests.
-- Remote parsing requires `ParserSettings.consentHost` to match the normalized host.
+- Remote parsing requires `ParserSettings.consentHost` to match the normalized endpoint
+  origin (`scheme://host[:port]`). A legacy host-only value is accepted only for HTTPS on
+  the default port, so scheme or port changes cannot silently reuse consent.
 - OTP/promotional messages are filtered before this client is called.
 - Test connection uses a synthetic message, not a stored user SMS.

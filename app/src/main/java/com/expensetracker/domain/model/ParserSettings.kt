@@ -4,6 +4,11 @@ package com.expensetracker.domain.model
  * Non-secret parser and sync configuration. API keys and sync tokens live in
  * [com.expensetracker.data.secret.SecretStore] and are deliberately absent
  * from this model.
+ *
+ * [consentHost] stores the remote endpoint origin (`scheme://host[:port]`) that
+ * the user approved, so scheme or port changes cannot silently reuse consent.
+ * The remote provider accepts a legacy host-only value only for the canonical
+ * HTTPS default-port origin.
  */
 data class ParserSettings(
     val parserType: ParserType = ParserType.LOCAL,

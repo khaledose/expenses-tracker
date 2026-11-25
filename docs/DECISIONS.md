@@ -95,3 +95,33 @@ file and its SHA-256 without a settings migration.
 The raw SMS body is retained only for audit/reparse and may be purged by a later retention
 policy; parsed transactions and their outbox rows must survive that purge. Covered by
 `DatabaseDaoTest.deletingRawSmsRetainsTransactionAndNullsReference`.
+
+## Phase 3A — remote consent is stored as an origin
+
+`ParserSettings.consentHost` keeps its name (no Room/DataStore migration), but Phase 6 must
+store the normalized origin from `RemoteEndpoint.consentOrigin`
+(`https://host` or `https://host:port`). The remote parser compares origins, so changing
+`http`↔`https` or the port invalidates consent. A legacy host-only value is accepted only
+for the canonical HTTPS default port and never for HTTP or a custom port.
+
+## Phase 3A — structured-output compatibility probing
+
+The client has no provider registry. For `AUTO` it walks JSON Schema → `json_object` →
+none, then caches the working mode per normalized endpoint + model id. A 400/422 with an
+error body mentioning `temperature`/`max_completion_tokens` (or an unrecognized body) first
+retries once without those optional fields; a body mentioning `response_format`/
+`json_schema` advances the structured mode instead. Capabilities are in-memory only and
+reset on process death. Transient statuses (408/409/425/429/5xx/timeouts) get exactly one
+retry; `Retry-After` is honored up to 30 s.
+
+Cleartext HTTP is rejected by `RemoteEndpointParser` unless the caller passes the debug
+flag, and then only for loopback hosts. `app/src/debug` adds a loopback-only network
+security config so that exception is usable on a device; release builds inherit Android's
+TLS-only default.
+
+## Phase 3A — remote error bodies
+
+Provider error bodies are read only to classify a 400/422 compatibility probe. They are
+never logged, never persisted, and never included in a `RemoteCallError` message. The model
+response itself is returned as raw text (or an empty-envelope typed error) so Phase 2's
+`LlmResponseParser`/`LlmFieldValidator` remain the only validators.
