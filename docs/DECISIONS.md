@@ -160,3 +160,69 @@ response body is ever retained. A network/IO interruption keeps the `.part` for 
 size or checksum failure deletes it so a corrupt artifact can never be promoted. The
 `.sha256` sidecar is written only after a successful atomic rename, and startup trusts the
 sidecar plus exact size instead of re-hashing 343 MB on every process start.
+
+## Phase 4 — no Room schema change
+
+The Phase 1 schema already had everything ingestion needs: a unique
+`raw_sms.fingerprint`, nullable `raw_sms.bankId`, `transactions.rawSmsId` with
+`ON DELETE SET NULL`, and a unique `outbox.transactionId`. Phase 4 therefore
+adds only repository methods (`insertRawSms`, `findRawSms`,
+`persistTransactionForRaw`) and no entity, column, index, or schema version.
+`persistTransactionForRaw` performs the existence check, transaction insert,
+and outbox insert inside one `withTransaction` block; it never inserts a second
+raw row.
+
+## Phase 4 — candidate filter ordering and marketing rule
+
+`SmsCandidateFilter` is pure and runs before any database write:
+
+1. OTP/verification indicators win unconditionally, including messages that
+   also contain an amount, so OTP text can never reach a remote LLM.
+2. Marketing is rejected unless the message also has both money
+   (currency/amount) and a strong charge/transfer verb (`charged`, `used for`,
+   `debited`, `credited`, `refund`, `transfer`, `withdraw`, `deposit`, `خصم`,
+   `تحويل`, `استرداد`, `سحب`, `إيداع`). Generic marketing words such as
+   "purchase" and "credit card" are deliberately not strong verbs because
+   promotional copy uses them constantly.
+3. Anything else needs a currency/amount or a transaction verb.
+
+Arabic matching uses substring checks because Java's `\b` is defined over ASCII
+word characters and does not work for Arabic script.
+
+## Phase 4 — receiver and WorkManager payload
+
+`SmsReceiver` is exported with `android:permission="android.permission.BROADCAST_SMS"`
+so only the telephony stack can send the broadcast. It reads
+`displayOriginatingAddress` (falling back to `originatingAddress`), concatenates
+multipart bodies in delivery order without a separator, uses the first segment's
+`timestampMillis`, and treats the `subscription` extra as optional (both int and
+long layouts are accepted). WorkManager input carries only
+`raw_sms_id`; the body exists solely in the SQLCipher `raw_sms` row.
+
+The default `androidx.startup` WorkManager initializer is removed in the
+manifest and `ExpensesTrackerApp` implements `Configuration.Provider` with
+`HiltWorkerFactory`. WorkManager initialization remains lazy (on database access),
+matching Phase 1's choice not to open SQLCipher during `Application.onCreate`.
+
+`WorkInfo` does not expose a worker's input data, so the unit test inspects the
+scheduler's internal `buildRequest` (`WorkRequest.workSpec.input`) and separately
+uses `WorkManagerTestInitHelper` to assert unique-work behavior.
+
+## Phase 4 — processor result and retry semantics
+
+`DefaultSmsProcessor` distinguishes terminal outcomes from transient failures:
+
+- raw row gone, already processed, parse failure: terminal; worker returns
+  `Result.success()` (a parse failure must not loop);
+- persisted: terminal success, outbox already written atomically, then
+  `SyncScheduler.scheduleNow()`;
+- database/IO exception: propagated to `ProcessSmsWorker`, which returns
+  `Result.retry()`.
+
+Work is unique per raw row with `ExistingWorkPolicy.KEEP` and is expedited with
+`RUN_AS_NON_EXPEDITED_WORK_REQUEST`. There is no network constraint because an
+LLM failure falls back to rules.
+
+`SyncScheduler` is an interface bound to `NoOpSyncScheduler` in Phase 4. Phase 5
+replaces that single binding; no networking is present.
+

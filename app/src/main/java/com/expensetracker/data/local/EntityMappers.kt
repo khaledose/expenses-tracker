@@ -15,6 +15,15 @@ fun RawSmsDraft.toEntity(): RawSmsEntity = RawSmsEntity(
     bankId = bankId,
 )
 
+fun RawSmsEntity.toDraft(): RawSmsDraft = RawSmsDraft(
+    fingerprint = fingerprint,
+    sender = sender,
+    body = body,
+    receivedAt = receivedAt,
+    subscriptionId = subscriptionId,
+    bankId = bankId,
+)
+
 fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     id = id.toString(),
     rawSmsId = rawSmsId,

@@ -7,6 +7,7 @@ import com.expensetracker.data.local.OutboxEntity
 import com.expensetracker.data.local.RawSmsDao
 import com.expensetracker.data.local.TransactionDao
 import com.expensetracker.data.local.toDomain
+import com.expensetracker.data.local.toDraft
 import com.expensetracker.data.local.toEntity
 import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.OutboxState
@@ -54,11 +55,67 @@ class TransactionRepository(
         PersistResult.Inserted(rawSmsId = rawSmsId, transactionId = transaction.id)
     }
 
+    /**
+     * Raw-first insert. Returns the new row id, or the id of the existing row
+     * when the fingerprint was already stored. Keeping the lookup and the
+     * insert in one transaction closes the race between two broadcasts.
+     */
+    suspend fun insertRawSms(rawSms: RawSmsDraft): RawSmsInsertResult = database.withTransaction {
+        val insertedId = rawSmsDao.insert(rawSms.toEntity())
+        if (insertedId != -1L) return@withTransaction RawSmsInsertResult.Inserted(insertedId)
+
+        val existing = rawSmsDao.findByFingerprint(rawSms.fingerprint)
+        checkNotNull(existing) {
+            "Raw SMS fingerprint conflict without an existing row"
+        }
+        RawSmsInsertResult.Existing(existing.id)
+    }
+
+    /**
+     * Atomically writes a transaction and its PENDING outbox row against an
+     * already stored raw SMS row. The raw row is never inserted again, and a
+     * transaction that already exists for the row is reported without writing.
+     */
+    suspend fun persistTransactionForRaw(
+        rawSmsId: Long,
+        transaction: TransactionDraft,
+        now: Instant = Instant.now(),
+    ): RawTransactionPersistResult = database.withTransaction {
+        if (rawSmsDao.findById(rawSmsId) == null) {
+            return@withTransaction RawTransactionPersistResult.RawSmsMissing
+        }
+
+        transactionDao.findByRawSmsId(rawSmsId)?.let { existing ->
+            return@withTransaction RawTransactionPersistResult.AlreadyExists(
+                UUID.fromString(existing.id),
+            )
+        }
+
+        transactionDao.insert(transaction.toEntity(rawSmsId))
+        outboxDao.insert(
+            OutboxEntity(
+                transactionId = transaction.id.toString(),
+                state = OutboxState.PENDING,
+                attemptCount = 0,
+                lastError = null,
+                nextAttemptAt = null,
+                createdAt = now,
+            ),
+        )
+        RawTransactionPersistResult.Inserted(transaction.id)
+    }
+
     suspend fun findTransaction(id: UUID): Transaction? =
         transactionDao.findById(id.toString())?.toDomain()
 
     suspend fun findTransactionForRawSms(rawSmsId: Long): Transaction? =
         transactionDao.findByRawSmsId(rawSmsId)?.toDomain()
+
+    suspend fun findRawSms(rawSmsId: Long): RawSmsDraft? =
+        rawSmsDao.findById(rawSmsId)?.toDraft()
+
+    suspend fun findRawSmsByFingerprint(fingerprint: String): RawSmsDraft? =
+        rawSmsDao.findByFingerprint(fingerprint)?.toDraft()
 
     suspend fun pendingOutbox(now: Instant = Instant.now(), limit: Int = DEFAULT_BATCH_SIZE): List<OutboxItem> =
         outboxDao.pending(now = now, limit = limit).map { it.toDomain() }

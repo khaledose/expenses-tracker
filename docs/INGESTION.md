@@ -42,6 +42,13 @@ Drop OTP/verification messages before storing. Candidate heuristic: currency/amo
 transaction verbs (charged, used for, debit, credit, purchase, refund, transfer, خصم,
 تحويل, شراء, استرداد). Do not send OTP or marketing messages to a remote LLM.
 
+Implementation (`SmsCandidateFilter`, pure): OTP indicators are checked first and win
+even when an amount is present. Marketing indicators then reject the message unless it
+also carries both money and a strong charge/transfer verb. Remaining messages need a
+currency/amount or a transaction verb. Arabic uses substring matching because Java word
+boundaries do not apply to Arabic script. See `DECISIONS.md` (Phase 4) for the exact
+lists.
+
 ## Testing
 
 - Ingest each of the four fixtures; raw row and bank id present.
