@@ -13,29 +13,31 @@ Read these first:
 - OS: Windows, PowerShell.
 - JDK 17: `C:\Users\khaledose\AppData\Local\jdk17\jdk-17.0.21.1+2`
 - Android SDK: `C:\Users\khaledose\AppData\Local\Android\Sdk`
-- Gradle 8.14.3: `C:\Users\khaledose\AppData\Local\gradle-8.14.3\gradle-8.14.3\bin\gradle.bat`
+- Gradle 8.14.3: `C:\Users\khaledose\AppData\Local\gradle-8.14.3\bin\gradle.bat`
 - Emulator AVD: `expenses_api34` (x86_64, API 34)
 - App package/namespace: `com.expensetracker`
 - `local.properties` already points at the SDK.
 
 Use `scripts/build.ps1` and `scripts/test.ps1`. They set `JAVA_HOME` and `ANDROID_HOME`.
 
+**Important Windows/Gradle gotcha:** never pipe a Gradle invocation into `Select-Object`, `Tee-Object`, or another command that waits for stdout EOF. The Gradle/Kotlin daemons can inherit the pipe and keep the shell alive long after the build has finished. Run `scripts/build.ps1` directly, or redirect to a file, then read the file.
+
 ## Toolchain
 
 - AGP `8.13.2`
 - Gradle `8.14.3`
-- Kotlin `2.4.21`
+- Kotlin `2.4.21` (metadata emitted as `2.3.0` for Hilt 2.58)
 - KSP `2.3.14`
 - Compose compiler plugin `2.4.21`
 - compileSdk / targetSdk `36`, minSdk `26`
 - Java/Kotlin JVM target `17`
-- Hilt `2.60.1`, androidx.hilt `1.4.0`
+- Hilt `2.58`, androidx.hilt `1.4.0` — Hilt 2.59+ requires AGP 9
 - Room `2.8.5`, WorkManager `2.12.0`
 - SQLCipher `4.20.0`
-- LiteRT-LM `0.20.0` (prefer 0.19.1 if 0.20.0 has an incompatible API; record the reason)
-- OkHttp `5.5.1`, kotlinx.serialization `1.13.0`
-- Compose BOM `2026.11.01`, activity-compose `1.13.0`, lifecycle `2.11.1`
-- DataStore `1.3.0`
+- LiteRT-LM `0.20.0`
+- OkHttp `5.4.0`, kotlinx.serialization `1.13.0`
+- Compose BOM `2026.06.01`, activity-compose `1.13.0`, lifecycle `2.10.0`
+- DataStore `1.3.0`, core-ktx `1.18.0`
 - JUnit4, Robolectric `4.18.1`, MockWebServer, WorkManager test, Room test, coroutines-test.
 
 Do not change these versions unless a build failure requires it. If you must change one, record the reason in `docs/DECISIONS.md`.

@@ -11,7 +11,7 @@ $env:ANDROID_HOME = "C:\Users\khaledose\AppData\Local\Android\Sdk"
 $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 
 $root = Split-Path -Parent $PSScriptRoot
-$localGradle = "C:\Users\khaledose\AppData\Local\gradle-8.14.3\gradle-8.14.3\bin\gradle.bat"
+$localGradle = "C:\Users\khaledose\AppData\Local\gradle-8.14.3\bin\gradle.bat"
 $wrapper = Join-Path $root "gradlew.bat"
 $gradle = if (Test-Path $wrapper) { $wrapper } else { $localGradle }
 

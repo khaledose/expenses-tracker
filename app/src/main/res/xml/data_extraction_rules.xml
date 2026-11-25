@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- Databases and encrypted-secret storage must never be backed up. -->
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="file" path="datastore" />
+        <exclude domain="file" path="models" />
+    </cloud-backup>
+    <device-transfer>
+        <!-- Do not transfer the database, secrets, or model files between devices. -->
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="file" path="datastore" />
+        <exclude domain="file" path="models" />
+    </device-transfer>
+</data-extraction-rules>
