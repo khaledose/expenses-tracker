@@ -31,6 +31,21 @@ data class SyncEndpoint(
     val host: String,
     val port: Int,
 ) {
+    private companion object {
+        const val BATCH_SUFFIX = "/transactions:batch"
+    }
+
+    /**
+     * Normalized configuration value that reproduces [batchUrl] when parsed
+     * again. The setup screen persists this instead of the user's raw input.
+     */
+    val baseUrl: String
+        get() = if (batchUrl.endsWith(BATCH_SUFFIX, ignoreCase = true)) {
+            batchUrl.dropLast(BATCH_SUFFIX.length)
+        } else {
+            batchUrl
+        }
+
     /** Canonical `scheme://host[:port]`; useful for diagnostics/UI in Phase 6. */
     val origin: String
         get() {

@@ -1,6 +1,6 @@
 package com.expensetracker
 
-import com.expensetracker.ui.setup.SetupCopy
+import com.expensetracker.ui.settings.SettingsText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,9 +13,10 @@ class ScaffoldSmokeTest {
     }
 
     @Test
-    fun setupPlaceholderHasCopy() {
-        assertTrue(SetupCopy.TITLE.isNotBlank())
-        assertTrue(SetupCopy.SUBTITLE.isNotBlank())
-        assertTrue(SetupCopy.PLACEHOLDER.isNotBlank())
+    fun setupScreenHasCopy() {
+        assertTrue(SettingsText.TITLE.isNotBlank())
+        assertTrue(SettingsText.SUBTITLE.isNotBlank())
+        assertTrue(SettingsText.SMS_DISCLOSURE.isNotBlank())
+        assertTrue(SettingsText.STATUS_NO_CONTENT_NOTE.isNotBlank())
     }
 }

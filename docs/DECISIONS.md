@@ -301,4 +301,33 @@ The payload contains exactly: `clientId`, `occurredAt`, `occurredOn`,
 suffixes, API keys, the sync token, confidence, and `serverId` never leave the
 device.
 
+## Phase 6 — setup-screen seams
+
+The setup ViewModel uses three small read-only seams instead of reaching into
+implementation types:
+
+- `SetupStatusStore` (implemented by `TransactionRepository`) returns a
+  `SetupCounts` aggregate. This is the same narrow-interface pattern as
+  `SyncStore`, keeps Room out of the UI layer, and makes ViewModel tests
+  possible with a fake. No DAO, entity, or schema change.
+- `SyncEndpoint.baseUrl` reconstructs the normalized configuration value from
+  `batchUrl` (`scheme://host[:port]` plus the base path, with the batch suffix
+  removed). Persisting that value re-parses to the identical request target, so
+  user-entered paths and root URLs both normalize without changing sync
+  behavior. `batchUrl` remains the request target.
+- `@IoDispatcher` (provided as `Dispatchers.IO` by `CoroutinesModule`) is
+  injected into the ViewModel so every DataStore/SecretStore/model/network call
+  runs off the main thread and tests can supply one deterministic test
+  scheduler.
+
+Secret drafts live only in the composable's plain `remember` state (never
+seeded from storage, never `rememberSaveable`, cleared after a successful
+save/test) and are written via `SecretStore`. The UI state contains booleans
+only. A remote save persists the normalized base URL and either the endpoint
+origin (`consentOrigin`) or `null` consent; the checkbox is unchecked whenever
+the URL text changes. "Test connection" saves first and then calls
+`RemoteModelCatalog.testConnection` with its synthetic message; "Fetch models"
+uses the saved settings and saved key. Device model download remains a
+foreground, keep-app-open operation for this phase.
+
 

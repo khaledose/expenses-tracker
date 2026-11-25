@@ -1,0 +1,464 @@
+package com.expensetracker.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.expensetracker.BuildConfig
+import com.expensetracker.data.llm.local.DeviceCapabilityGate
+import com.expensetracker.data.llm.local.LocalModelManager
+import com.expensetracker.data.llm.local.LocalModelStatus
+import com.expensetracker.data.llm.remote.RemoteConnectionTestResult
+import com.expensetracker.data.llm.remote.RemoteCallError
+import com.expensetracker.data.llm.remote.RemoteEndpointParser
+import com.expensetracker.data.llm.remote.RemoteEndpointResult
+import com.expensetracker.data.llm.remote.RemoteModelCatalog
+import com.expensetracker.data.llm.remote.RemoteModelsResult
+import com.expensetracker.data.repository.SetupStatusStore
+import com.expensetracker.data.secret.SecretStore
+import com.expensetracker.data.settings.SettingsRepository
+import com.expensetracker.data.sync.SyncEndpointParser
+import com.expensetracker.data.sync.SyncEndpointResult
+import com.expensetracker.data.sync.SyncScheduler
+import com.expensetracker.di.IoDispatcher
+import com.expensetracker.domain.model.ParserSettings
+import com.expensetracker.domain.model.ParserType
+import com.expensetracker.domain.model.StructuredOutputMode
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Setup/settings orchestration.
+ *
+ * Secrets only ever travel through [SecretStore]; the UI state records whether
+ * a secret exists and never its value. Every DataStore/SecretStore/network/
+ * model interaction is dispatched through the injected IO dispatcher.
+ */
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val settingsRepository: SettingsRepository,
+    private val secretStore: SecretStore,
+    private val localModelManager: LocalModelManager,
+    private val deviceCapabilityGate: DeviceCapabilityGate,
+    private val remoteModelCatalog: RemoteModelCatalog,
+    private val statusStore: SetupStatusStore,
+    private val syncScheduler: SyncScheduler,
+    private val permissionChecker: SmsPermissionChecker,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        SettingsUiState(
+            localModelId = localModelManager.artifact.modelId,
+            localModelSizeBytes = localModelManager.artifact.sizeBytes,
+            modelStatus = localModelManager.status.value,
+        ),
+    )
+
+    val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    private var noticeSequence: Long = 0L
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.settings.collect { settings ->
+                _uiState.update { it.copy(settings = settings) }
+            }
+        }
+        viewModelScope.launch {
+            localModelManager.status.collect { status ->
+                _uiState.update { it.copy(modelStatus = status) }
+            }
+        }
+        viewModelScope.launch {
+            refreshEnvironment()
+            loadCounts()
+        }
+    }
+
+    /** Called from `ON_RESUME`: permission, secrets, capability, model, and counts. */
+    fun onResume() {
+        viewModelScope.launch {
+            refreshEnvironment()
+            loadCounts()
+        }
+    }
+
+    fun refreshCounts() {
+        viewModelScope.launch { loadCounts() }
+    }
+
+    fun onSmsPermissionRequested() {
+        _uiState.update { it.copy(smsPermissionRequested = true) }
+    }
+
+    fun onSmsPermissionResult(granted: Boolean) {
+        _uiState.update {
+            it.copy(smsPermissionGranted = granted, smsPermissionRequested = true)
+        }
+        publishNotice(
+            message = if (granted) {
+                "SMS access granted. Only CIB and HSBC messages will be processed."
+            } else {
+                "SMS access was not granted. Transactions cannot be received until it is enabled."
+            },
+            isError = !granted,
+        )
+    }
+
+    fun selectParserType(type: ParserType) {
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { settingsRepository.setParserType(type) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not save the parser mode.", isError = true)
+            }
+        }
+    }
+
+    fun downloadModel() {
+        if (_uiState.value.modelBusy) return
+        _uiState.update { it.copy(modelBusy = true) }
+        viewModelScope.launch {
+            try {
+                val status = withContext(ioDispatcher) { localModelManager.download() }
+                if (status is LocalModelStatus.Error) {
+                    publishNotice(SettingsText.modelStatusSummary(status), isError = true)
+                } else {
+                    publishNotice("Model download complete. On-device parsing is ready.")
+                }
+                loadCounts()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Model download failed.", isError = true)
+            } finally {
+                _uiState.update { it.copy(modelBusy = false) }
+            }
+        }
+    }
+
+    fun deleteModel() {
+        if (_uiState.value.modelBusy) return
+        _uiState.update { it.copy(modelBusy = true) }
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { localModelManager.delete() }
+                publishNotice("Model deleted. Rules fallback applies until it is downloaded again.")
+                loadCounts()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not delete the model.", isError = true)
+            } finally {
+                _uiState.update { it.copy(modelBusy = false) }
+            }
+        }
+    }
+
+    /**
+     * Validates and persists remote parser settings. The API key draft is
+     * written only when non-blank; blank means "keep the saved key".
+     */
+    fun saveRemoteSettings(
+        baseUrl: String,
+        modelId: String,
+        mode: StructuredOutputMode,
+        consent: Boolean,
+        apiKeyDraft: String,
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(remoteBusy = true) }
+            try {
+                if (persistRemoteSettings(baseUrl, modelId, mode, consent, apiKeyDraft) != null) {
+                    publishNotice("Parser settings saved.")
+                }
+            } finally {
+                _uiState.update { it.copy(remoteBusy = false) }
+            }
+        }
+    }
+
+    /** Saves first, then sends the synthetic connection test to the provider. */
+    fun testRemoteConnection(
+        baseUrl: String,
+        modelId: String,
+        mode: StructuredOutputMode,
+        consent: Boolean,
+        apiKeyDraft: String,
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(remoteBusy = true, remoteTest = null) }
+            try {
+                val saved = persistRemoteSettings(baseUrl, modelId, mode, consent, apiKeyDraft)
+                    ?: return@launch
+                val result = try {
+                    withContext(ioDispatcher) { remoteModelCatalog.testConnection(saved) }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    RemoteConnectionTestResult.Failure(RemoteCallError.NetworkFailure)
+                }
+                _uiState.update { it.copy(remoteTest = result) }
+                publishNotice(
+                    message = SettingsText.remoteTestText(result),
+                    isError = result is RemoteConnectionTestResult.Failure,
+                )
+            } finally {
+                _uiState.update { it.copy(remoteBusy = false) }
+            }
+        }
+    }
+
+    /** Uses the saved base URL and saved API key, never unsaved field text. */
+    fun fetchRemoteModels() {
+        if (_uiState.value.modelsLoading) return
+        _uiState.update { it.copy(modelsLoading = true, models = emptyList()) }
+        viewModelScope.launch {
+            try {
+                val saved = withContext(ioDispatcher) { settingsRepository.settings.first() }
+                val hasKey = withContext(ioDispatcher) {
+                    !secretStore.remoteLlmApiKey().isNullOrBlank()
+                }
+                if (!hasKey) {
+                    publishNotice(
+                        "Save an API key before fetching models. A manual model ID works without fetching.",
+                        isError = true,
+                    )
+                    return@launch
+                }
+                when (val result = withContext(ioDispatcher) {
+                    remoteModelCatalog.listModels(saved)
+                }) {
+                    is RemoteModelsResult.Success -> {
+                        val models = result.models.distinct()
+                        _uiState.update { it.copy(models = models) }
+                        publishNotice("Found ${models.size} model(s).")
+                    }
+
+                    is RemoteModelsResult.ManualModelRequired ->
+                        publishNotice(
+                            "This provider has no model list (HTTP ${result.statusCode}). " +
+                                "Enter the model ID manually.",
+                            isError = true,
+                        )
+
+                    is RemoteModelsResult.Failure ->
+                        publishNotice(result.error.message, isError = true)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not fetch models.", isError = true)
+            } finally {
+                _uiState.update { it.copy(modelsLoading = false) }
+            }
+        }
+    }
+
+    fun clearRemoteApiKey() {
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { secretStore.setRemoteLlmApiKey(null) }
+                refreshSecretFlags()
+                publishNotice("Saved API key cleared.")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not clear the saved API key.", isError = true)
+            }
+        }
+    }
+
+    /**
+     * Blank [baseUrl] disables sync. A non-blank URL must pass
+     * [SyncEndpointParser]; the normalized base URL is persisted. The token
+     * draft is written only when non-blank.
+     */
+    fun saveSyncSettings(baseUrl: String, tokenDraft: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(syncBusy = true) }
+            try {
+                val trimmed = baseUrl.trim()
+                if (trimmed.isEmpty()) {
+                    withContext(ioDispatcher) {
+                        settingsRepository.setSyncBaseUrl("")
+                        if (tokenDraft.isNotBlank()) secretStore.setSyncToken(tokenDraft.trim())
+                    }
+                    refreshSecretFlags()
+                    _uiState.update { it.copy(syncSaveVersion = it.syncSaveVersion + 1) }
+                    publishNotice("Sync disabled: no base URL saved.")
+                    return@launch
+                }
+
+                when (val parsed = SyncEndpointParser.parse(trimmed, BuildConfig.DEBUG)) {
+                    is SyncEndpointResult.Invalid ->
+                        publishNotice(SettingsText.syncUrlError(parsed.error), isError = true)
+
+                    is SyncEndpointResult.Valid -> {
+                        withContext(ioDispatcher) {
+                            settingsRepository.setSyncBaseUrl(parsed.endpoint.baseUrl)
+                            if (tokenDraft.isNotBlank()) secretStore.setSyncToken(tokenDraft.trim())
+                        }
+                        refreshSecretFlags()
+                        _uiState.update { it.copy(syncSaveVersion = it.syncSaveVersion + 1) }
+                        publishNotice("Sync settings saved.")
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not save sync settings.", isError = true)
+            } finally {
+                _uiState.update { it.copy(syncBusy = false) }
+            }
+        }
+    }
+
+    fun clearSyncToken() {
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { secretStore.setSyncToken(null) }
+                refreshSecretFlags()
+                publishNotice("Saved sync token cleared.")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not clear the saved sync token.", isError = true)
+            }
+        }
+    }
+
+    /** Queues the unique one-time sync worker and refreshes aggregate counts. */
+    fun syncNow() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(syncBusy = true) }
+            try {
+                withContext(ioDispatcher) { syncScheduler.scheduleNow() }
+                publishNotice("Sync queued. Pending rows retry automatically until they are accepted.")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not queue a sync.", isError = true)
+            } finally {
+                _uiState.update { it.copy(syncBusy = false) }
+                loadCounts()
+            }
+        }
+    }
+
+    fun dismissNotice(id: Long) {
+        _uiState.update { state ->
+            if (state.notice?.id == id) state.copy(notice = null) else state
+        }
+    }
+
+    private suspend fun persistRemoteSettings(
+        baseUrl: String,
+        modelId: String,
+        mode: StructuredOutputMode,
+        consent: Boolean,
+        apiKeyDraft: String,
+    ): ParserSettings? {
+        val endpoint = when (
+            val parsed = RemoteEndpointParser.parse(baseUrl, BuildConfig.DEBUG)
+        ) {
+            is RemoteEndpointResult.Invalid -> {
+                publishNotice(SettingsText.remoteUrlError(parsed.error), isError = true)
+                return null
+            }
+
+            is RemoteEndpointResult.Valid -> parsed.endpoint
+        }
+
+        val trimmedModelId = modelId.trim()
+        return try {
+            withContext(ioDispatcher) {
+                if (apiKeyDraft.isNotBlank()) {
+                    secretStore.setRemoteLlmApiKey(apiKeyDraft.trim())
+                }
+                settingsRepository.setRemoteBaseUrl(endpoint.baseUrl)
+                settingsRepository.setRemoteModelId(trimmedModelId)
+                settingsRepository.setStructuredOutputMode(mode)
+                settingsRepository.setConsentHost(if (consent) endpoint.consentOrigin else null)
+                settingsRepository.settings.first()
+            }.also { saved ->
+                val flags = withContext(ioDispatcher) { readSecretFlags() }
+                _uiState.update {
+                    it.copy(
+                        settings = saved,
+                        hasApiKey = flags.hasApiKey,
+                        remoteSaveVersion = it.remoteSaveVersion + 1,
+                    )
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            publishNotice("Could not save parser settings.", isError = true)
+            null
+        }
+    }
+
+    private suspend fun refreshEnvironment() {
+        val granted = permissionChecker.isGranted()
+        val flags = withContext(ioDispatcher) { readSecretFlags() }
+        val capability = withContext(ioDispatcher) { deviceCapabilityGate.assess() }
+        withContext(ioDispatcher) { localModelManager.refresh() }
+        _uiState.update {
+            it.copy(
+                smsPermissionGranted = granted,
+                hasApiKey = flags.hasApiKey,
+                hasSyncToken = flags.hasSyncToken,
+                deviceCapability = capability,
+            )
+        }
+    }
+
+    private suspend fun refreshSecretFlags() {
+        val flags = withContext(ioDispatcher) { readSecretFlags() }
+        _uiState.update {
+            it.copy(hasApiKey = flags.hasApiKey, hasSyncToken = flags.hasSyncToken)
+        }
+    }
+
+    private fun readSecretFlags(): SecretFlags = SecretFlags(
+        hasApiKey = !secretStore.remoteLlmApiKey().isNullOrBlank(),
+        hasSyncToken = !secretStore.syncToken().isNullOrBlank(),
+    )
+
+    private suspend fun loadCounts() {
+        _uiState.update { it.copy(countsLoading = true) }
+        try {
+            val counts = withContext(ioDispatcher) { statusStore.setupCounts() }
+            _uiState.update { it.copy(counts = counts, countsLoading = false) }
+        } catch (error: CancellationException) {
+            _uiState.update { it.copy(countsLoading = false) }
+            throw error
+        } catch (_: Exception) {
+            _uiState.update { it.copy(countsLoading = false) }
+            publishNotice("Could not read local status counts.", isError = true)
+        }
+    }
+
+    private fun publishNotice(message: String, isError: Boolean = false) {
+        noticeSequence += 1
+        _uiState.update {
+            it.copy(notice = UiNotice(id = noticeSequence, message = message, isError = isError))
+        }
+    }
+
+    private data class SecretFlags(
+        val hasApiKey: Boolean,
+        val hasSyncToken: Boolean,
+    )
+}

@@ -148,4 +148,31 @@ class SyncEndpointTest {
             valid("https://127.0.0.1:8443/v1").batchUrl,
         )
     }
+
+    @Test
+    fun baseUrlRoundTripsToTheSameBatchUrl() {
+        assertEquals(
+            "https://sync.example.test/v1",
+            valid("https://sync.example.test").baseUrl,
+        )
+        assertEquals(
+            "https://sync.example.test/v1",
+            valid("https://sync.example.test/v1/transactions:batch").baseUrl,
+        )
+
+        listOf(
+            "https://sync.example.test",
+            "https://sync.example.test/v1",
+            "https://sync.example.test/api",
+            "https://sync.example.test/v1/transactions:batch",
+            "http://127.0.0.1:8080/v1",
+        ).forEach { raw ->
+            val allowCleartext = raw.startsWith("http://")
+            val endpoint = valid(raw, allowCleartext = allowCleartext)
+            assertEquals(
+                endpoint.batchUrl,
+                valid(endpoint.baseUrl, allowCleartext = allowCleartext).batchUrl,
+            )
+        }
+    }
 }

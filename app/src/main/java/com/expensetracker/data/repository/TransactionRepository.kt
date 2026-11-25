@@ -30,7 +30,7 @@ class TransactionRepository(
     private val rawSmsDao: RawSmsDao,
     private val transactionDao: TransactionDao,
     private val outboxDao: OutboxDao,
-) : SyncStore {
+) : SyncStore, SetupStatusStore {
 
     suspend fun persist(
         rawSms: RawSmsDraft,
@@ -157,6 +157,14 @@ class TransactionRepository(
     suspend fun rawSmsCount(): Int = rawSmsDao.count()
 
     suspend fun outboxCount(state: OutboxState): Int = outboxDao.countByState(state)
+
+    override suspend fun setupCounts(): SetupCounts = SetupCounts(
+        transactions = transactionDao.count(),
+        rawSms = rawSmsDao.count(),
+        pending = outboxDao.countByState(OutboxState.PENDING),
+        synced = outboxDao.countByState(OutboxState.SYNCED),
+        blocked = outboxDao.countByState(OutboxState.BLOCKED),
+    )
 
     companion object {
         const val DEFAULT_BATCH_SIZE: Int = 50

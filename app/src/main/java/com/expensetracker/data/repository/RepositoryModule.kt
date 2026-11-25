@@ -4,6 +4,7 @@ import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.local.OutboxDao
 import com.expensetracker.data.local.RawSmsDao
 import com.expensetracker.data.local.TransactionDao
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -27,4 +28,17 @@ object RepositoryModule {
         transactionDao = transactionDao,
         outboxDao = outboxDao,
     )
+}
+
+/**
+ * The setup screen only needs aggregate counts. Binding the narrow interface
+ * keeps its ViewModel free of Room and lets unit tests provide a fake.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class SetupStatusBindingsModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindSetupStatusStore(repository: TransactionRepository): SetupStatusStore
 }
