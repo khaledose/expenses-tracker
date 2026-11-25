@@ -19,6 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 class Handler(BaseHTTPRequestHandler):
     token = "dev-token"
+    last_batch = []
+    last_accepted = []
+    last_rejected = []
 
     def log_message(self, fmt, *args):
         # Keep console output small; do not print transaction bodies.
@@ -35,6 +38,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
             self._json(200, {"ok": True})
+        elif self.path == "/state":
+            self._json(
+                200,
+                {
+                    "accepted": Handler.last_accepted,
+                    "rejected": Handler.last_rejected,
+                    "transactions": Handler.last_batch,
+                },
+            )
         else:
             self._json(404, {"error": "not found"})
 
@@ -57,6 +69,7 @@ class Handler(BaseHTTPRequestHandler):
 
         accepted = []
         rejected = []
+        Handler.last_batch = payload.get("transactions", [])
         for item in payload.get("transactions", []):
             client_id = item.get("clientId")
             if not client_id:
@@ -68,6 +81,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 accepted.append({"clientId": client_id, "serverId": f"srv-{client_id[:8]}"})
 
+        Handler.last_accepted = accepted
+        Handler.last_rejected = rejected
         self._json(200, {"accepted": accepted, "rejected": rejected})
 
 
