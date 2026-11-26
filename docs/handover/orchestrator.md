@@ -3,7 +3,7 @@
 ## Current branch
 
 - Integration: `v5/integration`
-- Latest merge commit: `ca7d2af` (T10) + evidence `e535e76`
+- Latest merge commit: `ca7d2af` (T10) + evidence `e535e76` + docs `b078329`
 - Baseline tag: `v5-baseline`
 - Main checkout: `D:\Projects\expenses-tracker`
 
@@ -31,16 +31,23 @@ Integration build + unit tests are green. Post-T10 full device gate:
 
 ## Running
 
-None at handover time.
+- **T12** manual entry/editor —
+  `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T12-manual`,
+  branch `v5/T12-manual`.
+- **T14** billing/invoice —
+  `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T14-billing`,
+  branch `v5/T14-billing`.
+- **T15** settings subpages (task id T15) —
+  `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T15-settings`,
+  branch `v5/T15-settings`.
 
 ## Next tasks
 
-1. T12 manual entry/editor (T11 + T09 + T10 are merged).
-2. T14 billing/invoice (T09 + T11 are merged).
-3. T15 settings subpages (T09/T10/T13 are merged; wires Categories route and
-   replaces the temporary Parser bridge).
-4. T16 dashboard after T14.
-5. T17 full E2E, then T18 docs.
+1. Review and merge T12/T14/T15; resolve AppRoot/MainActivity/TransactionDao
+   conflicts with care.
+2. T16 dashboard after T14.
+3. T17 full E2E, then T18 docs.
+4. Close `docs/validation/v5-integration-followups.md`.
 
 ## Known follow-ups
 
