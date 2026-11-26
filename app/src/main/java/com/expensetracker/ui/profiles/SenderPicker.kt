@@ -96,11 +96,7 @@ internal fun SenderPickerDialog(
             Scaffold(
                 topBar = {
                     AppTopAppBar(
-                        title = if (state.singleSelect) {
-                            ProfilesText.PICKER_OVERRIDE_TITLE
-                        } else {
-                            ProfilesText.PICKER_TITLE
-                        },
+                        title = state.title,
                         navigationIcon = { AppBackButton(onBack = onClose) },
                     )
                 },

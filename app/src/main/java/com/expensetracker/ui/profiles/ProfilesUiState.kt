@@ -1,6 +1,5 @@
 package com.expensetracker.ui.profiles
 
-import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.repository.ProfileRules
 import com.expensetracker.domain.billing.BillingCycleCalculator
 import com.expensetracker.domain.billing.BillingCycleText
@@ -15,18 +14,35 @@ import com.expensetracker.ui.components.profileTypeLabel
 import java.time.Instant
 import java.time.LocalDate
 
+/**
+ * Which surface inside the Profiles destination is showing. List → Detail →
+ * editor is a stack of at most three levels; editors are full-screen pages, not
+ * dialogs, so the route is owned here and answers system Back.
+ */
+sealed interface ProfilesRoute {
+    data object List : ProfilesRoute
+
+    data class Detail(val groupId: String) : ProfilesRoute
+
+    data class ProfileEditor(val groupId: String?) : ProfilesRoute
+
+    data class WalletEditor(val groupId: String, val profileId: String?) : ProfilesRoute
+}
+
 /** One wallet row under a profile group. */
 data class WalletRowDisplay(
     val profile: Profile,
     val detail: String,
+    val billing: String?,
     val overrideSender: String?,
+    val transactionCount: Int,
 ) {
     val testTag: String get() = "wallet_row_${profile.id}"
 
     val hasOverride: Boolean get() = overrideSender != null
 
-    val isProtectedCash: Boolean
-        get() = profile.type == ProfileType.CASH && profile.id == SeedData.CASH_PROFILE_ID
+    val transactionCountLabel: String
+        get() = ProfilesText.transactionCountLabel(transactionCount)
 }
 
 /**
@@ -43,6 +59,11 @@ data class ProfileGroupDisplay(
     val walletCount: Int get() = wallets.size
 
     val typeLabel: String get() = ProfilesText.profileGroupTypeLabel(group.type)
+
+    /** The single owner ID, or null. Legacy data may still hold several. */
+    val sender: String? get() = senders.firstOrNull()
+
+    val senderLabel: String get() = sender ?: ProfilesText.NO_SENDER
 }
 
 /** Pure ordering/grouping for the Profiles list. */
@@ -60,6 +81,7 @@ object ProfileGroups {
         profiles: List<Profile>,
         senders: List<BankSender>,
         overrides: List<ProfileSenderOverride>,
+        usage: Map<String, Int> = emptyMap(),
         today: LocalDate = LocalDate.now(BillingCycleCalculator.BANK_ZONE),
     ): List<ProfileGroupDisplay> {
         val sendersByBank = senders.groupBy { it.bankId }
@@ -78,7 +100,14 @@ object ProfileGroups {
                 val wallets = walletsByGroup[group.id]
                     .orEmpty()
                     .sortedBy { it.name.lowercase() }
-                    .map { profile -> walletRow(profile, overridesByProfile[profile.id], today) }
+                    .map { profile ->
+                        walletRow(
+                            profile = profile,
+                            override = overridesByProfile[profile.id],
+                            transactionCount = usage[profile.id] ?: 0,
+                            today = today,
+                        )
+                    }
                 ProfileGroupDisplay(
                     group = group,
                     senders = group.bankId
@@ -94,30 +123,39 @@ object ProfileGroups {
     private fun walletRow(
         profile: Profile,
         override: ProfileSenderOverride?,
+        transactionCount: Int,
         today: LocalDate,
     ): WalletRowDisplay = WalletRowDisplay(
         profile = profile,
-        detail = buildWalletDetail(profile, today),
+        detail = buildWalletDetail(profile),
+        billing = buildWalletBilling(profile, today),
         overrideSender = override?.sender,
+        transactionCount = transactionCount,
     )
 
-    fun buildWalletDetail(
-        profile: Profile,
-        today: LocalDate = LocalDate.now(BillingCycleCalculator.BANK_ZONE),
-    ): String = buildList {
+    /** `Type · •••• 1234`; Cash never shows a last-4. */
+    fun buildWalletDetail(profile: Profile): String = buildList {
         add(profileTypeLabel(profile.type))
-        profile.last4?.let { add(maskedLast4(it)) }
-        if (profile.type == ProfileType.CREDIT) {
-            profile.billingAnchor?.let { anchor ->
-                BillingCycleCalculator.cycleFor(anchor, today)?.let { cycle ->
-                    add(BillingCycleText.walletLabel(cycle))
-                }
-            }
+        if (profile.type != ProfileType.CASH) {
+            profile.last4?.let { add(maskedLast4(it)) }
         }
     }.joinToString(" · ")
+
+    /** The ongoing credit cycle in full dates, or null for non-credit wallets. */
+    fun buildWalletBilling(
+        profile: Profile,
+        today: LocalDate = LocalDate.now(BillingCycleCalculator.BANK_ZONE),
+    ): String? {
+        if (profile.type != ProfileType.CREDIT) return null
+        return profile.billingAnchor?.let { anchor ->
+            BillingCycleCalculator.cycleFor(anchor, today)?.let { cycle ->
+                BillingCycleText.walletLabel(cycle)
+            }
+        }
+    }
 }
 
-/** Editable top-level profile form. Senders are the complete desired list. */
+/** Editable top-level profile form. Senders holds the complete desired list (0 or 1). */
 data class ProfileGroupFormState(
     val groupId: String? = null,
     val type: ProfileGroupType = ProfileGroupType.BANK,
@@ -134,7 +172,10 @@ data class ProfileGroupFormState(
 ) {
     val isEditing: Boolean get() = groupId != null
 
-    val title: String get() = if (isEditing) "Edit profile" else "Add profile"
+    val title: String get() = if (isEditing) ProfilesText.EDIT_PROFILE else ProfilesText.ADD_PROFILE
+
+    /** The one sender this profile owns, if any. */
+    val sender: String? get() = senders.firstOrNull()
 
     fun withErrorsCleared(): ProfileGroupFormState = copy(
         nameError = null,
@@ -165,7 +206,7 @@ data class WalletFormState(
 ) {
     val isEditing: Boolean get() = profileId != null
 
-    val title: String get() = if (isEditing) "Edit wallet" else "Add wallet"
+    val title: String get() = if (isEditing) ProfilesText.EDIT_WALLET else ProfilesText.ADD_WALLET
 
     val isCashGroup: Boolean get() = groupType == ProfileGroupType.CASH
 
@@ -175,10 +216,8 @@ data class WalletFormState(
 
     val supportsOverride: Boolean get() = ProfileRules.overrideAllowed(groupType)
 
-    val supportsCreditDays: Boolean get() = type == ProfileType.CREDIT
-
-    val isProtectedCash: Boolean
-        get() = type == ProfileType.CASH && profileId == SeedData.CASH_PROFILE_ID
+    /** Credit is the only type with closing/due dates. */
+    val showsBillingDates: Boolean get() = type == ProfileType.CREDIT
 
     fun withErrorsCleared(): WalletFormState = copy(
         nameError = null,
@@ -209,6 +248,7 @@ data class SenderChannelOption(
 /** Inbox channel picker state; null means the picker is closed. */
 data class SenderPickerState(
     val singleSelect: Boolean = false,
+    val title: String = ProfilesText.PICKER_TITLE,
     val loading: Boolean = false,
     val channels: List<SenderChannelOption> = emptyList(),
     val query: String = "",
@@ -240,6 +280,7 @@ fun filterSenderChannels(
 /** Whole-screen state for the Profiles destination. */
 data class ProfilesUiState(
     val loading: Boolean = true,
+    val route: ProfilesRoute = ProfilesRoute.List,
     val groups: List<ProfileGroupDisplay> = emptyList(),
     val profileGroups: List<ProfileGroup> = emptyList(),
     val profiles: List<Profile> = emptyList(),
@@ -251,4 +292,15 @@ data class ProfilesUiState(
     val senderPicker: SenderPickerState? = null,
     val saving: Boolean = false,
     val loadError: String? = null,
-)
+) {
+    /** The group currently shown on the detail surface, if any. */
+    fun selectedGroup(): ProfileGroupDisplay? {
+        val groupId = when (val current = route) {
+            is ProfilesRoute.Detail -> current.groupId
+            is ProfilesRoute.ProfileEditor -> current.groupId
+            is ProfilesRoute.WalletEditor -> current.groupId
+            ProfilesRoute.List -> null
+        } ?: return null
+        return groups.firstOrNull { it.group.id == groupId }
+    }
+}
