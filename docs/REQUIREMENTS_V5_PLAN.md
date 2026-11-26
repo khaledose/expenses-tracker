@@ -389,8 +389,8 @@ T00 baseline
 | Task | Wave | Depends on | Agent focus | Owns (indicative) |
 | --- | --- | --- | --- | --- |
 | T00 Baseline + harness | 0 | — | Freeze current work, add validation scripts, integration branch | `scripts/`, `docs/validation/`, `docs/handover/` |
-| T01 Core schema v2 | 0 | T00 | Entities, DAOs, migration, seed/backfill, schema export | `data/local/*`, `domain/model/*`, `app/schemas/*` |
-| T02 Core repositories | 0 | T01 | Bank/profile/category/review repositories, transaction persistence/read models | `data/repository/*` core, `domain/model/*` new read models |
+| T01 Core schema + repositories | 0 | T00 | Entities, DAOs, migration, seed/backfill, core repositories, transaction persistence | `data/local/*`, `domain/model/*`, `data/repository/*` core, `app/schemas/*` |
+| T02 Core repositories | — | T01 | **Absorbed into T01** so the schema and repository change land coherently | — |
 | T03 Settings v2 | 0 | T01 | Threshold, auto-create, notification prefs, defaults | `data/settings/*`, `domain/model/ParserSettings.kt`, `data/secret/*` if needed |
 | T04 Outbox/sync v2 | 1 | T02, T03 | Multi-entity sync engine, profile/category clients, tombstones, ordering, mock server | `data/sync/*`, `tools/mock_sync_server.py` |
 | T05 Ingestion v2 | 1 | T02, T03 | Dynamic banks, unknown sender, generic parse, auto-create cards, profile matching | `domain/parse/*`, `domain/config/BankDirectory.kt`, `ingest/SmsIngestor.kt`, `ingest/SmsProcessor.kt` |

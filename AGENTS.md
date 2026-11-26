@@ -1,12 +1,15 @@
 # Agent Working Agreement
 
-This repository is a greenfield Android app: bank-SMS expense ingestion with an on-device or remote LLM parser, local encrypted storage, and an outbox-based sync engine.
+This repository is an Android app: bank-SMS expense ingestion with an on-device or remote LLM parser, local encrypted storage, profiles/categories/budgets, and an outbox-based sync engine. The current product round is v5; see `docs/REQUIREMENTS_V5_PLAN.md`.
 
 Read these first:
 
-1. `docs/IMPLEMENTATION_PLAN.md` — product and technical decisions.
-2. `docs/PHASES.md` — phase boundaries and acceptance criteria.
-3. `docs/SAMPLES.md` — the four locked CIB/HSBC fixtures.
+1. `PRODUCT.md` — product truth and v5 scope.
+2. `DESIGN.md` — the Impeccable/Material 3 design system. Every UI change must align with it.
+3. `docs/REQUIREMENTS_V5_PLAN.md` — v5 review, decisions, tasks, and gates.
+4. `docs/IMPLEMENTATION_PLAN.md` — original product and technical decisions.
+5. `docs/PHASES.md` — phase boundaries and acceptance criteria.
+6. `docs/SAMPLES.md` — the four locked CIB/HSBC fixtures.
 
 ## Environment
 
@@ -44,10 +47,11 @@ Do not change these versions unless a build failure requires it. If you must cha
 
 ## Rules
 
-- Work only inside the assigned phase. Do not implement future-phase features.
+- Work only inside the assigned phase/task. Do not implement future-phase features.
 - Read existing code before editing. Keep package structure and naming consistent.
-- The only surfaces are the transactions feed and the setup/settings page, reachable from a bottom navigation dock. The feed supports filtering, pagination, and per-row correction of parsed fields; there is no manual-entry UI.
-- Raw SMS bodies must never be written to logs, analytics, crash reports, or the sync API.
+- Surfaces are the Dashboard, Transactions, Budgets, and Settings tabs under a bottom navigation dock. Settings is a hub with SMS Access, Parser, Sync Server, Processing & Sync Status, Categories, Banks & Profiles, Notifications, and Data Management. Transactions supports filtering, pagination, per-row correction, and manual entry.
+- Raw SMS bodies must never be written to logs, analytics, crash reports, feed rows, notifications, or the sync API. They may be displayed only in the Review detail surface, where the user must approve or reject a parse. Update the task's validation evidence to prove no body leaked elsewhere.
+- UI work must read `DESIGN.md` and use the existing Material 3 roles, type scale, shapes, spacing, shared components, and Impeccable review pass. Do not invent a parallel design system.
 - Never commit API keys, sync tokens, model files, or `local.properties`.
 - Use `BigDecimal`/minor units for money. Never use `Double` for amounts.
 - All timestamps are `java.time`; use `Africa/Cairo` for bank-local parsing.
@@ -80,10 +84,15 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1
 powershell -ExecutionPolicy Bypass -File scripts/test.ps1
 ```
 
-If instrumentation tests are added:
+If instrumentation tests are added, or the task touches data/UI:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/connected-test.ps1
+powershell -ExecutionPolicy Bypass -File scripts/emulator-smoke.ps1 -Task <task>
 ```
 
-The orchestrator will independently inspect the diff, build, and run tests before accepting the phase.
+The emulator is shared. Never install two worktrees at once; check that no other
+task is using `emulator-5554` before the emulator steps.
+
+The orchestrator will independently inspect the diff, build, run tests, and
+repeat the task scenario before accepting the phase.

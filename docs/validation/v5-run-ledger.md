@@ -5,10 +5,10 @@ A fresh orchestrator session must read this file before resuming.
 
 | Task | Branch | Worktree | Base | State | Gates | Reviewer | Handovers |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| T00 Baseline + harness | `v5/T00-baseline` | TBD | `v5-baseline` | queued | — | — | 0 |
-| T01 Core schema v2 | `v5/T01-schema` | TBD | `v5/integration` | queued | — | — | 0 |
-| T02 Core repositories | `v5/T02-repositories` | TBD | `v5/integration` | queued | — | — | 0 |
-| T03 Settings v2 | `v5/T03-settings` | TBD | `v5/integration` | queued | — | — | 0 |
+| T00 Baseline + harness | `master` / `v5-baseline` | `D:\Projects\expenses-tracker` | `0d79d4e` | merged | build/test/connected PASS | orchestrator | 0 |
+| T01 Core schema v2 | `v5/T01-schema` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T01-schema` | `0d79d4e` | running | — | — | 0 |
+| T02 Core repositories | `v5/T02-repositories` | absorbed into T01 | `0d79d4e` | closed | — | — | 0 |
+| T03 Settings v2 | `v5/T03-settings` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T03-settings` | `0d79d4e` | running | — | — | 0 |
 | T04 Outbox/sync v2 | `v5/T04-sync` | TBD | `v5/integration` | queued | — | — | 0 |
 | T05 Ingestion v2 | `v5/T05-ingestion` | TBD | `v5/integration` | queued | — | — | 0 |
 | T06 Review queue | `v5/T06-review` | TBD | `v5/integration` | queued | — | — | 0 |
@@ -20,7 +20,7 @@ A fresh orchestrator session must read this file before resuming.
 | T12 Manual entry | `v5/T12-manual` | TBD | `v5/integration` | queued | — | — | 0 |
 | T13 Budgets | `v5/T13-budgets` | TBD | `v5/integration` | queued | — | — | 0 |
 | T14 Billing/invoice | `v5/T14-billing` | TBD | `v5/integration` | queued | — | — | 0 |
-| T15 CSV/data | `v5/T15-csv` | TBD | `v5/integration` | queued | — | — | 0 |
+| T15 CSV/data | — | — | — | withdrawn | CSV import/export removed | — | 0 |
 | T16 Settings pages | `v5/T16-settings` | TBD | `v5/integration` | queued | — | — | 0 |
 | T17 Dashboard | `v5/T17-dashboard` | TBD | `v5/integration` | queued | — | — | 0 |
 | T18 Integration/E2E | `v5/T18-e2e` | TBD | `v5/integration` | queued | — | — | 0 |
