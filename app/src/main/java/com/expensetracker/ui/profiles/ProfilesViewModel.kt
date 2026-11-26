@@ -4,21 +4,26 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TransactionDao
-import com.expensetracker.data.repository.BankDeleteResult
-import com.expensetracker.data.repository.BankDraft
-import com.expensetracker.data.repository.BankManagementService
 import com.expensetracker.data.repository.BankRepository
-import com.expensetracker.data.repository.BankValidationError
-import com.expensetracker.data.repository.BankWriteResult
 import com.expensetracker.data.repository.ProfileDraft
+import com.expensetracker.data.repository.ProfileGroupDeleteResult
+import com.expensetracker.data.repository.ProfileGroupDraft
+import com.expensetracker.data.repository.ProfileGroupManagementService
+import com.expensetracker.data.repository.ProfileGroupValidationError
+import com.expensetracker.data.repository.ProfileGroupWriteResult
 import com.expensetracker.data.repository.ProfileManagementService
 import com.expensetracker.data.repository.ProfileRepository
+import com.expensetracker.data.repository.ProfileRules
 import com.expensetracker.data.repository.ProfileValidationError
 import com.expensetracker.data.repository.ProfileWriteResult
+import com.expensetracker.data.repository.ProfileGroupRepository
+import com.expensetracker.data.repository.ProfileSenderOverrideRepository
 import com.expensetracker.di.IoDispatcher
-import com.expensetracker.domain.model.Bank
 import com.expensetracker.domain.model.BankSender
 import com.expensetracker.domain.model.Profile
+import com.expensetracker.domain.model.ProfileGroup
+import com.expensetracker.domain.model.ProfileGroupType
+import com.expensetracker.domain.model.ProfileSenderOverride
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ingest.SmsChannelResult
 import com.expensetracker.ingest.SmsInboxChannel
@@ -40,19 +45,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Banks & profiles list and editors.
+ * Two-level Profiles list and editors.
  *
- * The list observes banks, profiles, sender IDs, and the Unassigned transaction
- * count. Saves go through [ProfileManagementService] / [BankManagementService]
- * so validation, setup flags, merge/delete re-queueing, and sender uniqueness
- * cannot be bypassed by the UI.
+ * The list observes profile groups, wallets, sender IDs, wallet overrides, and
+ * the Unassigned transaction count. Saves go through
+ * [ProfileGroupManagementService] / [ProfileManagementService] so type rules,
+ * sender uniqueness, setup flags, and delete/merge re-queueing cannot be
+ * bypassed by the UI.
  */
 @HiltViewModel
 class ProfilesViewModel @Inject constructor(
     private val bankRepository: BankRepository,
     private val profileRepository: ProfileRepository,
+    private val profileGroupRepository: ProfileGroupRepository,
+    private val overrideRepository: ProfileSenderOverrideRepository,
     private val profileService: ProfileManagementService,
-    private val bankService: BankManagementService,
+    private val groupService: ProfileGroupManagementService,
     private val transactionDao: TransactionDao,
     private val senderDirectory: SmsSenderDirectory,
     private val readPermissionChecker: ReadSmsPermissionChecker,
@@ -60,51 +68,48 @@ class ProfilesViewModel @Inject constructor(
 ) : ViewModel() {
 
     private data class Snapshot(
-        val banks: List<Bank>,
+        val groups: List<ProfileGroup>,
         val profiles: List<Profile>,
         val senders: List<BankSender>,
+        val overrides: List<ProfileSenderOverride>,
         val unassignedCount: Int,
     )
 
     private val _uiState = MutableStateFlow(ProfilesUiState())
     val uiState: StateFlow<ProfilesUiState> = _uiState.asStateFlow()
 
-    private var loadedBanks: List<Bank> = emptyList()
-    private var loadedProfiles: List<Profile> = emptyList()
-    private var loadedSenders: List<BankSender> = emptyList()
-
     init {
         viewModelScope.launch {
             combine(
-                bankRepository.observeBanks(),
+                profileGroupRepository.observeGroups(),
                 profileRepository.observeProfiles(),
                 bankRepository.observeSenders(),
+                overrideRepository.observeAll(),
                 transactionDao.observeUnassignedProfileCount(),
-            ) { banks, profiles, senders, unassigned ->
-                Snapshot(banks, profiles, senders, unassigned)
+            ) { groups, profiles, senders, overrides, unassigned ->
+                Snapshot(groups, profiles, senders, overrides, unassigned)
             }
                 .flowOn(ioDispatcher)
                 .catch {
                     _uiState.update {
-                        it.copy(loading = false, loadError = "Could not load banks and profiles.")
+                        it.copy(loading = false, loadError = "Could not load profiles.")
                     }
                 }
                 .collect { snapshot ->
-                    loadedBanks = snapshot.banks
-                    loadedProfiles = snapshot.profiles
-                    loadedSenders = snapshot.senders
                     _uiState.update { state ->
                         state.copy(
                             loading = false,
                             loadError = null,
-                            banks = snapshot.banks,
+                            profileGroups = snapshot.groups,
                             profiles = snapshot.profiles,
                             senders = snapshot.senders,
+                            overrides = snapshot.overrides,
                             unassignedCount = snapshot.unassignedCount,
-                            groups = ProfileRows.build(
-                                banks = snapshot.banks,
+                            groups = ProfileGroups.build(
+                                groups = snapshot.groups,
                                 profiles = snapshot.profiles,
                                 senders = snapshot.senders,
+                                overrides = snapshot.overrides,
                             ),
                         )
                     }
@@ -112,126 +117,141 @@ class ProfilesViewModel @Inject constructor(
         }
     }
 
-    fun openCreateProfile() {
-        _uiState.update {
-            it.copy(
-                profileForm = ProfileFormState(),
-                bankForm = null,
-                senderPicker = null,
-            )
-        }
-    }
+    // ---------------------------------------------------------------- groups
 
-    fun openEditProfile(profileId: String) {
-        val profile = loadedProfiles.firstOrNull { it.id == profileId } ?: return
+    fun openCreateGroup() {
         _uiState.update {
             it.copy(
-                profileForm = ProfileFormState(
-                    profileId = profile.id,
-                    isCash = profile.type == ProfileType.CASH,
-                    type = profile.type,
-                    name = profile.name,
-                    bankId = profile.bankId,
-                    last4 = profile.last4.orEmpty(),
-                    closingDay = profile.closingDay?.toString().orEmpty(),
-                    dueDay = profile.dueDay?.toString().orEmpty(),
+                groupForm = ProfileGroupFormState(
+                    type = ProfileGroupType.BANK,
                 ),
-                bankForm = null,
+                walletForm = null,
                 senderPicker = null,
             )
         }
     }
 
-    fun openEditBank(bankId: String) {
-        val bank = loadedBanks.firstOrNull { it.id == bankId } ?: return
-        val senders = loadedSenders.filter { it.bankId == bankId }.map { it.sender }.sorted()
-        val profileCount = loadedProfiles.count {
-            it.bankId == bankId && it.type != ProfileType.CASH
-        }
-        _uiState.update {
-            it.copy(
-                bankForm = BankFormState(
-                    bankId = bank.id,
-                    name = bank.name,
-                    senders = senders,
-                    profileCount = profileCount,
-                    autoCreated = bank.autoCreated,
-                    needsSetup = bank.needsSetup,
-                ),
-                profileForm = null,
-                senderPicker = null,
-            )
-        }
-    }
-
-    fun closeProfileEditor() {
-        if (_uiState.value.saving) return
-        _uiState.update { it.copy(profileForm = null, senderPicker = null) }
-    }
-
-    fun closeBankEditor() {
-        if (_uiState.value.saving) return
-        _uiState.update { it.copy(bankForm = null, senderPicker = null) }
-    }
-
-    fun setName(value: String) = updateProfileForm { it.copy(name = value) }
-
-    fun setType(value: ProfileType) = updateProfileForm { it.copy(type = value) }
-
-    fun setBank(bankId: String?) = updateProfileForm { it.copy(bankId = bankId) }
-
-    fun setLast4(value: String) = updateProfileForm {
-        it.copy(last4 = value.filter { character -> character.isDigit() }.take(4))
-    }
-
-    fun setClosingDay(value: String) = updateProfileForm {
-        it.copy(closingDay = value.filter { character -> character.isDigit() }.take(2))
-    }
-
-    fun setDueDay(value: String) = updateProfileForm {
-        it.copy(dueDay = value.filter { character -> character.isDigit() }.take(2))
-    }
-
-    fun saveProfile() {
+    fun openEditGroup(groupId: String) {
         val state = _uiState.value
-        val form = state.profileForm ?: return
+        val group = state.profileGroups.firstOrNull { it.id == groupId } ?: return
+        val senders = senderNamesFor(group, state.senders)
+        val wallets = state.profiles.count { it.groupId == groupId }
+        _uiState.update {
+            it.copy(
+                groupForm = ProfileGroupFormState(
+                    groupId = group.id,
+                    type = group.type,
+                    name = group.name,
+                    senders = senders,
+                    isCash = group.type == ProfileGroupType.CASH,
+                    walletCount = wallets,
+                    autoCreated = group.autoCreated,
+                    needsSetup = group.needsSetup,
+                ),
+                walletForm = null,
+                senderPicker = null,
+            )
+        }
+    }
+
+    fun closeGroupEditor() {
+        if (_uiState.value.saving) return
+        _uiState.update { it.copy(groupForm = null, senderPicker = null) }
+    }
+
+    fun setGroupName(value: String) = updateGroupForm { it.copy(name = value) }
+
+    fun setGroupType(value: ProfileGroupType) = updateGroupForm { it.copy(type = value) }
+
+    fun setGroupSenderInput(value: String) = updateGroupForm {
+        it.copy(senderInput = value, senderError = null)
+    }
+
+    fun addGroupSender() {
+        val form = _uiState.value.groupForm ?: return
+        val raw = form.senderInput.trim()
+        if (raw.isEmpty()) {
+            setGroupSenderError("Enter a sender ID.")
+            return
+        }
+        val normalized = SeedData.normalizeSender(raw)
+        if (form.senders.any { SeedData.normalizeSender(it) == normalized }) {
+            setGroupSenderError("This sender ID is already in the list.")
+            return
+        }
+        val targetBankId = _uiState.value.profileGroups
+            .firstOrNull { it.id == form.groupId }
+            ?.bankId
+        val current = _uiState.value
+        val globalOwner = current.senders.firstOrNull {
+            it.normalizedSender == normalized && it.bankId != targetBankId
+        }
+        if (globalOwner != null) {
+            val ownerName = current.profileGroups
+                .firstOrNull { it.bankId == globalOwner.bankId }
+                ?.name
+                ?: "another profile"
+            setGroupSenderError("This sender ID is already used by $ownerName.")
+            return
+        }
+        val overrideOwner = current.overrides.firstOrNull {
+            it.normalizedSender == normalized
+        }
+        if (overrideOwner != null) {
+            val walletName = current.profiles
+                .firstOrNull { it.id == overrideOwner.profileId }
+                ?.name
+            setGroupSenderError(
+                "This sender ID is used by the wallet " +
+                    "${walletName ?: "on another profile"}.",
+            )
+            return
+        }
+        updateGroupForm {
+            it.copy(
+                senders = (it.senders + raw).sorted(),
+                senderInput = "",
+                senderError = null,
+            )
+        }
+    }
+
+    fun removeGroupSender(sender: String) {
+        updateGroupForm {
+            it.copy(
+                senders = it.senders.filterNot { existing -> existing == sender },
+                senderError = null,
+            )
+        }
+    }
+
+    fun saveGroup() {
+        val state = _uiState.value
+        val form = state.groupForm ?: return
         if (state.saving) return
-
-        val draft = ProfileDraft(
-            type = form.type,
-            name = form.name,
-            bankId = if (form.isCash) null else form.bankId,
-            last4 = if (form.isCash) null else form.last4,
-            closingDay = if (form.type == ProfileType.CREDIT) {
-                form.closingDay.trim().toIntOrNull()
-            } else {
-                null
-            },
-            dueDay = if (form.type == ProfileType.CREDIT) {
-                form.dueDay.trim().toIntOrNull()
-            } else {
-                null
-            },
-        )
-
         _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
             try {
-                val result = if (form.profileId == null) {
-                    profileService.create(draft, Instant.now())
+                val draft = ProfileGroupDraft(
+                    type = form.type,
+                    name = form.name,
+                    senders = form.senders,
+                )
+                val result = if (form.groupId == null) {
+                    groupService.create(draft, Instant.now())
                 } else {
-                    profileService.update(form.profileId, draft, Instant.now())
+                    groupService.update(form.groupId, draft, Instant.now())
                 }
                 when (result) {
-                    is ProfileWriteResult.Saved -> {
-                        _uiState.update { it.copy(saving = false, profileForm = null) }
+                    is ProfileGroupWriteResult.Saved -> {
+                        _uiState.update { it.copy(saving = false, groupForm = null) }
                     }
 
-                    is ProfileWriteResult.Invalid -> {
+                    is ProfileGroupWriteResult.Invalid -> {
                         _uiState.update {
                             it.copy(
                                 saving = false,
-                                profileForm = form.applyProfileErrors(result.errors),
+                                groupForm = form.applyGroupErrors(result),
                             )
                         }
                     }
@@ -242,124 +262,335 @@ class ProfilesViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         saving = false,
-                        profileForm = form.copy(generalError = "Could not save the profile."),
+                        groupForm = form.copy(generalError = "Could not save the profile."),
                     )
                 }
             }
         }
     }
 
-    fun deleteCurrentProfile() {
+    fun deleteCurrentGroup() {
         val state = _uiState.value
-        val form = state.profileForm ?: return
+        val form = state.groupForm ?: return
+        val groupId = form.groupId ?: return
+        if (state.saving) return
+        _uiState.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            try {
+                when (val result = groupService.delete(groupId, Instant.now())) {
+                    ProfileGroupDeleteResult.Deleted -> {
+                        _uiState.update { it.copy(saving = false, groupForm = null) }
+                    }
+
+                    is ProfileGroupDeleteResult.Blocked -> {
+                        _uiState.update {
+                            it.copy(
+                                saving = false,
+                                groupForm = form.copy(
+                                    generalError = ProfilesText.groupDeleteBlocked(
+                                        result.walletCount,
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+
+                    ProfileGroupDeleteResult.Protected -> {
+                        _uiState.update {
+                            it.copy(
+                                saving = false,
+                                groupForm = form.copy(
+                                    generalError = "Cash cannot be deleted.",
+                                ),
+                            )
+                        }
+                    }
+
+                    ProfileGroupDeleteResult.NotFound -> {
+                        _uiState.update {
+                            it.copy(
+                                saving = false,
+                                groupForm = form.copy(
+                                    generalError = "This profile no longer exists.",
+                                ),
+                            )
+                        }
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        saving = false,
+                        groupForm = form.copy(generalError = "Could not delete the profile."),
+                    )
+                }
+            }
+        }
+    }
+
+    // --------------------------------------------------------------- wallets
+
+    fun openCreateWallet(groupId: String) {
+        val group = _uiState.value.profileGroups.firstOrNull { it.id == groupId } ?: return
+        _uiState.update {
+            it.copy(
+                walletForm = WalletFormState(
+                    groupId = group.id,
+                    groupType = group.type,
+                    groupName = group.name,
+                    type = ProfileRules.defaultWalletType(group.type),
+                ),
+                groupForm = null,
+                senderPicker = null,
+            )
+        }
+    }
+
+    /** Backwards-compatible entry point used by AppRoot and notification deep links. */
+    fun openEditProfile(profileId: String) = openEditWallet(profileId)
+
+    fun openEditWallet(profileId: String) {
+        val state = _uiState.value
+        val profile = state.profiles.firstOrNull { it.id == profileId } ?: return
+        val group = state.profileGroups.firstOrNull { it.id == profile.groupId } ?: return
+        val override = state.overrides.firstOrNull { it.profileId == profile.id }
+        _uiState.update {
+            it.copy(
+                walletForm = WalletFormState(
+                    profileId = profile.id,
+                    groupId = group.id,
+                    groupType = group.type,
+                    groupName = group.name,
+                    type = profile.type,
+                    name = profile.name,
+                    last4 = profile.last4.orEmpty(),
+                    overrideSender = override?.sender,
+                    closingDay = profile.closingDay?.toString().orEmpty(),
+                    dueDay = profile.dueDay?.toString().orEmpty(),
+                ),
+                groupForm = null,
+                senderPicker = null,
+            )
+        }
+    }
+
+    fun closeWalletEditor() {
+        if (_uiState.value.saving) return
+        _uiState.update { it.copy(walletForm = null, senderPicker = null) }
+    }
+
+    fun setWalletName(value: String) = updateWalletForm { it.copy(name = value) }
+
+    fun setWalletType(value: ProfileType) = updateWalletForm { it.copy(type = value) }
+
+    fun setWalletLast4(value: String) = updateWalletForm {
+        it.copy(last4 = value.filter { character -> character.isDigit() }.take(4))
+    }
+
+    fun setWalletClosingDay(value: String) = updateWalletForm {
+        it.copy(closingDay = value.filter { character -> character.isDigit() }.take(2))
+    }
+
+    fun setWalletDueDay(value: String) = updateWalletForm {
+        it.copy(dueDay = value.filter { character -> character.isDigit() }.take(2))
+    }
+
+    fun setOverrideInput(value: String) = updateWalletForm {
+        it.copy(overrideInput = value, overrideError = null)
+    }
+
+    fun applyOverrideInput() {
+        val form = _uiState.value.walletForm ?: return
+        val raw = form.overrideInput.trim()
+        if (raw.isEmpty()) {
+            setWalletOverrideError("Enter a sender ID.")
+            return
+        }
+        val normalized = SeedData.normalizeSender(raw)
+        val current = _uiState.value
+        val globalOwner = current.senders.firstOrNull { it.normalizedSender == normalized }
+        if (globalOwner != null) {
+            setWalletOverrideError("This sender is already a profile sender ID.")
+            return
+        }
+        val overrideOwner = current.overrides.firstOrNull {
+            it.normalizedSender == normalized && it.profileId != form.profileId
+        }
+        if (overrideOwner != null) {
+            val walletName = current.profiles
+                .firstOrNull { it.id == overrideOwner.profileId }
+                ?.name
+            setWalletOverrideError(
+                "This sender is already used by ${walletName ?: "another wallet"}.",
+            )
+            return
+        }
+        updateWalletForm {
+            it.copy(overrideSender = raw, overrideInput = "", overrideError = null)
+        }
+    }
+
+    fun clearOverride() {
+        updateWalletForm { it.copy(overrideSender = null, overrideInput = "", overrideError = null) }
+    }
+
+    fun saveWallet() {
+        val state = _uiState.value
+        val form = state.walletForm ?: return
+        if (state.saving) return
+        _uiState.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            try {
+                val override = if (form.supportsOverride) {
+                    form.overrideSender ?: form.overrideInput.trim().takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+                val draft = ProfileDraft(
+                    type = form.type,
+                    name = form.name,
+                    bankId = null,
+                    last4 = if (form.supportsLast4) form.last4 else null,
+                    closingDay = if (form.type == ProfileType.CREDIT) {
+                        form.closingDay.trim().toIntOrNull()
+                    } else {
+                        null
+                    },
+                    dueDay = if (form.type == ProfileType.CREDIT) {
+                        form.dueDay.trim().toIntOrNull()
+                    } else {
+                        null
+                    },
+                    groupId = form.groupId,
+                    overrideSender = override,
+                )
+                val result = if (form.profileId == null) {
+                    profileService.create(draft, Instant.now())
+                } else {
+                    profileService.update(form.profileId, draft, Instant.now())
+                }
+                when (result) {
+                    is ProfileWriteResult.Saved -> {
+                        _uiState.update { it.copy(saving = false, walletForm = null) }
+                    }
+
+                    is ProfileWriteResult.Invalid -> {
+                        _uiState.update {
+                            it.copy(
+                                saving = false,
+                                walletForm = form.applyWalletErrors(result.errors),
+                            )
+                        }
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        saving = false,
+                        walletForm = form.copy(generalError = "Could not save the wallet."),
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteCurrentWallet() {
+        val state = _uiState.value
+        val form = state.walletForm ?: return
         val profileId = form.profileId ?: return
         if (state.saving) return
         _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
             try {
                 profileService.deleteToUnassigned(profileId, Instant.now())
-                _uiState.update { it.copy(saving = false, profileForm = null) }
+                if (profileRepository.findById(profileId) == null) {
+                    _uiState.update { it.copy(saving = false, walletForm = null) }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            walletForm = form.copy(
+                                generalError = if (form.type == ProfileType.CASH) {
+                                    ProfilesText.PROTECTED_CASH
+                                } else {
+                                    "Could not delete the wallet."
+                                },
+                            ),
+                        )
+                    }
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
                 _uiState.update {
                     it.copy(
                         saving = false,
-                        profileForm = form.copy(
-                            generalError = "Could not delete the profile.",
-                        ),
+                        walletForm = form.copy(generalError = "Could not delete the wallet."),
                     )
                 }
             }
         }
     }
 
-    fun mergeCurrentProfile(targetId: String) {
+    fun mergeCurrentWallet(targetId: String) {
         val state = _uiState.value
-        val form = state.profileForm ?: return
+        val form = state.walletForm ?: return
         val sourceId = form.profileId ?: return
         if (state.saving) return
+        if (targetId == sourceId) return
         _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
             try {
                 profileService.merge(sourceId, targetId, Instant.now())
-                _uiState.update { it.copy(saving = false, profileForm = null) }
+                if (profileRepository.findById(sourceId) == null) {
+                    _uiState.update { it.copy(saving = false, walletForm = null) }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            walletForm = form.copy(
+                                generalError = "Choose another wallet in this profile.",
+                            ),
+                        )
+                    }
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
                 _uiState.update {
                     it.copy(
                         saving = false,
-                        profileForm = form.copy(
-                            generalError = "Could not merge the profile.",
-                        ),
+                        walletForm = form.copy(generalError = "Could not merge the wallet."),
                     )
                 }
             }
         }
     }
 
-    fun setBankName(value: String) = updateBankForm { it.copy(name = value) }
+    // ---------------------------------------------------------- sender picker
 
-    fun setSenderInput(value: String) = updateBankForm {
-        it.copy(senderInput = value, senderError = null)
+    fun openGroupSenderPicker() {
+        if (_uiState.value.groupForm == null) return
+        openSenderPicker(singleSelect = false)
     }
 
-    fun addSender() {
-        val form = _uiState.value.bankForm ?: return
-        val raw = form.senderInput.trim()
-        if (raw.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    bankForm = form.copy(senderError = "Enter a sender ID."),
-                )
-            }
-            return
-        }
-        val normalized = SeedData.normalizeSender(raw)
-        val duplicate = form.senders.any { SeedData.normalizeSender(it) == normalized }
-        if (duplicate) {
-            _uiState.update {
-                it.copy(
-                    bankForm = form.copy(
-                        senderError = "This sender ID is already in the list.",
-                    ),
-                )
-            }
-            return
-        }
-        _uiState.update {
-            it.copy(
-                bankForm = form.copy(
-                    senders = (form.senders + raw).sorted(),
-                    senderInput = "",
-                    senderError = null,
-                ),
-            )
-        }
+    fun openWalletSenderPicker() {
+        val form = _uiState.value.walletForm ?: return
+        if (!form.supportsOverride) return
+        openSenderPicker(singleSelect = true)
     }
 
-    fun removeSender(sender: String) {
-        updateBankForm { form ->
-            form.copy(
-                senders = form.senders.filterNot { it == sender },
-                senderError = null,
-            )
-        }
-    }
-
-    /**
-     * Opens the inbox sender picker without requesting permission itself. When
-     * [ReadSmsPermissionChecker] says no, the UI shows the prominent disclosure
-     * and launches the system dialog; [onSenderPickerPermissionResult] resumes.
-     */
-    fun openSenderPicker() {
-        val state = _uiState.value
-        if (state.bankForm == null || state.senderPicker != null) return
+    private fun openSenderPicker(singleSelect: Boolean) {
+        if (_uiState.value.senderPicker != null) return
         val granted = readPermissionChecker.isGranted()
         _uiState.update {
             it.copy(
                 senderPicker = SenderPickerState(
+                    singleSelect = singleSelect,
                     loading = false,
                     needsPermission = !granted,
                 ),
@@ -368,7 +599,7 @@ class ProfilesViewModel @Inject constructor(
         if (granted) loadSenderChannels()
     }
 
-    /** System READ_SMS result from the bank editor's permission launcher. */
+    /** System READ_SMS result from either editor's permission launcher. */
     fun onSenderPickerPermissionResult(granted: Boolean) {
         val picker = _uiState.value.senderPicker ?: return
         if (granted) {
@@ -400,7 +631,8 @@ class ProfilesViewModel @Inject constructor(
     fun refreshSenderPickerPermission() {
         val state = _uiState.value
         val picker = state.senderPicker ?: return
-        if (state.bankForm == null || picker.loading) return
+        if (state.groupForm == null && state.walletForm == null) return
+        if (picker.loading) return
         if (!readPermissionChecker.isGranted()) return
         if (!picker.needsPermission && !picker.permissionDenied && picker.error == null) return
         loadSenderChannels()
@@ -417,37 +649,53 @@ class ProfilesViewModel @Inject constructor(
         val normalized = SeedData.normalizeSender(normalizedAddress)
         val option = picker.channels.firstOrNull { it.normalizedAddress == normalized } ?: return
         if (!option.selectable) return
-        val selected = if (normalized in picker.selected) {
-            picker.selected - normalized
-        } else {
-            picker.selected + normalized
+        val selected = when {
+            picker.singleSelect && normalized in picker.selected -> emptySet()
+            picker.singleSelect -> setOf(normalized)
+            normalized in picker.selected -> picker.selected - normalized
+            else -> picker.selected + normalized
         }
         _uiState.update { state ->
             state.copy(senderPicker = state.senderPicker?.copy(selected = selected))
         }
     }
 
-    /** Adds the checked channels to the bank form; Save still commits them. */
+    /** Adds the checked channels; Save still commits them. */
     fun addSelectedSenders() {
         val state = _uiState.value
         val picker = state.senderPicker ?: return
-        val form = state.bankForm ?: return
         val chosen = picker.channels.filter {
             it.normalizedAddress in picker.selected && it.selectable
         }
         if (chosen.isEmpty()) return
 
-        val existing = form.senders.map { SeedData.normalizeSender(it) }.toSet()
+        if (picker.singleSelect) {
+            val wallet = state.walletForm ?: return
+            _uiState.update {
+                it.copy(
+                    walletForm = wallet.copy(
+                        overrideSender = chosen.first().address,
+                        overrideInput = "",
+                        overrideError = null,
+                    ),
+                    senderPicker = null,
+                )
+            }
+            return
+        }
+
+        val group = state.groupForm ?: return
+        val existing = group.senders.map { SeedData.normalizeSender(it) }.toSet()
         val additions = chosen
             .map { it.address }
             .filter { SeedData.normalizeSender(it) !in existing }
         _uiState.update {
             it.copy(
-                bankForm = if (additions.isEmpty()) {
-                    form
+                groupForm = if (additions.isEmpty()) {
+                    group
                 } else {
-                    form.copy(
-                        senders = (form.senders + additions).sorted(),
+                    group.copy(
+                        senders = (group.senders + additions).sorted(),
                         senderInput = "",
                         senderError = null,
                     )
@@ -469,7 +717,8 @@ class ProfilesViewModel @Inject constructor(
 
     private fun loadSenderChannels() {
         val state = _uiState.value
-        if (state.bankForm == null || state.senderPicker == null) return
+        if (state.senderPicker == null) return
+        if (state.groupForm == null && state.walletForm == null) return
         if (state.senderPicker.loading) return
 
         _uiState.update {
@@ -484,12 +733,11 @@ class ProfilesViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val result = withContext(ioDispatcher) { senderDirectory.listChannels() }
-                val latestForm = _uiState.value.bankForm ?: return@launch
                 _uiState.update { current ->
                     val picker = current.senderPicker ?: return@update current
                     when (result) {
                         is SmsChannelResult.Loaded -> {
-                            val channels = buildSenderChannels(result.scan.channels, latestForm)
+                            val channels = buildSenderChannels(result.scan.channels)
                             val available = channels.map { it.normalizedAddress }.toSet()
                             current.copy(
                                 senderPicker = picker.copy(
@@ -536,158 +784,170 @@ class ProfilesViewModel @Inject constructor(
     }
 
     /**
-     * Marks channels already on this bank or bound to another bank so the
-     * picker cannot create a save-time uniqueness error.
+     * Marks channels already on the current profile, used as an override, or
+     * owned elsewhere so the picker cannot create a save-time uniqueness error.
      */
     private fun buildSenderChannels(
         channels: List<SmsInboxChannel>,
-        form: BankFormState,
     ): List<SenderChannelOption> {
-        val onThisBank = form.senders
-            .map { SeedData.normalizeSender(it) }
-            .toSet()
-        val ownerBySender = loadedSenders.associateBy {
-            SeedData.normalizeSender(it.sender)
+        val state = _uiState.value
+        val groupForm = state.groupForm
+        val walletForm = state.walletForm
+        val walletMode = walletForm != null
+
+        val targetGroup = state.profileGroups.firstOrNull {
+            it.id == (groupForm?.groupId ?: walletForm?.groupId)
         }
+        val targetBankId = targetGroup?.bankId
+        val alreadyAdded = if (walletMode) {
+            walletForm?.overrideSender?.let { SeedData.normalizeSender(it) }?.let(::setOf)
+                .orEmpty()
+        } else {
+            groupForm?.senders.orEmpty()
+                .map { SeedData.normalizeSender(it) }
+                .toSet()
+        }
+        val groupByBank = state.profileGroups.mapNotNull { group ->
+            group.bankId?.let { bankId -> bankId to group }
+        }.toMap()
+        val ownerBySender = state.senders.associate { sender ->
+            sender.normalizedSender to (
+                groupByBank[sender.bankId]?.name
+                    ?: if (sender.bankId == targetBankId) targetGroup?.name else null
+                )
+        }
+        val overrideOwnerBySender = state.overrides.associate { override ->
+            val owner = state.profiles.firstOrNull { it.id == override.profileId }
+            override.normalizedSender to owner?.name
+        }
+
         return channels.map { channel ->
-            val owner = ownerBySender[channel.normalizedAddress]
-            val ownerBank = owner?.let { binding ->
-                loadedBanks.firstOrNull { it.id == binding.bankId }
-            }
-            val alreadyAdded = channel.normalizedAddress in onThisBank
+            val normalized = channel.normalizedAddress
+            val added = normalized in alreadyAdded
+            val groupOwner = ownerBySender[normalized]
+            val overrideOwner = overrideOwnerBySender[normalized]
             SenderChannelOption(
                 address = channel.address,
-                normalizedAddress = channel.normalizedAddress,
+                normalizedAddress = normalized,
                 messageCount = channel.messageCount,
                 lastReceivedAt = channel.lastReceivedAt,
-                alreadyOnThisBank = alreadyAdded,
-                ownedByBankName = when {
-                    alreadyAdded || owner == null -> null
-                    ownerBank == null -> "another bank"
-                    else -> ownerBank.name
+                alreadyAdded = added,
+                ownedByName = when {
+                    added -> null
+                    overrideOwner != null -> overrideOwner
+                    groupOwner != null -> groupOwner
+                    else -> null
                 },
             )
         }
     }
 
-    fun saveBank() {
-        val state = _uiState.value
-        val form = state.bankForm ?: return
-        if (state.saving) return
-        _uiState.update { it.copy(saving = true) }
-        viewModelScope.launch {
-            try {
-                val result = bankService.save(
-                    bankId = form.bankId,
-                    draft = BankDraft(name = form.name, senders = form.senders),
-                    now = Instant.now(),
-                )
-                when (result) {
-                    is BankWriteResult.Saved -> {
-                        _uiState.update { it.copy(saving = false, bankForm = null) }
-                    }
+    // ---------------------------------------------------------------- helpers
 
-                    is BankWriteResult.Invalid -> {
-                        _uiState.update {
-                            it.copy(
-                                saving = false,
-                                bankForm = form.applyBankErrors(result),
-                            )
-                        }
-                    }
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(
-                        saving = false,
-                        bankForm = form.copy(generalError = "Could not save the bank."),
-                    )
-                }
-            }
-        }
-    }
-
-    fun deleteCurrentBank() {
-        val state = _uiState.value
-        val form = state.bankForm ?: return
-        if (state.saving) return
-        _uiState.update { it.copy(saving = true) }
-        viewModelScope.launch {
-            try {
-                when (val result = bankService.delete(form.bankId, Instant.now())) {
-                    BankDeleteResult.Deleted -> {
-                        _uiState.update { it.copy(saving = false, bankForm = null) }
-                    }
-
-                    is BankDeleteResult.Blocked -> {
-                        _uiState.update {
-                            it.copy(
-                                saving = false,
-                                bankForm = form.copy(
-                                    generalError = ProfilesText.bankDeleteBlocked(
-                                        result.profileCount,
-                                    ),
-                                ),
-                            )
-                        }
-                    }
-
-                    BankDeleteResult.NotFound -> {
-                        _uiState.update {
-                            it.copy(
-                                saving = false,
-                                bankForm = form.copy(generalError = "This bank no longer exists."),
-                            )
-                        }
-                    }
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(
-                        saving = false,
-                        bankForm = form.copy(generalError = "Could not delete the bank."),
-                    )
-                }
-            }
-        }
-    }
-
-    private fun updateProfileForm(transform: (ProfileFormState) -> ProfileFormState) {
+    private fun updateGroupForm(transform: (ProfileGroupFormState) -> ProfileGroupFormState) {
         _uiState.update { state ->
-            val form = state.profileForm ?: return@update state
-            state.copy(profileForm = transform(form).withErrorsCleared())
+            val form = state.groupForm ?: return@update state
+            state.copy(groupForm = transform(form).withErrorsCleared())
         }
     }
 
-    private fun updateBankForm(transform: (BankFormState) -> BankFormState) {
+    private fun setGroupSenderError(message: String) {
         _uiState.update { state ->
-            val form = state.bankForm ?: return@update state
-            state.copy(bankForm = transform(form).withErrorsCleared())
+            val form = state.groupForm ?: return@update state
+            state.copy(groupForm = form.copy(senderError = message))
         }
     }
 
-    private fun ProfileFormState.applyProfileErrors(
+    private fun setWalletOverrideError(message: String) {
+        _uiState.update { state ->
+            val form = state.walletForm ?: return@update state
+            state.copy(walletForm = form.copy(overrideError = message))
+        }
+    }
+
+    private fun updateWalletForm(transform: (WalletFormState) -> WalletFormState) {
+        _uiState.update { state ->
+            val form = state.walletForm ?: return@update state
+            state.copy(walletForm = transform(form).withErrorsCleared())
+        }
+    }
+
+    private fun senderNamesFor(
+        group: ProfileGroup,
+        senders: List<BankSender>,
+    ): List<String> {
+        val bankId = group.bankId ?: return emptyList()
+        return senders.filter { it.bankId == bankId }.map { it.sender }.sorted()
+    }
+
+    private fun ProfileGroupFormState.applyGroupErrors(
+        result: ProfileGroupWriteResult.Invalid,
+    ): ProfileGroupFormState {
+        val mapped = copy(
+            nameError = if (ProfileGroupValidationError.NAME_REQUIRED in result.errors) {
+                "Enter a name."
+            } else {
+                null
+            },
+            senderError = when {
+                ProfileGroupValidationError.DUPLICATE_SENDER in result.errors ->
+                    "Each sender ID can appear only once."
+
+                ProfileGroupValidationError.SENDER_OWNED_BY_OTHER in result.errors ->
+                    "This sender ID is already used by " +
+                        "${result.owningName ?: "another profile"}."
+
+                ProfileGroupValidationError.SENDER_OWNED_BY_WALLET in result.errors ->
+                    "This sender ID is used by the wallet " +
+                        "${result.owningName ?: "on another profile"}."
+
+                ProfileGroupValidationError.CASH_SENDERS_NOT_ALLOWED in result.errors ->
+                    "Cash cannot have sender IDs."
+
+                else -> null
+            },
+            generalError = when {
+                ProfileGroupValidationError.TYPE_INVALID in result.errors ->
+                    "Choose a profile type."
+
+                ProfileGroupValidationError.NOT_FOUND in result.errors ->
+                    "This profile no longer exists."
+
+                else -> null
+            },
+        )
+        val fieldError = mapped.nameError != null ||
+            mapped.senderError != null ||
+            mapped.generalError != null
+        return if (fieldError) mapped else mapped.copy(generalError = "Could not save the profile.")
+    }
+
+    private fun WalletFormState.applyWalletErrors(
         errors: List<ProfileValidationError>,
-    ): ProfileFormState {
+    ): WalletFormState {
         fun messageOf(vararg candidates: ProfileValidationError): String? = when {
             errors.none { it in candidates } -> null
             ProfileValidationError.NAME_REQUIRED in errors -> "Enter a name."
             ProfileValidationError.LAST4_INVALID in errors ->
                 "Enter exactly 4 digits, or leave it blank."
             ProfileValidationError.DUPLICATE_LAST4 in errors ->
-                "Another profile already uses this card at the same bank."
+                "Another wallet in this profile already uses these last 4 digits."
             ProfileValidationError.CLOSING_DAY_INVALID in errors ||
                 ProfileValidationError.DUE_DAY_INVALID in errors ->
                 "Enter a day from 1 to 31."
-            ProfileValidationError.BANK_NOT_FOUND in errors ->
-                "Choose a bank that still exists."
-            ProfileValidationError.TYPE_INVALID in errors -> "Choose a profile type."
-            ProfileValidationError.NOT_FOUND in errors -> "This profile no longer exists."
-            else -> "Could not save the profile."
+            ProfileValidationError.GROUP_NOT_FOUND in errors ->
+                "Choose a profile that still exists."
+            ProfileValidationError.TYPE_INVALID in errors ||
+                ProfileValidationError.TYPE_NOT_ALLOWED in errors ->
+                "Choose a type that fits this profile."
+            ProfileValidationError.OVERRIDE_NOT_ALLOWED in errors ->
+                "Cash wallets cannot have a sender."
+            ProfileValidationError.OVERRIDE_IS_GLOBAL_SENDER in errors ->
+                "This sender is already a profile sender ID."
+            ProfileValidationError.OVERRIDE_OWNED_BY_WALLET in errors ->
+                "Another wallet already uses this sender."
+            ProfileValidationError.NOT_FOUND in errors -> "This wallet no longer exists."
+            else -> "Could not save the wallet."
         }
 
         val mapped = copy(
@@ -700,7 +960,16 @@ class ProfilesViewModel @Inject constructor(
                 ProfileValidationError.LAST4_INVALID in errors ->
                     "Enter exactly 4 digits, or leave it blank."
                 ProfileValidationError.DUPLICATE_LAST4 in errors ->
-                    "Another profile already uses this card at the same bank."
+                    "Another wallet in this profile already uses these last 4 digits."
+                else -> null
+            },
+            overrideError = when {
+                ProfileValidationError.OVERRIDE_NOT_ALLOWED in errors ->
+                    "Cash wallets cannot have a sender."
+                ProfileValidationError.OVERRIDE_IS_GLOBAL_SENDER in errors ->
+                    "This sender is already a profile sender ID."
+                ProfileValidationError.OVERRIDE_OWNED_BY_WALLET in errors ->
+                    "Another wallet already uses this sender."
                 else -> null
             },
             closingDayError = if (ProfileValidationError.CLOSING_DAY_INVALID in errors) {
@@ -715,44 +984,19 @@ class ProfilesViewModel @Inject constructor(
             },
             generalError = messageOf(
                 ProfileValidationError.TYPE_INVALID,
-                ProfileValidationError.BANK_NOT_FOUND,
+                ProfileValidationError.TYPE_NOT_ALLOWED,
+                ProfileValidationError.GROUP_NOT_FOUND,
                 ProfileValidationError.NOT_FOUND,
             ),
         )
         val fieldError = listOf(
             mapped.nameError,
             mapped.last4Error,
+            mapped.overrideError,
             mapped.closingDayError,
             mapped.dueDayError,
             mapped.generalError,
         ).any { it != null }
-        return if (fieldError) mapped else mapped.copy(generalError = "Could not save the profile.")
-    }
-
-    private fun BankFormState.applyBankErrors(result: BankWriteResult.Invalid): BankFormState {
-        val mapped = copy(
-            nameError = if (BankValidationError.NAME_REQUIRED in result.errors) {
-                "Enter a bank name."
-            } else {
-                null
-            },
-            senderError = when {
-                BankValidationError.DUPLICATE_SENDER in result.errors ->
-                    "Each sender ID can appear only once."
-                BankValidationError.SENDER_OWNED_BY_OTHER in result.errors ->
-                    "This sender ID is already used by " +
-                        "${result.owningBankName ?: "another bank"}."
-                else -> null
-            },
-            generalError = if (BankValidationError.NOT_FOUND in result.errors) {
-                "This bank no longer exists."
-            } else {
-                null
-            },
-        )
-        val fieldError = mapped.nameError != null ||
-            mapped.senderError != null ||
-            mapped.generalError != null
-        return if (fieldError) mapped else mapped.copy(generalError = "Could not save the bank.")
+        return if (fieldError) mapped else mapped.copy(generalError = "Could not save the wallet.")
     }
 }

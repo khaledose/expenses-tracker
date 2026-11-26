@@ -34,6 +34,7 @@ class ProfileManagementServiceTest {
     private lateinit var database: ExpensesDatabase
     private lateinit var profiles: ProfileRepository
     private lateinit var banks: BankRepository
+    private lateinit var overrides: ProfileSenderOverrideRepository
     private lateinit var profileService: ProfileManagementService
     private lateinit var bankService: BankManagementService
 
@@ -53,10 +54,13 @@ class ProfileManagementServiceTest {
             syncOutboxWriter = writer,
         )
         banks = BankRepository(database, database.bankDao(), database.profileGroupDao())
+        overrides = ProfileSenderOverrideRepository(database.profileSenderOverrideDao())
         profileService = ProfileManagementService(
+            database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
             profileGroupDao = database.profileGroupDao(),
+            overrideRepository = overrides,
             profileRepository = profiles,
         )
         bankService = BankManagementService(
@@ -78,6 +82,8 @@ class ProfileManagementServiceTest {
         last4: String? = "4017",
         closingDay: Int? = null,
         dueDay: Int? = null,
+        groupId: String? = null,
+        overrideSender: String? = null,
     ) = ProfileDraft(
         type = type,
         name = name,
@@ -85,6 +91,8 @@ class ProfileManagementServiceTest {
         last4 = last4,
         closingDay = closingDay,
         dueDay = dueDay,
+        groupId = groupId,
+        overrideSender = overrideSender,
     )
 
     @Test
@@ -411,6 +419,253 @@ class ProfileManagementServiceTest {
             listOf("VODA"),
             banks.sendersFor(recreated.id).map { it.sender },
         )
+    }
+
+    @Test
+    fun walletTypeMustFitItsProfileGroup() = runBlocking {
+        val cashGroup = requireNotNull(profiles.findCash()).groupId
+        val cashDebit = profileService.create(
+            draft(type = ProfileType.DEBIT, groupId = cashGroup, bankId = null, last4 = "1111"),
+            TEST_NOW,
+        )
+        assertTrue(
+            (cashDebit as ProfileWriteResult.Invalid).errors
+                .contains(ProfileValidationError.TYPE_NOT_ALLOWED),
+        )
+
+        val extraCash = profileService.create(
+            draft(
+                type = ProfileType.CASH,
+                name = "Pocket cash",
+                groupId = cashGroup,
+                bankId = null,
+                last4 = null,
+            ),
+            TEST_NOW,
+        )
+        val cashWallet = (extraCash as ProfileWriteResult.Saved).profile
+        assertEquals(ProfileType.CASH, cashWallet.type)
+        assertEquals(cashGroup, cashWallet.groupId)
+        assertNull(cashWallet.bankId)
+
+        val cibGroup = requireNotNull(
+            database.profileGroupDao().findActiveByBankId("CIB"),
+        ).id
+        val bankWallet = profileService.create(
+            draft(type = ProfileType.WALLET, groupId = cibGroup, bankId = null, last4 = "2222"),
+            TEST_NOW,
+        )
+        assertTrue(
+            (bankWallet as ProfileWriteResult.Invalid).errors
+                .contains(ProfileValidationError.TYPE_NOT_ALLOWED),
+        )
+
+        val mobileGroup = "profile-group-mobile-test"
+        database.profileGroupDao().insert(
+            com.expensetracker.data.local.ProfileGroupEntity(
+                id = mobileGroup,
+                type = com.expensetracker.domain.model.ProfileGroupType.MOBILE_WALLET,
+                name = "Vodafone Cash",
+                bankId = null,
+                autoCreated = false,
+                needsSetup = false,
+                createdAt = TEST_NOW,
+                updatedAt = TEST_NOW,
+            ),
+        )
+        listOf(ProfileType.WALLET, ProfileType.PREPAID, ProfileType.UNSPECIFIED).forEachIndexed {
+                index,
+                type,
+            ->
+            val saved = profileService.create(
+                draft(
+                    type = type,
+                    name = "Mobile $type",
+                    groupId = mobileGroup,
+                    bankId = null,
+                    last4 = "300$index",
+                ),
+                TEST_NOW,
+            )
+            assertTrue("$type should fit a mobile wallet", saved is ProfileWriteResult.Saved)
+        }
+        val mobileDebit = profileService.create(
+            draft(type = ProfileType.DEBIT, groupId = mobileGroup, bankId = null, last4 = "3999"),
+            TEST_NOW,
+        )
+        assertTrue(
+            (mobileDebit as ProfileWriteResult.Invalid).errors
+                .contains(ProfileValidationError.TYPE_NOT_ALLOWED),
+        )
+    }
+
+    @Test
+    fun last4IsUniquePerGroupAndMergeStaysInsideTheGroup() = runBlocking {
+        val cib = (profileService.create(
+            draft(name = "CIB card", bankId = "CIB", last4 = "4017"),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+        val hsbc = (profileService.create(
+            draft(name = "HSBC card", bankId = "HSBC", last4 = "4017"),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+        assertNotNull(hsbc)
+
+        val duplicate = profileService.create(
+            draft(name = "CIB duplicate", bankId = "CIB", last4 = "4017"),
+            TEST_NOW,
+        )
+        assertEquals(
+            listOf(ProfileValidationError.DUPLICATE_LAST4),
+            (duplicate as ProfileWriteResult.Invalid).errors,
+        )
+
+        val sibling = (profileService.create(
+            draft(name = "CIB travel", bankId = "CIB", last4 = "2222"),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+
+        assertEquals("Other group is not a merge target", 0, profileService.merge(cib.id, hsbc.id))
+        assertNotNull(profiles.findById(cib.id))
+        assertNotNull(profiles.findById(hsbc.id))
+
+        assertEquals(0, profileService.merge(cib.id, sibling.id, TEST_NOW.plusSeconds(30)))
+        assertNull(profiles.findById(cib.id))
+        assertNotNull(profiles.findById(sibling.id))
+    }
+
+    @Test
+    fun overrideFollowsUniquenessAndGroupRules() = runBlocking {
+        val mobileGroup = "profile-group-mobile-override"
+        database.profileGroupDao().insert(
+            com.expensetracker.data.local.ProfileGroupEntity(
+                id = mobileGroup,
+                type = com.expensetracker.domain.model.ProfileGroupType.MOBILE_WALLET,
+                name = "Vodafone Cash",
+                bankId = null,
+                autoCreated = false,
+                needsSetup = false,
+                createdAt = TEST_NOW,
+                updatedAt = TEST_NOW,
+            ),
+        )
+
+        val first = (profileService.create(
+            draft(
+                type = ProfileType.WALLET,
+                name = "Vodafone wallet",
+                groupId = mobileGroup,
+                bankId = null,
+                last4 = null,
+                overrideSender = "VODA-VIP",
+            ),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+        assertEquals("VODA-VIP", overrides.findForProfile(first.id)?.sender)
+
+        val duplicateOverride = profileService.create(
+            draft(
+                type = ProfileType.WALLET,
+                name = "Second wallet",
+                groupId = mobileGroup,
+                bankId = null,
+                last4 = null,
+                overrideSender = "voda-vip",
+            ),
+            TEST_NOW,
+        )
+        assertTrue(
+            (duplicateOverride as ProfileWriteResult.Invalid).errors
+                .contains(ProfileValidationError.OVERRIDE_OWNED_BY_WALLET),
+        )
+
+        val cleared = profileService.update(
+            first.id,
+            draft(
+                type = ProfileType.WALLET,
+                name = "Vodafone wallet",
+                groupId = mobileGroup,
+                bankId = null,
+                last4 = null,
+                overrideSender = null,
+            ),
+            TEST_NOW.plusSeconds(10),
+        )
+        assertTrue(cleared is ProfileWriteResult.Saved)
+        assertNull(overrides.findForProfile(first.id))
+
+        database.bankDao().insertSender(
+            com.expensetracker.data.local.BankSenderEntity(
+                bankId = "CIB",
+                sender = "CIB-VIP",
+                normalizedSender = "CIB-VIP",
+            ),
+        )
+        val cibGroup = requireNotNull(
+            database.profileGroupDao().findActiveByBankId("CIB"),
+        ).id
+        val globalConflict = profileService.create(
+            draft(
+                type = ProfileType.DEBIT,
+                name = "CIB card",
+                groupId = cibGroup,
+                bankId = null,
+                last4 = "4040",
+                overrideSender = "CIB-VIP",
+            ),
+            TEST_NOW,
+        )
+        assertTrue(
+            (globalConflict as ProfileWriteResult.Invalid).errors
+                .contains(ProfileValidationError.OVERRIDE_IS_GLOBAL_SENDER),
+        )
+
+        val cashGroup = requireNotNull(profiles.findCash()).groupId
+        val cashOverride = profileService.create(
+            draft(
+                type = ProfileType.CASH,
+                name = "Pocket cash",
+                groupId = cashGroup,
+                bankId = null,
+                last4 = null,
+                overrideSender = "CASH-VIP",
+            ),
+            TEST_NOW,
+        )
+        assertTrue(
+            (cashOverride as ProfileWriteResult.Invalid).errors
+                .contains(ProfileValidationError.OVERRIDE_NOT_ALLOWED),
+        )
+    }
+
+    @Test
+    fun cashGroupSupportsExtraWalletsButKeepsOneAndProtectsSeed() = runBlocking {
+        val cashGroup = requireNotNull(profiles.findCash()).groupId
+        val extra = (profileService.create(
+            draft(
+                type = ProfileType.CASH,
+                name = "Pocket cash",
+                groupId = cashGroup,
+                bankId = null,
+                last4 = null,
+            ),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+
+        assertEquals(
+            "The seeded Cash wallet cannot be deleted",
+            0,
+            profileService.deleteToUnassigned(SeedData.CASH_PROFILE_ID, TEST_NOW.plusSeconds(10)),
+        )
+        assertNotNull(profiles.findById(SeedData.CASH_PROFILE_ID))
+
+        assertEquals(
+            "An extra Cash wallet can be removed while one remains",
+            0,
+            profileService.deleteToUnassigned(extra.id, TEST_NOW.plusSeconds(20)),
+        )
+        assertNull(profiles.findById(extra.id))
+        assertNotNull(profiles.findById(SeedData.CASH_PROFILE_ID))
     }
 
     @Test

@@ -1,16 +1,24 @@
 package com.expensetracker.ui.profiles
 
 import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.ProfileGroupEntity
 import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.seededInMemoryDatabase
 import com.expensetracker.data.local.testTransaction
-import com.expensetracker.data.repository.BankManagementService
 import com.expensetracker.data.repository.BankRepository
+import com.expensetracker.data.repository.ProfileDraft
+import com.expensetracker.data.repository.ProfileGroupDeleteResult
+import com.expensetracker.data.repository.ProfileGroupDraft
+import com.expensetracker.data.repository.ProfileGroupManagementService
+import com.expensetracker.data.repository.ProfileGroupRepository
 import com.expensetracker.data.repository.ProfileManagementService
 import com.expensetracker.data.repository.ProfileRepository
+import com.expensetracker.data.repository.ProfileSenderOverrideRepository
 import com.expensetracker.data.repository.ProfileWriteResult
 import com.expensetracker.data.sync.DefaultSyncOutboxWriter
+import com.expensetracker.domain.model.Profile
+import com.expensetracker.domain.model.ProfileGroupType
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ingest.SmsChannelResult
 import com.expensetracker.ingest.SmsChannelScan
@@ -36,9 +44,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * ViewModel coverage for the Banks & profiles list and both editors, using the
- * real repositories over an in-memory database so status flags and validation
- * are not mocked away.
+ * ViewModel coverage for the two-level Profiles list and both editors, using
+ * the real repositories over an in-memory database so ordering, sender
+ * uniqueness, type rules, setup flags, and delete/merge are not mocked away.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -50,6 +58,10 @@ class ProfilesViewModelTest {
 
     private lateinit var database: ExpensesDatabase
     private lateinit var profiles: ProfileRepository
+    private lateinit var groupRepository: ProfileGroupRepository
+    private lateinit var overrides: ProfileSenderOverrideRepository
+    private lateinit var groupService: ProfileGroupManagementService
+    private lateinit var profileService: ProfileManagementService
     private lateinit var viewModel: ProfilesViewModel
     private lateinit var senderDirectory: FakeSmsSenderDirectory
     private lateinit var readPermissionChecker: FakeReadSmsPermissionChecker
@@ -76,28 +88,34 @@ class ProfilesViewModelTest {
             profileGroupDao = database.profileGroupDao(),
             syncOutboxWriter = writer,
         )
-        val profileService = ProfileManagementService(
+        val banks = BankRepository(database, database.bankDao(), database.profileGroupDao())
+        groupRepository = ProfileGroupRepository(database.profileGroupDao())
+        overrides = ProfileSenderOverrideRepository(database.profileSenderOverrideDao())
+        profileService = ProfileManagementService(
+            database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
             profileGroupDao = database.profileGroupDao(),
+            overrideRepository = overrides,
             profileRepository = profiles,
         )
-        val bankService = BankManagementService(
+        groupService = ProfileGroupManagementService(
             database = database,
-            bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             profileDao = database.profileDao(),
+            bankDao = database.bankDao(),
+            overrideDao = database.profileSenderOverrideDao(),
+            bankRepository = banks,
         )
         senderDirectory = FakeSmsSenderDirectory()
         readPermissionChecker = FakeReadSmsPermissionChecker()
         return ProfilesViewModel(
-            bankRepository = BankRepository(
-                database,
-                database.bankDao(),
-                database.profileGroupDao(),
-            ),
+            bankRepository = banks,
             profileRepository = profiles,
+            profileGroupRepository = groupRepository,
+            overrideRepository = overrides,
             profileService = profileService,
-            bankService = bankService,
+            groupService = groupService,
             transactionDao = database.transactionDao(),
             senderDirectory = senderDirectory,
             readPermissionChecker = readPermissionChecker,
@@ -105,199 +123,401 @@ class ProfilesViewModelTest {
         ).also { viewModel = it }
     }
 
+    private suspend fun createGroup(
+        type: ProfileGroupType = ProfileGroupType.MOBILE_WALLET,
+        name: String = "Vodafone Cash",
+        senders: List<String> = listOf("VODA"),
+    ): String {
+        val result = groupService.create(
+            ProfileGroupDraft(type = type, name = name, senders = senders),
+            TEST_NOW,
+        )
+        return (result as com.expensetracker.data.repository.ProfileGroupWriteResult.Saved).group.id
+    }
+
+    private suspend fun createWallet(
+        groupId: String,
+        type: ProfileType = ProfileType.WALLET,
+        name: String = "Vodafone wallet",
+        last4: String? = "7788",
+        overrideSender: String? = null,
+    ): Profile {
+        val result = profileService.create(
+            ProfileDraft(
+                type = type,
+                name = name,
+                bankId = null,
+                last4 = last4,
+                closingDay = null,
+                dueDay = null,
+                groupId = groupId,
+                overrideSender = overrideSender,
+            ),
+            TEST_NOW,
+        )
+        return (result as ProfileWriteResult.Saved).profile
+    }
+
     @Test
-    fun listShowsCashBanksAutoCreatedBadgesAndUnassignedSummary() = runTest {
+    fun listOrdersCashBanksMobileThenOtherWithSendersWalletsAndBadges() = runTest {
         val vm = createViewModel()
-        val profile = requireNotNull(
+        val card = requireNotNull(
             profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW),
         )
+        val mobileGroup = createGroup()
+        val wallet = createWallet(mobileGroup, overrideSender = "VODA-VIP")
+        val otherGroup = createGroup(
+            type = ProfileGroupType.OTHER,
+            name = "Brokerage",
+            senders = listOf("BROKER"),
+        )
+        createWallet(otherGroup, type = ProfileType.UNSPECIFIED, name = "Brokerage", last4 = null)
         database.transactionDao().insert(testTransaction(profileId = null))
 
         advanceUntilIdle()
         val state = vm.uiState.first { !it.loading }
 
-        assertEquals(listOf("cash", "bank_CIB", "bank_HSBC"), state.groups.map { it.key })
-        val cib = requireNotNull(state.groups.first { it.key == "bank_CIB" }.bank)
-        assertEquals(listOf("CIB"), cib.senders)
-        assertEquals(1, cib.profileCount)
-        assertFalse("the seeded bank is not auto-created", cib.bank.autoCreated)
-        assertFalse(cib.bank.needsSetup)
+        assertEquals(
+            listOf("Cash", "Commercial International Bank (CIB)", "HSBC Egypt", "Vodafone Cash", "Brokerage"),
+            state.groups.map { it.group.name },
+        )
+        val cash = state.groups.first { it.group.isCash }
+        assertEquals(1, cash.walletCount)
+        assertTrue(cash.senders.isEmpty())
 
-        val row = state.groups.first { it.key == "bank_CIB" }.rows.single()
-        assertEquals(profile.id, row.profile.id)
-        assertTrue(row.profile.autoCreated)
-        assertTrue(row.profile.needsSetup)
-        assertEquals("Credit card · •••• 4017", row.detail)
+        val cib = state.groups.first { it.group.id == SeedData.bankProfileGroupId("CIB") }
+        assertEquals(listOf("CIB"), cib.senders)
+        assertEquals(card.id, cib.wallets.single().profile.id)
+        assertTrue(cib.wallets.single().profile.needsSetup)
+        assertEquals("Credit card · •••• 4017", cib.wallets.single().detail)
+
+        val mobile = state.groups.first { it.group.id == mobileGroup }
+        assertEquals(listOf("VODA"), mobile.senders)
+        assertEquals(wallet.id, mobile.wallets.single().profile.id)
+        assertEquals("VODA-VIP", mobile.wallets.single().overrideSender)
+        assertEquals("Wallet · •••• 7788", mobile.wallets.single().detail)
         assertEquals(1, state.unassignedCount)
-        assertEquals("Built-in profile", state.groups.first().rows.single().detail)
     }
 
     @Test
-    fun createValidationIsInlineAndSuccessfulSaveClearsTheForm() = runTest {
+    fun groupEditorCreatesAGroupWithSendersAndClearsSetup() = runTest {
         val vm = createViewModel()
         advanceUntilIdle()
 
-        vm.openCreateProfile()
-        vm.setType(ProfileType.WALLET)
-        vm.saveProfile()
+        vm.openCreateGroup()
+        vm.setGroupName("  Vodafone Cash  ")
+        vm.setGroupType(ProfileGroupType.MOBILE_WALLET)
+        vm.setGroupSenderInput("voda")
+        vm.addGroupSender()
+        vm.setGroupSenderInput("vf-pay")
+        vm.addGroupSender()
+        vm.saveGroup()
         advanceUntilIdle()
 
-        val invalid = requireNotNull(vm.uiState.value.profileForm)
-        assertEquals("Enter a name.", invalid.nameError)
-        assertNull(invalid.generalError)
+        assertNull(vm.uiState.value.groupForm)
+        val group = requireNotNull(
+            database.profileGroupDao().listActive().firstOrNull { it.name == "Vodafone Cash" },
+        )
+        assertEquals(ProfileGroupType.MOBILE_WALLET, group.type)
+        assertFalse(group.needsSetup)
+        assertNotNull(group.bankId)
+        assertEquals(
+            setOf("VF-PAY", "VODA"),
+            group.bankId
+                ?.let { database.bankDao().sendersFor(it) }
+                .orEmpty()
+                .map { it.normalizedSender }
+                .toSet(),
+        )
+    }
 
-        vm.setName("Vodafone wallet")
-        vm.setBank("CIB")
-        vm.setLast4("12")
-        vm.saveProfile()
+    @Test
+    fun groupEditorRejectsCrossOwnedSenderInline() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        vm.openCreateGroup()
+        vm.setGroupName("Clash")
+        vm.setGroupSenderInput("CIB")
+        vm.addGroupSender()
+
+        val form = requireNotNull(vm.uiState.value.groupForm)
+        assertTrue(
+            form.senderError?.startsWith("This sender ID is already used by") == true,
+        )
+        assertTrue(
+            form.senderError?.contains("Commercial International Bank (CIB)") == true,
+        )
+        assertEquals(emptyList<String>(), form.senders)
+    }
+
+    @Test
+    fun groupDeleteIsBlockedWhileWalletsExist() = runTest {
+        val vm = createViewModel()
+        val groupId = createGroup()
+        createWallet(groupId)
+        advanceUntilIdle()
+
+        vm.openEditGroup(groupId)
+        assertEquals(1, requireNotNull(vm.uiState.value.groupForm).walletCount)
+        vm.deleteCurrentGroup()
+        advanceUntilIdle()
+
+        val form = requireNotNull(vm.uiState.value.groupForm)
+        assertEquals(ProfilesText.groupDeleteBlocked(1), form.generalError)
+        assertNotNull(database.profileGroupDao().findActive(groupId))
+    }
+
+    @Test
+    fun walletEditorFiltersTypesByGroupAndValidatesNameAndLast4() = runTest {
+        val vm = createViewModel()
+        val bankGroup = requireNotNull(
+            database.profileGroupDao().findActiveByBankId("CIB"),
+        ).id
+        createWallet(bankGroup, type = ProfileType.DEBIT, name = "Existing", last4 = "4017")
+        advanceUntilIdle()
+
+        vm.openCreateWallet(bankGroup)
+        val form = requireNotNull(vm.uiState.value.walletForm)
+        assertEquals(
+            listOf(
+                ProfileType.DEBIT,
+                ProfileType.CREDIT,
+                ProfileType.PREPAID,
+                ProfileType.UNSPECIFIED,
+            ),
+            form.allowedTypes,
+        )
+
+        vm.saveWallet()
+        advanceUntilIdle()
+        assertEquals("Enter a name.", requireNotNull(vm.uiState.value.walletForm).nameError)
+
+        vm.setWalletName("Everyday card")
+        vm.setWalletLast4("12")
+        vm.saveWallet()
         advanceUntilIdle()
         assertEquals(
             "Enter exactly 4 digits, or leave it blank.",
-            requireNotNull(vm.uiState.value.profileForm).last4Error,
+            requireNotNull(vm.uiState.value.walletForm).last4Error,
         )
 
-        vm.setLast4("1234")
-        vm.saveProfile()
+        vm.setWalletLast4("4017")
+        vm.saveWallet()
         advanceUntilIdle()
+        assertEquals(
+            "Another wallet in this profile already uses these last 4 digits.",
+            requireNotNull(vm.uiState.value.walletForm).last4Error,
+        )
 
-        assertNull(vm.uiState.value.profileForm)
-        assertFalse(vm.uiState.value.saving)
-        val saved = profiles.listProfiles().first { it.name == "Vodafone wallet" }
-        assertEquals(ProfileType.WALLET, saved.type)
-        assertEquals("CIB", saved.bankId)
-        assertEquals("1234", saved.last4)
-        assertFalse(saved.needsSetup)
+        vm.setWalletLast4("9999")
+        vm.setWalletType(ProfileType.WALLET)
+        vm.saveWallet()
+        advanceUntilIdle()
+        assertEquals(
+            "Choose a type that fits this profile.",
+            requireNotNull(vm.uiState.value.walletForm).generalError,
+        )
+
+        vm.setWalletType(ProfileType.DEBIT)
+        vm.saveWallet()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.walletForm)
+        assertNotNull(profiles.listProfiles().firstOrNull { it.name == "Everyday card" })
     }
 
     @Test
-    fun editPrefillsAndDeleteRemovesTheProfile() = runTest {
+    fun walletCashOnlyAllowsCashType() = runTest {
         val vm = createViewModel()
-        val created = (vm.profileServiceForTest()).create(
-            com.expensetracker.data.repository.ProfileDraft(
-                type = ProfileType.CREDIT,
-                name = "Travel card",
-                bankId = "CIB",
-                last4 = "8899",
-                closingDay = 20,
-                dueDay = 15,
-            ),
-            TEST_NOW,
-        ) as ProfileWriteResult.Saved
-
         advanceUntilIdle()
-        vm.openEditProfile(created.profile.id)
+        val cashGroup = requireNotNull(profiles.findCash()).groupId
 
-        val form = requireNotNull(vm.uiState.value.profileForm)
-        assertEquals("Travel card", form.name)
-        assertEquals(ProfileType.CREDIT, form.type)
-        assertEquals("8899", form.last4)
-        assertEquals("20", form.closingDay)
-        assertEquals("15", form.dueDay)
-        assertFalse(form.isCash)
+        vm.openCreateWallet(cashGroup)
+        val form = requireNotNull(vm.uiState.value.walletForm)
+        assertTrue(form.isCashGroup)
+        assertEquals(listOf(ProfileType.CASH), form.allowedTypes)
+        assertFalse(form.supportsLast4)
+        assertFalse(form.supportsOverride)
 
-        vm.deleteCurrentProfile()
+        vm.setWalletName("Pocket cash")
+        vm.saveWallet()
         advanceUntilIdle()
 
-        assertNull(vm.uiState.value.profileForm)
-        assertNull(profiles.findById(created.profile.id))
+        assertNull(vm.uiState.value.walletForm)
+        val saved = profiles.listProfiles().first { it.name == "Pocket cash" }
+        assertEquals(ProfileType.CASH, saved.type)
+        assertEquals(cashGroup, saved.groupId)
+        assertNull(saved.last4)
     }
 
     @Test
-    fun mergeCurrentProfileMovesToTheChosenTarget() = runTest {
+    fun walletOverrideShowsOnTheRowAndCanBeCleared() = runTest {
         val vm = createViewModel()
-        val service = vm.profileServiceForTest()
-        val source = (service.create(
-            com.expensetracker.data.repository.ProfileDraft(
-                type = ProfileType.DEBIT,
-                name = "Old card",
-                bankId = "CIB",
-                last4 = "1111",
-                closingDay = null,
-                dueDay = null,
-            ),
-            TEST_NOW,
-        ) as ProfileWriteResult.Saved).profile
-        val target = (service.create(
-            com.expensetracker.data.repository.ProfileDraft(
-                type = ProfileType.DEBIT,
-                name = "New card",
-                bankId = "CIB",
-                last4 = "2222",
-                closingDay = null,
-                dueDay = null,
-            ),
-            TEST_NOW,
-        ) as ProfileWriteResult.Saved).profile
-
-        advanceUntilIdle()
-        vm.openEditProfile(source.id)
-        vm.mergeCurrentProfile(target.id)
+        val groupId = createGroup()
+        val wallet = createWallet(groupId, overrideSender = "VODA-VIP")
         advanceUntilIdle()
 
-        assertNull(vm.uiState.value.profileForm)
+        val row = vm.uiState.first { !it.loading }.groups
+            .first { it.group.id == groupId }.wallets.single()
+        assertEquals("VODA-VIP", row.overrideSender)
+
+        vm.openEditWallet(wallet.id)
+        assertEquals("VODA-VIP", requireNotNull(vm.uiState.value.walletForm).overrideSender)
+
+        vm.clearOverride()
+        vm.saveWallet()
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.walletForm)
+        assertNull(overrides.findForProfile(wallet.id))
+        assertNull(
+            vm.uiState.value.groups.first { it.group.id == groupId }
+                .wallets.single().overrideSender,
+        )
+    }
+
+    @Test
+    fun walletOverrideRejectsGlobalSenderAndOtherWallets() = runTest {
+        val vm = createViewModel()
+        val groupId = createGroup()
+        val first = createWallet(groupId, name = "First", overrideSender = "VODA-1")
+        val second = createWallet(groupId, name = "Second", last4 = "9999")
+        advanceUntilIdle()
+
+        vm.openEditWallet(first.id)
+        vm.setOverrideInput("VODA")
+        vm.applyOverrideInput()
+        assertEquals(
+            "This sender is already a profile sender ID.",
+            requireNotNull(vm.uiState.value.walletForm).overrideError,
+        )
+
+        vm.openEditWallet(second.id)
+        vm.setOverrideInput("voda-1")
+        vm.applyOverrideInput()
+        assertEquals(
+            "This sender is already used by First.",
+            requireNotNull(vm.uiState.value.walletForm).overrideError,
+        )
+    }
+
+    @Test
+    fun deletingAWalletMovesTransactionsToUnassignedAndProtectsCash() = runTest {
+        val vm = createViewModel()
+        val groupId = createGroup()
+        val wallet = createWallet(groupId)
+        val transaction = testTransaction(profileId = wallet.id)
+        database.transactionDao().insert(transaction)
+        advanceUntilIdle()
+
+        vm.openEditWallet(wallet.id)
+        vm.deleteCurrentWallet()
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.walletForm)
+        assertNull(database.transactionDao().findById(transaction.id)?.profileId)
+        assertNull(profiles.findById(wallet.id))
+
+        vm.openEditWallet(SeedData.CASH_PROFILE_ID)
+        val cashForm = requireNotNull(vm.uiState.value.walletForm)
+        assertTrue(cashForm.isProtectedCash)
+        vm.deleteCurrentWallet()
+        advanceUntilIdle()
+
+        assertEquals(
+            ProfilesText.PROTECTED_CASH,
+            requireNotNull(vm.uiState.value.walletForm).generalError,
+        )
+        assertNotNull(profiles.findById(SeedData.CASH_PROFILE_ID))
+    }
+
+    @Test
+    fun mergeOnlyWorksInsideTheSameGroup() = runTest {
+        val vm = createViewModel()
+        val cib = requireNotNull(database.profileGroupDao().findActiveByBankId("CIB")).id
+        val hsbc = requireNotNull(database.profileGroupDao().findActiveByBankId("HSBC")).id
+        val source = createWallet(cib, type = ProfileType.DEBIT, name = "Old card", last4 = "1111")
+        val sibling = createWallet(cib, type = ProfileType.DEBIT, name = "New card", last4 = "2222")
+        val other = createWallet(hsbc, type = ProfileType.DEBIT, name = "Other card", last4 = "3333")
+        advanceUntilIdle()
+
+        vm.openEditWallet(source.id)
+        vm.mergeCurrentWallet(other.id)
+        advanceUntilIdle()
+        assertEquals(
+            "Choose another wallet in this profile.",
+            requireNotNull(vm.uiState.value.walletForm).generalError,
+        )
+        assertNotNull(profiles.findById(source.id))
+
+        vm.mergeCurrentWallet(sibling.id)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.walletForm)
         assertNull(profiles.findById(source.id))
-        assertNotNull(profiles.findById(target.id))
+        assertNotNull(profiles.findById(sibling.id))
     }
 
     @Test
-    fun bankEditorRejectsDuplicateSenderAndBlocksDeleteWithProfiles() = runTest {
+    fun senderPickerMarksAlreadyAddedAndOwnedChannelsForGroups() = runTest {
         val vm = createViewModel()
-        val bank = BankRepository(database, database.bankDao(), database.profileGroupDao())
-            .ensureAutoCreatedBank("VODA", TEST_NOW)
-        requireNotNull(
-            profiles.findOrCreateForBank(bank.id, ProfileType.WALLET, "1111", TEST_NOW),
-        )
-
+        val groupId = createGroup(senders = listOf("VODA"))
         advanceUntilIdle()
-        vm.openEditBank(bank.id)
-        val form = requireNotNull(vm.uiState.value.bankForm)
-        assertEquals(1, form.profileCount)
-        assertEquals(listOf("VODA"), form.senders)
+        senderDirectory.result = loaded(
+            channel("VODA", count = 2, millis = 3_000L),
+            channel("VF-PAY", count = 1, millis = 2_000L),
+            channel("CIB", count = 4, millis = 1_000L),
+        )
+        vm.openEditGroup(groupId)
+        vm.openGroupSenderPicker()
+        advanceUntilIdle()
 
-        vm.setSenderInput("voda")
-        vm.addSender()
+        val picker = requireNotNull(vm.uiState.value.senderPicker)
+        assertFalse(picker.singleSelect)
+        assertTrue(picker.channels.first { it.address == "VODA" }.alreadyAdded)
+        assertTrue(picker.channels.first { it.address == "VF-PAY" }.selectable)
+        val cib = picker.channels.first { it.address == "CIB" }
+        assertEquals("Commercial International Bank (CIB)", cib.ownedByName)
+        assertFalse(cib.selectable)
+
+        vm.toggleSenderChannel("CIB")
+        assertTrue(requireNotNull(vm.uiState.value.senderPicker).selected.isEmpty())
+
+        vm.toggleSenderChannel("VF-PAY")
+        vm.addSelectedSenders()
+
+        assertNull(vm.uiState.value.senderPicker)
         assertEquals(
-            "This sender ID is already in the list.",
-            requireNotNull(vm.uiState.value.bankForm).senderError,
-        )
-
-        vm.deleteCurrentBank()
-        advanceUntilIdle()
-        val generalError = requireNotNull(vm.uiState.value.bankForm).generalError
-        assertTrue(generalError?.startsWith("This bank has 1 profile.") == true)
-        assertNotNull(
-            BankRepository(database, database.bankDao(), database.profileGroupDao())
-                .findById(bank.id),
+            listOf("VF-PAY", "VODA"),
+            requireNotNull(vm.uiState.value.groupForm).senders,
         )
     }
 
     @Test
-    fun bankSaveClearsNeedsSetupAndKeepsSenderIdsNormalized() = runTest {
+    fun walletSenderPickerIsSingleSelectAndSetsTheOverride() = runTest {
         val vm = createViewModel()
-        val bank = BankRepository(database, database.bankDao(), database.profileGroupDao())
-            .ensureAutoCreatedBank("VODA", TEST_NOW)
-
+        val groupId = createGroup()
+        val wallet = createWallet(groupId)
         advanceUntilIdle()
-        vm.openEditBank(bank.id)
-        vm.setBankName("Vodafone Cash")
-        vm.setSenderInput("vf-cash")
-        vm.addSender()
-        vm.saveBank()
-        advanceUntilIdle()
-
-        assertNull(vm.uiState.value.bankForm)
-        val saved = requireNotNull(
-            BankRepository(database, database.bankDao(), database.profileGroupDao())
-                .findById(bank.id),
+        senderDirectory.result = loaded(
+            channel("VODA-VIP", count = 1, millis = 2_000L),
+            channel("VODA-2", count = 1, millis = 1_000L),
         )
-        assertEquals("Vodafone Cash", saved.name)
-        assertFalse(saved.needsSetup)
-        assertTrue(saved.autoCreated)
+        vm.openEditWallet(wallet.id)
+        vm.openWalletSenderPicker()
+        advanceUntilIdle()
+
+        val picker = requireNotNull(vm.uiState.value.senderPicker)
+        assertTrue(picker.singleSelect)
+
+        vm.toggleSenderChannel("VODA-VIP")
+        vm.toggleSenderChannel("VODA-2")
         assertEquals(
-            listOf("VODA", "vf-cash"),
-            BankRepository(database, database.bankDao(), database.profileGroupDao())
-                .sendersFor(bank.id).map { it.sender },
+            setOf("VODA-2"),
+            requireNotNull(vm.uiState.value.senderPicker).selected,
         )
+        vm.addSelectedSenders()
+
+        assertNull(vm.uiState.value.senderPicker)
+        assertEquals("VODA-2", requireNotNull(vm.uiState.value.walletForm).overrideSender)
     }
 
     @Test
@@ -305,131 +525,101 @@ class ProfilesViewModelTest {
         val vm = createViewModel()
         advanceUntilIdle()
         readPermissionChecker.granted = false
-        vm.openEditBank("CIB")
-        vm.openSenderPicker()
+        vm.openEditGroup(requireNotNull(database.profileGroupDao().findActiveByBankId("CIB")).id)
+        vm.openGroupSenderPicker()
 
         val waiting = requireNotNull(vm.uiState.value.senderPicker)
         assertTrue(waiting.needsPermission)
         assertFalse(waiting.loading)
         assertEquals(0, senderDirectory.calls)
 
-        senderDirectory.result = loaded(
-            channel("CIB", count = 2, millis = 3_000L),
-            channel("CIBANK", count = 1, millis = 2_000L),
-        )
+        senderDirectory.result = loaded(channel("CIBANK", count = 1, millis = 2_000L))
         vm.onSenderPickerPermissionResult(true)
         advanceUntilIdle()
 
         val picker = requireNotNull(vm.uiState.value.senderPicker)
         assertEquals(1, senderDirectory.calls)
-        assertFalse(picker.loading)
         assertFalse(picker.needsPermission)
-        assertEquals(listOf("CIB", "CIBANK"), picker.channels.map { it.address })
-        assertTrue(picker.channels.first { it.address == "CIB" }.alreadyOnThisBank)
-        assertTrue(picker.channels.first { it.address == "CIBANK" }.selectable)
+        assertEquals(listOf("CIBANK"), picker.channels.map { it.address })
     }
 
     @Test
-    fun senderPickerRecordsPermissionDenialAndKeepsTheEditorOpen() = runTest {
+    fun senderPickerPermissionDenialAndFailureKeepTheEditorOpen() = runTest {
         val vm = createViewModel()
         advanceUntilIdle()
         readPermissionChecker.granted = false
-        vm.openEditBank("CIB")
-        vm.openSenderPicker()
-
+        vm.openEditGroup(requireNotNull(database.profileGroupDao().findActiveByBankId("CIB")).id)
+        vm.openGroupSenderPicker()
         vm.onSenderPickerPermissionResult(false)
 
-        val picker = requireNotNull(vm.uiState.value.senderPicker)
-        assertTrue(picker.permissionDenied)
-        assertFalse(picker.loading)
-        assertEquals(0, senderDirectory.calls)
-        assertNotNull(vm.uiState.value.bankForm)
-    }
+        assertTrue(requireNotNull(vm.uiState.value.senderPicker).permissionDenied)
+        assertNotNull(vm.uiState.value.groupForm)
 
-    @Test
-    fun senderPickerBlocksChannelsOwnedByOtherBanks() = runTest {
-        val vm = createViewModel()
-        advanceUntilIdle()
-        senderDirectory.result = loaded(
-            channel("CIB", count = 1, millis = 1_000L),
-            channel("HSBC", count = 1, millis = 2_000L),
-        )
-        vm.openEditBank("CIB")
-        vm.openSenderPicker()
-        advanceUntilIdle()
-
-        val picker = requireNotNull(vm.uiState.value.senderPicker)
-        val hsbc = picker.channels.first { it.address == "HSBC" }
-        assertEquals("HSBC Egypt", hsbc.ownedByBankName)
-        assertFalse(hsbc.selectable)
-
-        vm.toggleSenderChannel("HSBC")
-        assertTrue(requireNotNull(vm.uiState.value.senderPicker).selected.isEmpty())
-    }
-
-    @Test
-    fun senderPickerAddsSelectedChannelsWithoutDuplicates() = runTest {
-        val vm = createViewModel()
-        advanceUntilIdle()
-        senderDirectory.result = loaded(
-            channel("CIB", count = 3, millis = 3_000L),
-            channel("CIBANK", count = 1, millis = 1_000L),
-        )
-        vm.openEditBank("CIB")
-        vm.openSenderPicker()
-        advanceUntilIdle()
-
-        vm.toggleSenderChannel("CIB")
-        vm.toggleSenderChannel("CIBANK")
-
-        val picker = requireNotNull(vm.uiState.value.senderPicker)
-        assertEquals(setOf("CIBANK"), picker.selected)
-        assertEquals(1, picker.selectedCount)
-
-        vm.setSenderQuery("bank")
-        assertEquals(
-            listOf("CIBANK"),
-            requireNotNull(vm.uiState.value.senderPicker).visibleChannels.map { it.address },
-        )
-        vm.setSenderQuery("")
-
-        vm.addSelectedSenders()
-
-        assertNull(vm.uiState.value.senderPicker)
-        assertEquals(
-            listOf("CIB", "CIBANK"),
-            requireNotNull(vm.uiState.value.bankForm).senders,
-        )
-    }
-
-    @Test
-    fun senderPickerFailureLeavesTheEditorUsable() = runTest {
-        val vm = createViewModel()
-        advanceUntilIdle()
+        readPermissionChecker.granted = true
         senderDirectory.result = SmsChannelResult.Failed
-        vm.openEditBank("CIB")
-        vm.openSenderPicker()
+        vm.onSenderPickerPermissionResult(true)
         advanceUntilIdle()
 
-        val picker = requireNotNull(vm.uiState.value.senderPicker)
-        assertFalse(picker.loading)
-        assertEquals(ProfilesText.PICKER_ERROR, picker.error)
-        assertNotNull(vm.uiState.value.bankForm)
-
-        vm.closeSenderPicker()
-
-        assertNull(vm.uiState.value.senderPicker)
-        assertNotNull(vm.uiState.value.bankForm)
+        val failed = requireNotNull(vm.uiState.value.senderPicker)
+        assertFalse(failed.loading)
+        assertEquals(ProfilesText.PICKER_ERROR, failed.error)
+        assertNotNull(vm.uiState.value.groupForm)
     }
 
-    /** The ViewModel owns a private service; tests drive creation with a local one. */
-    private fun ProfilesViewModel.profileServiceForTest(): ProfileManagementService =
-        ProfileManagementService(
-            profileDao = database.profileDao(),
-            bankDao = database.bankDao(),
-            profileGroupDao = database.profileGroupDao(),
-            profileRepository = profiles,
+    @Test
+    fun cashAndOtherGroupsCannotOwnGlobalSendersThroughTheEditor() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        val cash = requireNotNull(profiles.findCash())
+        vm.openEditGroup(cash.groupId)
+        val form = requireNotNull(vm.uiState.value.groupForm)
+        assertTrue(form.isCash)
+        assertEquals(ProfileGroupType.CASH, form.type)
+        assertTrue(form.senders.isEmpty())
+    }
+
+    @Test
+    fun deletingAnEmptyGroupWorksAndCashIsNeverDeleted() = runTest {
+        val vm = createViewModel()
+        val groupId = createGroup()
+        advanceUntilIdle()
+
+        vm.openEditGroup(groupId)
+        vm.deleteCurrentGroup()
+        advanceUntilIdle()
+        assertNull(database.profileGroupDao().findActive(groupId))
+
+        vm.openEditGroup(SeedData.CASH_PROFILE_GROUP_ID)
+        vm.deleteCurrentGroup()
+        advanceUntilIdle()
+        assertEquals(
+            "Cash cannot be deleted.",
+            requireNotNull(vm.uiState.value.groupForm).generalError,
         )
+        assertNotNull(database.profileGroupDao().findCash())
+    }
+
+    @Test
+    fun profileGroupInsertForUnrelatedTypeStillAppearsInTheList() = runTest {
+        val vm = createViewModel()
+        database.profileGroupDao().insert(
+            ProfileGroupEntity(
+                id = "profile-group-other-test",
+                type = ProfileGroupType.OTHER,
+                name = "Other account",
+                bankId = null,
+                autoCreated = false,
+                needsSetup = true,
+                createdAt = TEST_NOW,
+                updatedAt = TEST_NOW,
+            ),
+        )
+        advanceUntilIdle()
+        val state = vm.uiState.first { !it.loading }
+        val other = state.groups.first { it.group.id == "profile-group-other-test" }
+        assertTrue(other.group.needsSetup)
+        assertEquals("Other", other.typeLabel)
+    }
 
     private fun channel(address: String, count: Int, millis: Long): SmsInboxChannel =
         SmsInboxChannel(

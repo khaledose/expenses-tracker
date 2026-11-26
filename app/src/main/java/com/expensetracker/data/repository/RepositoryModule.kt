@@ -71,15 +71,37 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideProfileManagementService(
+        database: ExpensesDatabase,
         profileDao: ProfileDao,
         bankDao: BankDao,
         profileGroupDao: ProfileGroupDao,
+        profileSenderOverrideRepository: ProfileSenderOverrideRepository,
         profileRepository: ProfileRepository,
     ): ProfileManagementService = ProfileManagementService(
+        database = database,
         profileDao = profileDao,
         bankDao = bankDao,
         profileGroupDao = profileGroupDao,
+        overrideRepository = profileSenderOverrideRepository,
         profileRepository = profileRepository,
+    )
+
+    @Provides
+    @Singleton
+    fun provideProfileGroupManagementService(
+        database: ExpensesDatabase,
+        profileGroupDao: ProfileGroupDao,
+        profileDao: ProfileDao,
+        bankDao: BankDao,
+        profileSenderOverrideDao: ProfileSenderOverrideDao,
+        bankRepository: BankRepository,
+    ): ProfileGroupManagementService = ProfileGroupManagementService(
+        database = database,
+        profileGroupDao = profileGroupDao,
+        profileDao = profileDao,
+        bankDao = bankDao,
+        overrideDao = profileSenderOverrideDao,
+        bankRepository = bankRepository,
     )
 
     @Provides
