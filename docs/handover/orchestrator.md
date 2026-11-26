@@ -3,7 +3,7 @@
 ## Current branch
 
 - Integration: `v5/integration`
-- Latest merge commit: `ca7d2af` (T10) + evidence `e535e76` + docs `b078329`
+- Latest merge commit: `7adbc64` (T15) + test fix `c29a428`
 - Baseline tag: `v5-baseline`
 - Main checkout: `D:\Projects\expenses-tracker`
 
@@ -23,33 +23,32 @@
 | T04 multi-entity sync | build/test/connected/smoke; integration conflicts resolved |
 | T11 transactions feed | build/test/connected/smoke; integration conflicts resolved |
 | T09 Banks & Profiles | build/test + full integration device gate |
-| T10 Categories | build/test + full integration device gate; route unwired (T15) |
+| T10 Categories | build/test + full integration device gate; route wired by T15 |
+| T12 Manual entry | branch gates + full integration device gate |
+| T14 Billing/invoice | branch gates + full integration device gate |
+| T15 Settings subpages | branch gates + full integration device gate |
 
-Integration build + unit tests are green. Post-T10 full device gate:
-75 tests, 0 failures, 1 pre-existing local-model skip, smoke PASS
-(`docs/validation/v5-post-T10-integration/`).
+Integration build + unit tests are green. Full post-merge device gate on
+`emulator-5554`: **99 tests, 0 failures, 1 pre-existing local-model skip**.
+The app is installed on the physical SM-S908E (`R5CT21RWTFX`).
+
+Important: `connectedDebugAndroidTest` targets every connected device. Run it
+with `ANDROID_SERIAL=emulator-5554` and keep the phone out of the device list
+for test runs. A dual-device run installed the test APK and reinstall cycle on
+the phone, which cleared its local app data.
 
 ## Running
 
-- **T12** manual entry/editor — **ready to merge**, branch `v5/T12-manual`,
-  worktree `...\v5-T12-manual`; gates green (84 connected tests).
-- **T14** billing/invoice — **ready to merge**, branch `v5/T14-billing`,
-  worktree `...\v5-T14-billing`; gates green (80 connected tests).
-- **T15** settings subpages — **ready to merge**, branch `v5/T15-settings`,
-  worktree `...\v5-T15-settings`; gates green (86 connected tests). Deletes the
-  legacy `SettingsScreen.kt` and wires all eight subpages, including Categories.
+None.
 
 ## Next tasks
 
-1. Merge T14, then T12, then T15; resolve
-   AppRoot/MainActivity/TransactionDao/TransactionsScreen/Settings conflicts
-   carefully. T12 and T14 both touch the Transactions editor/filter; merge T14
-   first. T15 deletes the legacy `SettingsScreen.kt` and replaces the Parser
-   bridge, so merge it last.
-2. Run the full integration build/unit/connected/smoke gate after each merge.
-3. T16 dashboard after T14.
-4. T17 full E2E, then T18 docs.
-5. Close `docs/validation/v5-integration-followups.md`.
+1. T16 dashboard (T11/T13/T14 are merged).
+2. T17 full E2E across SMS ingestion, review, manual entry, budgets, invoice
+   filter, sync, and restart.
+3. T18 docs/release and close
+   `docs/validation/v5-integration-followups.md`.
+4. Re-verify the physical phone install without running connected tests.
 
 ## Known follow-ups
 
