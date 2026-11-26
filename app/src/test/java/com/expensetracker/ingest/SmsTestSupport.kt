@@ -7,6 +7,8 @@ import com.expensetracker.data.config.BankConfigRepository
 import com.expensetracker.data.config.BankResolver
 import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.repository.BankRepository
+import com.expensetracker.data.repository.ProfileSenderOverrideRepository
+import com.expensetracker.data.repository.SenderRouteResolver
 import com.expensetracker.data.settings.SettingsRepository
 import com.expensetracker.domain.config.BankDirectory
 import com.expensetracker.domain.model.Category
@@ -47,6 +49,17 @@ internal object SmsTestSupport {
 
     fun bankResolver(database: ExpensesDatabase): BankResolver =
         BankResolver(bankRepository(database), bankConfigRepository())
+
+    fun senderRouteResolver(database: ExpensesDatabase): SenderRouteResolver =
+        SenderRouteResolver(
+            bankDao = database.bankDao(),
+            profileDao = database.profileDao(),
+            profileGroupDao = database.profileGroupDao(),
+            overrideDao = database.profileSenderOverrideDao(),
+        )
+
+    fun overrideRepository(database: ExpensesDatabase): ProfileSenderOverrideRepository =
+        ProfileSenderOverrideRepository(database.profileSenderOverrideDao())
 
     fun rawDraft(
         body: String,

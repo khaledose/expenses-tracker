@@ -50,6 +50,7 @@ class SmsInboxImporterTest {
             repository = repository,
             bankResolver = SmsTestSupport.bankResolver(database),
             bankRepository = SmsTestSupport.bankRepository(database),
+            senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
             settingsRepository = settings,
         )
     }
@@ -210,6 +211,7 @@ class SmsInboxImporterTest {
         reader = reader,
         bankConfigRepository = SmsTestSupport.bankConfigRepository(),
         bankRepository = SmsTestSupport.bankRepository(database),
+        profileSenderOverrideRepository = SmsTestSupport.overrideRepository(database),
         settingsRepository = settings,
         ingestor = ingestor,
         workScheduler = scheduler,
