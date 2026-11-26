@@ -1,8 +1,15 @@
 package com.expensetracker.data.repository
 
+import com.expensetracker.data.local.BankDao
+import com.expensetracker.data.local.BudgetDao
+import com.expensetracker.data.local.CategoryDao
 import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.NotificationEventDao
 import com.expensetracker.data.local.OutboxDao
+import com.expensetracker.data.local.ProfileDao
 import com.expensetracker.data.local.RawSmsDao
+import com.expensetracker.data.local.RejectedMessageDao
+import com.expensetracker.data.local.ReviewDao
 import com.expensetracker.data.local.TransactionDao
 import dagger.Binds
 import dagger.Module
@@ -28,6 +35,49 @@ object RepositoryModule {
         transactionDao = transactionDao,
         outboxDao = outboxDao,
     )
+
+    @Provides
+    @Singleton
+    fun provideBankRepository(bankDao: BankDao): BankRepository = BankRepository(bankDao)
+
+    @Provides
+    @Singleton
+    fun provideProfileRepository(
+        database: ExpensesDatabase,
+        profileDao: ProfileDao,
+        bankDao: BankDao,
+    ): ProfileRepository = ProfileRepository(
+        database = database,
+        profileDao = profileDao,
+        bankDao = bankDao,
+    )
+
+    @Provides
+    @Singleton
+    fun provideCategoryRepository(categoryDao: CategoryDao): CategoryRepository =
+        CategoryRepository(categoryDao)
+
+    @Provides
+    @Singleton
+    fun provideReviewRepository(reviewDao: ReviewDao): ReviewRepository =
+        ReviewRepository(reviewDao)
+
+    @Provides
+    @Singleton
+    fun provideRejectedMessageRepository(
+        rejectedMessageDao: RejectedMessageDao,
+    ): RejectedMessageRepository = RejectedMessageRepository(rejectedMessageDao)
+
+    @Provides
+    @Singleton
+    fun provideNotificationEventRepository(
+        notificationEventDao: NotificationEventDao,
+    ): NotificationEventRepository = NotificationEventRepository(notificationEventDao)
+
+    @Provides
+    @Singleton
+    fun provideBudgetRepository(budgetDao: BudgetDao): BudgetRepository =
+        RoomBudgetRepository(budgetDao)
 }
 
 /**

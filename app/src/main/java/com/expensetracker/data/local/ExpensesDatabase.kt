@@ -9,8 +9,16 @@ import androidx.room.TypeConverters
         RawSmsEntity::class,
         TransactionEntity::class,
         OutboxEntity::class,
+        BankEntity::class,
+        BankSenderEntity::class,
+        ProfileEntity::class,
+        CategoryEntity::class,
+        ReviewItemEntity::class,
+        RejectedMessageEntity::class,
+        BudgetEntity::class,
+        NotificationEventEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -21,6 +29,20 @@ abstract class ExpensesDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 
     abstract fun outboxDao(): OutboxDao
+
+    abstract fun bankDao(): BankDao
+
+    abstract fun profileDao(): ProfileDao
+
+    abstract fun categoryDao(): CategoryDao
+
+    abstract fun reviewDao(): ReviewDao
+
+    abstract fun rejectedMessageDao(): RejectedMessageDao
+
+    abstract fun budgetDao(): BudgetDao
+
+    abstract fun notificationEventDao(): NotificationEventDao
 
     companion object {
         const val DATABASE_NAME: String = "expenses.db"

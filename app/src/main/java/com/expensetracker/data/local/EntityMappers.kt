@@ -1,7 +1,15 @@
 package com.expensetracker.data.local
 
+import com.expensetracker.domain.model.Bank
+import com.expensetracker.domain.model.BankSender
+import com.expensetracker.domain.model.Budget
+import com.expensetracker.domain.model.CategoryRecord
+import com.expensetracker.domain.model.NotificationEvent
 import com.expensetracker.domain.model.OutboxItem
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.RawSmsDraft
+import com.expensetracker.domain.model.RejectedMessage
+import com.expensetracker.domain.model.ReviewItem
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionDraft
 import com.expensetracker.domain.model.TransactionListItem
@@ -29,6 +37,7 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     id = id.toString(),
     rawSmsId = rawSmsId,
     bankId = bankId,
+    profileId = profileId,
     occurredAt = occurredAt,
     occurredOn = occurredOn,
     occurredTime = occurredTime,
@@ -40,6 +49,7 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     merchant = merchant,
     merchantNormalized = merchantNormalized,
     category = category,
+    categoryId = categoryId,
     channel = channel,
     instrumentType = instrumentType,
     instrumentLast4 = instrumentLast4,
@@ -52,6 +62,8 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     llmModel = llmModel,
     promptVersion = promptVersion,
     serverId = serverId,
+    origin = origin,
+    notes = notes,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )
@@ -63,6 +75,7 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     id = UUID.fromString(id),
     rawSmsId = rawSmsId,
     bankId = bankId,
+    profileId = profileId,
     occurredAt = occurredAt,
     occurredOn = occurredOn,
     occurredTime = occurredTime,
@@ -74,6 +87,7 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     merchant = merchant,
     merchantNormalized = merchantNormalized,
     category = category,
+    categoryId = categoryId,
     channel = channel,
     instrumentType = instrumentType,
     instrumentLast4 = instrumentLast4,
@@ -86,6 +100,8 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     llmModel = llmModel,
     promptVersion = promptVersion,
     serverId = serverId,
+    origin = origin,
+    notes = notes,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )
@@ -107,4 +123,158 @@ fun OutboxEntity.toDomain(): OutboxItem = OutboxItem(
     lastError = lastError,
     nextAttemptAt = nextAttemptAt,
     createdAt = createdAt,
+)
+
+fun BankEntity.toDomain(): Bank = Bank(
+    id = id,
+    name = name,
+    autoCreated = autoCreated,
+    needsSetup = needsSetup,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun Bank.toEntity(): BankEntity = BankEntity(
+    id = id,
+    name = name,
+    autoCreated = autoCreated,
+    needsSetup = needsSetup,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun BankSenderEntity.toDomain(): BankSender = BankSender(
+    id = id,
+    bankId = bankId,
+    sender = sender,
+    normalizedSender = normalizedSender,
+)
+
+fun BankSender.toEntity(): BankSenderEntity = BankSenderEntity(
+    id = id,
+    bankId = bankId,
+    sender = sender,
+    normalizedSender = normalizedSender,
+)
+
+fun ProfileEntity.toDomain(): Profile = Profile(
+    id = id,
+    type = type,
+    name = name,
+    bankId = bankId,
+    last4 = last4,
+    closingDay = closingDay,
+    dueDay = dueDay,
+    autoCreated = autoCreated,
+    needsSetup = needsSetup,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun Profile.toEntity(): ProfileEntity = ProfileEntity(
+    id = id,
+    type = type,
+    name = name,
+    bankId = bankId,
+    last4 = last4,
+    closingDay = closingDay,
+    dueDay = dueDay,
+    autoCreated = autoCreated,
+    needsSetup = needsSetup,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun CategoryEntity.toDomain(): CategoryRecord = CategoryRecord(
+    id = id,
+    systemKey = systemKey,
+    name = name,
+    icon = icon,
+    color = color,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun CategoryRecord.toEntity(): CategoryEntity = CategoryEntity(
+    id = id,
+    systemKey = systemKey,
+    name = name,
+    icon = icon,
+    color = color,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun ReviewItemEntity.toDomain(): ReviewItem = ReviewItem(
+    id = id,
+    rawSmsId = rawSmsId,
+    reason = reason,
+    confidence = confidence,
+    parsedJson = parsedJson,
+    createdAt = createdAt,
+)
+
+fun ReviewItem.toEntity(): ReviewItemEntity = ReviewItemEntity(
+    id = id,
+    rawSmsId = rawSmsId,
+    reason = reason,
+    confidence = confidence,
+    parsedJson = parsedJson,
+    createdAt = createdAt,
+)
+
+fun RejectedMessageEntity.toDomain(): RejectedMessage = RejectedMessage(
+    id = id,
+    messageHash = messageHash,
+    createdAt = createdAt,
+)
+
+fun RejectedMessage.toEntity(): RejectedMessageEntity = RejectedMessageEntity(
+    id = id,
+    messageHash = messageHash,
+    createdAt = createdAt,
+)
+
+fun BudgetEntity.toDomain(): Budget = Budget(
+    id = id,
+    categoryId = categoryId,
+    amountMinor = amountMinor,
+    currency = currency,
+    periodType = periodType,
+    intervalDays = intervalDays,
+    startDate = startDate,
+    endDate = endDate,
+    thresholdPercent = thresholdPercent,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+fun Budget.toEntity(): BudgetEntity = BudgetEntity(
+    id = id,
+    categoryId = categoryId,
+    amountMinor = amountMinor,
+    currency = currency,
+    periodType = periodType,
+    intervalDays = intervalDays,
+    startDate = startDate,
+    endDate = endDate,
+    thresholdPercent = thresholdPercent,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+fun NotificationEventEntity.toDomain(): NotificationEvent = NotificationEvent(
+    key = key,
+    firedAt = firedAt,
+)
+
+fun NotificationEvent.toEntity(): NotificationEventEntity = NotificationEventEntity(
+    key = key,
+    firedAt = firedAt,
 )

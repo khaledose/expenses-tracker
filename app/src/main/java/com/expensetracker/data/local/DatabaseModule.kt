@@ -45,6 +45,8 @@ object DatabaseModule {
             ExpensesDatabase.DATABASE_NAME,
         )
             .openHelperFactory(factory)
+            .addMigrations(MIGRATION_1_2)
+            .addCallback(DatabaseSeeder.callback)
             .build()
     }
 
@@ -56,4 +58,27 @@ object DatabaseModule {
 
     @Provides
     fun provideOutboxDao(database: ExpensesDatabase): OutboxDao = database.outboxDao()
+
+    @Provides
+    fun provideBankDao(database: ExpensesDatabase): BankDao = database.bankDao()
+
+    @Provides
+    fun provideProfileDao(database: ExpensesDatabase): ProfileDao = database.profileDao()
+
+    @Provides
+    fun provideCategoryDao(database: ExpensesDatabase): CategoryDao = database.categoryDao()
+
+    @Provides
+    fun provideReviewDao(database: ExpensesDatabase): ReviewDao = database.reviewDao()
+
+    @Provides
+    fun provideRejectedMessageDao(database: ExpensesDatabase): RejectedMessageDao =
+        database.rejectedMessageDao()
+
+    @Provides
+    fun provideBudgetDao(database: ExpensesDatabase): BudgetDao = database.budgetDao()
+
+    @Provides
+    fun provideNotificationEventDao(database: ExpensesDatabase): NotificationEventDao =
+        database.notificationEventDao()
 }

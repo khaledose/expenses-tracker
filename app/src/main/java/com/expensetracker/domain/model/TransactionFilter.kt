@@ -19,8 +19,8 @@ data class TransactionFilter(
     val hasDateRange: Boolean get() = from != null || toInclusive != null
 
     /** True when [bankId] and the inclusive date range both match. */
-    fun matches(bankId: String, occurredOn: LocalDate): Boolean =
-        (this.bankId == null || this.bankId == bankId) &&
+    fun matches(bankId: String?, occurredOn: LocalDate): Boolean =
+        (this.bankId == null || (bankId != null && this.bankId == bankId)) &&
             (from == null || !occurredOn.isBefore(from)) &&
             (toInclusive == null || !occurredOn.isAfter(toInclusive))
 
