@@ -17,6 +17,12 @@ if (-not (Test-Path $apk)) {
 & $adb -s $Serial wait-for-device | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "adb could not reach $Serial" }
 
+# A sleeping AVD can keep the app from becoming the resumed activity, which
+# makes the smoke check ambiguous. Keep the device awake for the run.
+& $adb -s $Serial shell input keyevent KEYCODE_WAKEUP | Out-Null
+& $adb -s $Serial shell svc power stayon true | Out-Null
+& $adb -s $Serial shell wm dismiss-keyguard | Out-Null
+
 & $adb -s $Serial install -r $apk | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "APK install failed" }
 
