@@ -9,6 +9,10 @@ $ErrorActionPreference = "Stop"
 # display on for the duration of the run and target the emulator explicitly so
 # a physically connected phone is never reinstalled by accident.
 $env:ANDROID_SERIAL = $Serial
+if (-not $env:ANDROID_HOME) {
+    $env:ANDROID_HOME = "C:\Users\khaledose\AppData\Local\Android\Sdk"
+}
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 $adb = Join-Path $env:ANDROID_HOME "platform-tools\adb.exe"
 if (-not (Test-Path $adb)) {
     $adb = "C:\Users\khaledose\AppData\Local\Android\Sdk\platform-tools\adb.exe"
