@@ -16,6 +16,15 @@ object DatabaseSeeder {
         override fun onCreate(db: SupportSQLiteDatabase) {
             seed(db, System.currentTimeMillis())
         }
+
+        /**
+         * v5 repair for pre-v5 installs that still hold the old purple seed
+         * default. Idempotent and never touches an edited row; see
+         * [CategoryDefaultsCleanup].
+         */
+        override fun onOpen(db: SupportSQLiteDatabase) {
+            CategoryDefaultsCleanup.apply(db, System.currentTimeMillis())
+        }
     }
 
     fun seed(db: SupportSQLiteDatabase, nowMillis: Long) {

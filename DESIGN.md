@@ -386,6 +386,8 @@ cards; never use arbitrary shadows for decoration.
   supporting line. Do not use a warning icon as the only signal.
 - Profile rows show type, bank, last4 (masked), and setup state. Category rows
   show icon/color, name, and usage count.
+- Category choices reuse `CategoryPicker` (swatch + name, optional explicit
+  "None"); the authored icon/color palette lives in `CategoryVisuals`.
 - Destructive actions require a confirmation dialog and explain where
   transactions will go.
 
@@ -410,8 +412,8 @@ cards; never use arbitrary shadows for decoration.
 - Use Material 3 components and theme roles.
 - Keep rows flat and dense; let dividers do the grouping.
 - Make money tabular; make status textual, not color-only.
-- Reuse the shared `AmountText`, `SectionHeader`, `EmptyState`, and
-  `AppTopAppBar` primitives.
+- Reuse the shared `AmountText`, `SectionHeader`, `EmptyState`,
+  `AppTopAppBar`, `CategoryPicker`, and `CategorySwatch` primitives.
 - Test light, dark, font scale 1.3, one-handed reach, and system Back.
 - Show empty, loading, error, and partial states for every new list.
 - Keep copy short and action-named ("Sync now", "Show results", "Save changes").
