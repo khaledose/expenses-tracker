@@ -15,10 +15,14 @@ import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionDraft
+import com.expensetracker.domain.model.TransactionEdit
+import com.expensetracker.domain.model.TransactionFilter
+import com.expensetracker.domain.model.TransactionListItem
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 
 /**
  * Storage entry point for the ingestion pipeline.
@@ -32,7 +36,7 @@ class TransactionRepository(
     private val rawSmsDao: RawSmsDao,
     private val transactionDao: TransactionDao,
     private val outboxDao: OutboxDao,
-) : SyncStore, SetupStatusStore {
+) : SyncStore, SetupStatusStore, TransactionFeedStore, TransactionEditor {
 
     suspend fun persist(
         rawSms: RawSmsDraft,
@@ -167,6 +171,69 @@ class TransactionRepository(
         synced = outboxDao.countByState(OutboxState.SYNCED),
         blocked = outboxDao.countByState(OutboxState.BLOCKED),
     )
+
+    /**
+     * Room invalidates this query whenever a transaction, its raw SMS sender,
+     * or its outbox state changes, so parse and sync status stay live.
+     */
+    override fun observeTransactions(
+        filter: TransactionFilter,
+        limit: Int,
+    ): Flow<List<TransactionListItem>> {
+        require(limit > 0) { "limit must be positive" }
+        return transactionDao.observePage(
+            bankId = filter.bankId,
+            fromInstant = filter.fromInstant(),
+            toExclusiveInstant = filter.toExclusiveInstant(),
+            limit = limit,
+        ).map { rows -> rows.map { it.toDomain() } }
+    }
+
+    override fun observeTransactionCount(filter: TransactionFilter): Flow<Int> =
+        transactionDao.observeFilteredCount(
+            bankId = filter.bankId,
+            fromInstant = filter.fromInstant(),
+            toExclusiveInstant = filter.toExclusiveInstant(),
+        )
+
+    override fun observeBankIds(): Flow<List<String>> = transactionDao.observeBankIds()
+
+    /**
+     * Applies a user correction and re-queues the outbox row in one database
+     * transaction. A row whose outbox entry was lost gets a fresh PENDING row,
+     * so the correction is never stranded locally.
+     */
+    override suspend fun updateTransaction(
+        id: UUID,
+        edit: TransactionEdit,
+        now: Instant,
+    ): Boolean = database.withTransaction {
+        val existing = transactionDao.findById(id.toString())
+            ?: return@withTransaction false
+        val updated = edit.applyTo(existing.toDomain(), now)
+        if (transactionDao.update(updated.toEntity()) <= 0) {
+            return@withTransaction false
+        }
+        if (outboxDao.requeueForEdit(id.toString()) == 0) {
+            outboxDao.insert(
+                OutboxEntity(
+                    transactionId = id.toString(),
+                    state = OutboxState.PENDING,
+                    attemptCount = 0,
+                    lastError = null,
+                    nextAttemptAt = null,
+                    createdAt = now,
+                ),
+            )
+        }
+        true
+    }
+
+    private fun TransactionFilter.fromInstant(): Instant? =
+        from?.atStartOfDay(TransactionFilter.BANK_LOCAL_ZONE)?.toInstant()
+
+    private fun TransactionFilter.toExclusiveInstant(): Instant? =
+        toInclusive?.plusDays(1)?.atStartOfDay(TransactionFilter.BANK_LOCAL_ZONE)?.toInstant()
 
     /**
      * Room invalidates this query whenever raw SMS, transactions, or outbox

@@ -5,26 +5,31 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.expensetracker.ui.settings.SettingsScreen
+import com.expensetracker.ui.AppRoot
 import com.expensetracker.ui.settings.SettingsViewModel
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
+import com.expensetracker.ui.transactions.TransactionsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
- * The only activity: hosts the setup/settings surface. There is deliberately
- * no transaction list or navigation graph in this phase.
+ * The only activity. Hosts the transactions feed and setup/settings surfaces
+ * behind a bottom navigation dock.
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: SettingsViewModel by viewModels()
+    private val transactionViewModel: TransactionsViewModel by viewModels()
+    private val settingsViewModel: SettingsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ExpensesTrackerTheme {
-                SettingsScreen(viewModel = viewModel)
+                AppRoot(
+                    settingsViewModel = settingsViewModel,
+                    transactionsViewModel = transactionViewModel,
+                )
             }
         }
     }

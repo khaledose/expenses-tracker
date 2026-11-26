@@ -100,3 +100,21 @@ Deliverable:
 - Final `assembleDebug`, unit tests, connected tests.
 
 Acceptance: all gates pass; final report lists exact commands/results and remaining known limitations.
+
+## Post-Phase 7 — Inbox import, transaction feed, bottom dock
+
+Deliverable:
+
+- Optional `READ_SMS` inbox import (in Settings) that feeds existing CIB/HSBC
+  messages through the raw-first ingestion pipeline.
+- Compose transactions page showing parsed fields and live outbox sync status,
+  with bank and bank-local date-range filters.
+- Growing-limit pagination so the whole local history is reachable, 50 rows at a
+  time.
+- Per-row correction dialog; saving re-queues the outbox row for sync.
+- Material 3 bottom navigation between Transactions and Settings.
+- No Room schema change; the feed is a read-only join over existing tables.
+
+Acceptance: build and unit tests pass; re-importing is idempotent; the four
+locked fixtures keep passing; the app launches to the feed and Settings remains
+reachable.

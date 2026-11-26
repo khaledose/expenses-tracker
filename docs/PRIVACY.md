@@ -6,6 +6,9 @@ Expenses Tracker processes bank transaction messages locally on the device.
 
 - SMS messages received from senders explicitly allowlisted as `CIB` and
   `HSBC`.
+- If the user chooses **Import existing messages**, the app reads the SMS inbox
+  to find earlier messages from those same two senders. Every other sender is
+  skipped while scanning and is never stored, parsed, or uploaded.
 - Messages from other senders, OTPs, balance-only alerts, and marketing are
   ignored before storage.
 
@@ -30,6 +33,13 @@ OpenAI-compatible endpoint for parsing. The app shows the normalized host before
 consent. The API key is sent only to that endpoint. Raw SMS is not sent to the
 sync API. The provider's own retention/training terms apply.
 
+## On-device display
+
+The Transactions page shows parsed fields (merchant, amount, currency, date,
+bank, instrument suffix, category, parse confidence) and the outbox sync state.
+A user can correct those parsed fields; the raw SMS body is never shown in the
+correction dialog. The app never renders or logs raw SMS bodies.
+
 ## Sync
 
 Only parsed transaction fields are uploaded to the user-configured sync API:
@@ -39,7 +49,8 @@ card/account suffixes, API keys, and sync tokens are not included in the payload
 
 ## User control
 
-- SMS permission can be revoked in Android settings.
+- SMS permissions, including the optional inbox-read permission, can be revoked
+  in Android settings.
 - The API key and sync token can be cleared in the app.
 - The local model can be deleted.
 - Sync is disabled when no URL/token is configured.

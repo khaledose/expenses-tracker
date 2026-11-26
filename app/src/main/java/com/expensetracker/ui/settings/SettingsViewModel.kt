@@ -22,6 +22,8 @@ import com.expensetracker.di.IoDispatcher
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.domain.model.StructuredOutputMode
+import com.expensetracker.ingest.SmsInboxImporter
+import com.expensetracker.ui.permissions.ReadSmsPermissionChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -53,6 +55,8 @@ class SettingsViewModel @Inject constructor(
     private val statusStore: SetupStatusStore,
     private val syncScheduler: SyncScheduler,
     private val permissionChecker: SmsPermissionChecker,
+    private val inboxImporter: SmsInboxImporter,
+    private val readPermissionChecker: ReadSmsPermissionChecker,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -67,6 +71,7 @@ class SettingsViewModel @Inject constructor(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     private var noticeSequence: Long = 0L
+    private var startImportAfterPermission: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -101,6 +106,7 @@ class SettingsViewModel @Inject constructor(
     fun onResume() {
         viewModelScope.launch {
             refreshEnvironment()
+            continuePendingReadImport()
             loadCounts()
         }
     }
@@ -125,6 +131,55 @@ class SettingsViewModel @Inject constructor(
             },
             isError = !granted,
         )
+    }
+
+    fun onReadPermissionRequested() {
+        startImportAfterPermission = true
+        _uiState.update { it.copy(readPermissionRequested = true) }
+    }
+
+    fun onReadPermissionResult(granted: Boolean) {
+        _uiState.update {
+            it.copy(
+                readSmsPermissionGranted = granted,
+                readPermissionRequested = true,
+            )
+        }
+        if (granted) {
+            if (startImportAfterPermission) {
+                startImportAfterPermission = false
+                importInbox()
+            }
+        } else {
+            startImportAfterPermission = false
+            publishNotice(SettingsText.READ_PERMISSION_DENIED, isError = true)
+        }
+    }
+
+    /**
+     * Imports older inbox messages through the same raw-first pipeline as live
+     * SMS. Every candidate is queued for [com.expensetracker.ingest.ProcessSmsWorker],
+     * so a long import never parses on the UI thread and re-running it is safe.
+     */
+    fun importInbox() {
+        if (_uiState.value.importing) return
+        _uiState.update { it.copy(importing = true, importResult = null) }
+        viewModelScope.launch {
+            try {
+                val result = withContext(ioDispatcher) { inboxImporter.import() }
+                _uiState.update { it.copy(importing = false, importResult = result) }
+                publishNotice(SettingsText.importSummary(result))
+                loadCounts()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _uiState.update { it.copy(importing = false) }
+                publishNotice(
+                    "Could not read the SMS inbox. Check inbox access and try again.",
+                    isError = true,
+                )
+            }
+        }
     }
 
     fun selectParserType(type: ParserType) {
@@ -425,16 +480,26 @@ class SettingsViewModel @Inject constructor(
 
     private suspend fun refreshEnvironment() {
         val granted = permissionChecker.isGranted()
+        val readGranted = readPermissionChecker.isGranted()
         val flags = withContext(ioDispatcher) { readSecretFlags() }
         val capability = withContext(ioDispatcher) { deviceCapabilityGate.assess() }
         withContext(ioDispatcher) { localModelManager.refresh() }
         _uiState.update {
             it.copy(
                 smsPermissionGranted = granted,
+                readSmsPermissionGranted = readGranted,
                 hasApiKey = flags.hasApiKey,
                 hasSyncToken = flags.hasSyncToken,
                 deviceCapability = capability,
             )
+        }
+    }
+
+    /** Covers granting READ_SMS from Android settings instead of the dialog. */
+    private fun continuePendingReadImport() {
+        if (startImportAfterPermission && _uiState.value.readSmsPermissionGranted) {
+            startImportAfterPermission = false
+            importInbox()
         }
     }
 

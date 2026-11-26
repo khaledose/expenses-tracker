@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,20 +24,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -48,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,12 +70,14 @@ import com.expensetracker.data.sync.SyncEndpointParser
 import com.expensetracker.data.sync.SyncEndpointResult
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.domain.model.StructuredOutputMode
+import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 
 /** All user intents from the setup screen, grouped for previews and tests. */
 data class SettingsActions(
     val requestSmsPermission: () -> Unit = {},
     val openAppSettings: () -> Unit = {},
+    val importOrRequestPermission: () -> Unit = {},
     val refreshStatus: () -> Unit = {},
     val selectParserType: (ParserType) -> Unit = {},
     val downloadModel: () -> Unit = {},
@@ -88,9 +94,8 @@ data class SettingsActions(
 )
 
 /**
- * The only frontend surface: a scrollable setup/settings screen. It holds no
- * transaction data and no secrets; the ViewModel state exposes secret presence
- * as booleans only.
+ * The setup/settings page: a scrollable screen that holds no transaction data
+ * and no secrets; the ViewModel state exposes secret presence as booleans only.
  */
 @Composable
 fun SettingsScreen(
@@ -103,6 +108,9 @@ fun SettingsScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted -> viewModel.onSmsPermissionResult(granted) }
+    val readPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted -> viewModel.onReadPermissionResult(granted) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResume()
@@ -125,6 +133,14 @@ fun SettingsScreen(
             permissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
         },
         openAppSettings = { openAppSettings(context) },
+        importOrRequestPermission = {
+            if (state.readSmsPermissionGranted) {
+                viewModel.importInbox()
+            } else {
+                viewModel.onReadPermissionRequested()
+                readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+            }
+        },
         refreshStatus = viewModel::refreshCounts,
         selectParserType = viewModel::selectParserType,
         downloadModel = viewModel::downloadModel,
@@ -153,34 +169,33 @@ internal fun SettingsContent(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    ) { innerPadding ->
-        Column(
+    // The app-level Scaffold already owns system-bar and bottom-dock insets, so
+    // this page only supplies its own top app bar.
+    Column(modifier = modifier.fillMaxSize()) {
+        AppTopAppBar(title = SettingsText.SCREEN_TITLE)
+
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .weight(1f)
+                .fillMaxWidth(),
         ) {
-            Column {
-                Text(
-                    text = SettingsText.TITLE,
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Text(
-                    text = SettingsText.SUBTITLE,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                SmsAccessSection(state = state, actions = actions)
+                ImportSection(state = state, actions = actions)
+                ParserSection(state = state, actions = actions)
+                SyncSection(state = state, actions = actions)
+                StatusSection(state = state, actions = actions)
             }
 
-            SmsAccessSection(state = state, actions = actions)
-            ParserSection(state = state, actions = actions)
-            SyncSection(state = state, actions = actions)
-            StatusSection(state = state, actions = actions)
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }
@@ -190,40 +205,34 @@ private fun SmsAccessSection(
     state: SettingsUiState,
     actions: SettingsActions,
 ) {
-    SectionCard(
+    SettingsSection(
         title = SettingsText.SMS_SECTION_TITLE,
+        supporting = SettingsText.SMS_DISCLOSURE,
         modifier = Modifier.testTag("section_sms"),
     ) {
-        Text(
-            text = SettingsText.SMS_DISCLOSURE,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        HorizontalDivider()
         Text(
             text = if (state.smsPermissionGranted) {
                 SettingsText.SMS_PERMISSION_GRANTED
             } else {
                 SettingsText.SMS_PERMISSION_MISSING
             },
-            style = MaterialTheme.typography.titleSmall,
-            color = if (state.smsPermissionGranted) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.error
-            },
+            style = MaterialTheme.typography.labelMedium,
+            color = statusColor(state.smsPermissionGranted),
         )
-        if (state.smsPermissionGranted) {
-            Text(
-                text = "Only CIB and HSBC senders are allowlisted. Unknown senders are ignored.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Button(
-                onClick = actions.requestSmsPermission,
-                modifier = Modifier.testTag("sms_request_permission"),
-            ) {
-                Text("Allow SMS access")
+        if (!state.smsPermissionGranted) {
+            SettingsButtonRow {
+                Button(
+                    onClick = actions.requestSmsPermission,
+                    modifier = Modifier.testTag("sms_request_permission"),
+                ) {
+                    Text("Allow SMS access")
+                }
+                OutlinedButton(
+                    onClick = actions.openAppSettings,
+                    modifier = Modifier.testTag("sms_open_settings"),
+                ) {
+                    Text("Open app settings")
+                }
             }
             if (state.smsPermissionRequested) {
                 Text(
@@ -232,39 +241,122 @@ private fun SmsAccessSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedButton(
-                onClick = actions.openAppSettings,
-                modifier = Modifier.testTag("sms_open_settings"),
-            ) {
-                Text("Open app settings")
-            }
         }
     }
 }
 
 @Composable
+private fun ImportSection(
+    state: SettingsUiState,
+    actions: SettingsActions,
+) {
+    SettingsSection(
+        title = SettingsText.IMPORT_SECTION_TITLE,
+        supporting = SettingsText.IMPORT_DISCLOSURE,
+        modifier = Modifier.testTag("inbox_import_card"),
+    ) {
+        Text(
+            text = if (state.readSmsPermissionGranted) {
+                SettingsText.READ_PERMISSION_GRANTED
+            } else {
+                SettingsText.READ_PERMISSION_MISSING
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = statusColor(state.readSmsPermissionGranted),
+            modifier = Modifier.testTag("inbox_permission_status"),
+        )
+        if (state.readPermissionRequested && !state.readSmsPermissionGranted) {
+            Text(
+                text = SettingsText.READ_PERMISSION_DENIED,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsButtonRow {
+            Button(
+                onClick = actions.importOrRequestPermission,
+                enabled = !state.importing,
+                modifier = Modifier.testTag("inbox_import_button"),
+            ) {
+                Text(
+                    if (state.readSmsPermissionGranted) {
+                        SettingsText.IMPORT_BUTTON
+                    } else {
+                        SettingsText.READ_PERMISSION_BUTTON
+                    },
+                )
+            }
+            if (!state.readSmsPermissionGranted) {
+                TextButton(
+                    onClick = actions.openAppSettings,
+                    modifier = Modifier.testTag("inbox_open_settings"),
+                ) {
+                    Text("Open app settings")
+                }
+            }
+            if (state.importing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
+        }
+
+        if (state.importing) {
+            Text(
+                text = SettingsText.IMPORT_IN_PROGRESS,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        state.importResult?.let { result ->
+            Text(
+                text = SettingsText.importSummary(result),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("inbox_import_result"),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun ParserSection(
     state: SettingsUiState,
     actions: SettingsActions,
 ) {
-    SectionCard(
+    SettingsSection(
         title = SettingsText.PARSER_SECTION_TITLE,
-        subtitle = SettingsText.PARSER_SECTION_SUBTITLE,
+        supporting = SettingsText.PARSER_SECTION_SUBTITLE,
         modifier = Modifier.testTag("section_parser"),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = state.settings.parserType == ParserType.LOCAL,
-                onClick = { actions.selectParserType(ParserType.LOCAL) },
-                label = { Text("On-device") },
-                modifier = Modifier.testTag("parser_mode_local"),
-            )
-            FilterChip(
-                selected = state.settings.parserType == ParserType.REMOTE,
-                onClick = { actions.selectParserType(ParserType.REMOTE) },
-                label = { Text("API") },
-                modifier = Modifier.testTag("parser_mode_remote"),
-            )
+        val options = listOf(
+            ParserType.LOCAL to "On-device",
+            ParserType.REMOTE to "API",
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (type, label) ->
+                SegmentedButton(
+                    selected = state.settings.parserType == type,
+                    onClick = { actions.selectParserType(type) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = options.size,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(
+                            if (type == ParserType.LOCAL) {
+                                "parser_mode_local"
+                            } else {
+                                "parser_mode_remote"
+                            },
+                        ),
+                    label = { Text(label) },
+                )
+            }
         }
 
         when (state.settings.parserType) {
@@ -281,15 +373,17 @@ private fun LocalParserContent(
 ) {
     Text(
         text = SettingsText.deviceCapabilityText(state.deviceCapability),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(
         text = "Model ${state.localModelId} (${SettingsText.formatBytes(state.localModelSizeBytes)})",
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.bodyMedium,
     )
     Text(
         text = "Status: ${SettingsText.modelStatusSummary(state.modelStatus)}",
         style = MaterialTheme.typography.bodyMedium,
+        color = modelStatusColor(state.modelStatus),
         modifier = Modifier.testTag("local_model_status"),
     )
 
@@ -319,7 +413,7 @@ private fun LocalParserContent(
     val downloadingOrVerifying =
         state.modelStatus is LocalModelStatus.Downloading ||
             state.modelStatus is LocalModelStatus.Verifying
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsButtonRow {
         Button(
             onClick = actions.downloadModel,
             enabled = !state.modelBusy &&
@@ -355,19 +449,25 @@ private fun LocalParserContent(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
             )
-            Text("Working...", style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = "Working...",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
-    Text(
-        text = SettingsText.MODEL_KEEP_OPEN_NOTE,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Text(
-        text = SettingsText.LOCAL_MODE_NOTE,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = SettingsText.LOCAL_MODE_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = SettingsText.MODEL_KEEP_OPEN_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -423,10 +523,9 @@ private fun RemoteParserContent(
         singleLine = true,
         isError = urlError != null,
         supportingText = {
-            Text(
-                text = urlError?.let(SettingsText::remoteUrlError)
-                    ?: "The /chat/completions and /models paths are derived automatically.",
-            )
+            if (urlError != null) {
+                Text(SettingsText.remoteUrlError(urlError))
+            }
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier
@@ -458,11 +557,7 @@ private fun RemoteParserContent(
         Text(
             text = if (state.hasApiKey) "API key saved" else "No API key saved",
             style = MaterialTheme.typography.labelMedium,
-            color = if (state.hasApiKey) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.error
-            },
+            color = statusColor(state.hasApiKey),
             modifier = Modifier.weight(1f),
         )
         if (state.hasApiKey) {
@@ -470,7 +565,7 @@ private fun RemoteParserContent(
                 onClick = actions.clearApiKey,
                 modifier = Modifier.testTag("remote_clear_key"),
             ) {
-                Text("Clear saved key")
+                Text("Clear key")
             }
         }
     }
@@ -486,15 +581,11 @@ private fun RemoteParserContent(
         label = { Text("Model ID") },
         placeholder = { Text("gpt-4.1-mini") },
         singleLine = true,
-        supportingText = { Text("You can type an ID manually or choose a fetched model.") },
         modifier = Modifier
             .fillMaxWidth()
             .testTag("remote_model_id"),
     )
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    SettingsButtonRow {
         OutlinedButton(
             onClick = actions.fetchModels,
             enabled = state.hasApiKey && !state.modelsLoading,
@@ -526,27 +617,22 @@ private fun RemoteParserContent(
             }
         }
     }
-    Text(
-        text = "Fetching uses the saved base URL and saved API key. Save first if you just changed them.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 
-    Text("Structured output", style = MaterialTheme.typography.titleSmall)
-    StructuredOutputMode.entries.forEach { candidate ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { mode = candidate }
-                .padding(vertical = 2.dp)
-                .testTag("remote_mode_${candidate.name.lowercase()}"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = mode == candidate, onClick = null)
-            Text(
-                text = SettingsText.structuredOutputModeLabel(candidate),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(start = 4.dp),
+    Text(
+        text = "Structured output",
+        style = MaterialTheme.typography.titleSmall,
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StructuredOutputMode.entries.forEach { candidate ->
+            FilterChip(
+                selected = mode == candidate,
+                onClick = { mode = candidate },
+                label = { Text(SettingsText.structuredOutputModeLabel(candidate)) },
+                modifier = Modifier.testTag("remote_mode_${candidate.name.lowercase()}"),
             )
         }
     }
@@ -576,7 +662,7 @@ private fun RemoteParserContent(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsButtonRow {
         Button(
             onClick = { actions.saveRemote(baseUrl, modelId, mode, consent, apiKey) },
             enabled = !state.remoteBusy,
@@ -605,12 +691,6 @@ private fun RemoteParserContent(
             modifier = Modifier.testTag("remote_test_result"),
         )
     }
-
-    Text(
-        text = SettingsText.HTTP_DEBUG_NOTE,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable
@@ -635,9 +715,9 @@ private fun SyncSection(
     val batchUrl = (parsed as? SyncEndpointResult.Valid)?.endpoint?.batchUrl
     val configured = SettingsText.syncReady(state.settings, state.hasSyncToken)
 
-    SectionCard(
+    SettingsSection(
         title = SettingsText.SYNC_SECTION_TITLE,
-        subtitle = SettingsText.SYNC_SECTION_SUBTITLE,
+        supporting = SettingsText.SYNC_SECTION_SUBTITLE,
         modifier = Modifier.testTag("section_sync"),
     ) {
         OutlinedTextField(
@@ -683,11 +763,7 @@ private fun SyncSection(
             Text(
                 text = if (state.hasSyncToken) "Sync token saved" else "No sync token saved",
                 style = MaterialTheme.typography.labelMedium,
-                color = if (state.hasSyncToken) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.error
-                },
+                color = statusColor(state.hasSyncToken),
                 modifier = Modifier.weight(1f),
             )
             if (state.hasSyncToken) {
@@ -695,7 +771,7 @@ private fun SyncSection(
                     onClick = actions.clearSyncToken,
                     modifier = Modifier.testTag("sync_clear_token"),
                 ) {
-                    Text("Clear saved token")
+                    Text("Clear token")
                 }
             }
         }
@@ -707,7 +783,7 @@ private fun SyncSection(
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsButtonRow {
             Button(
                 onClick = { actions.saveSync(baseUrl, token) },
                 enabled = !state.syncBusy,
@@ -730,61 +806,57 @@ private fun SyncSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            text = SettingsText.SYNC_QUEUE_NOTE,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusSection(
     state: SettingsUiState,
     actions: SettingsActions,
 ) {
-    SectionCard(
+    SettingsSection(
         title = SettingsText.STATUS_SECTION_TITLE,
         modifier = Modifier.testTag("section_status"),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            CountBlock(
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StatusCount(
                 label = "Transactions",
                 value = state.counts.transactions,
-                modifier = Modifier.weight(1f).testTag("status_transactions"),
+                modifier = Modifier.testTag("status_transactions"),
             )
-            CountBlock(
+            StatusCount(
                 label = "Raw SMS",
                 value = state.counts.rawSms,
-                modifier = Modifier.weight(1f).testTag("status_raw_sms"),
+                modifier = Modifier.testTag("status_raw_sms"),
             )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            CountBlock(
+            StatusCount(
                 label = "Pending sync",
                 value = state.counts.pending,
-                modifier = Modifier.weight(1f).testTag("status_pending"),
+                modifier = Modifier.testTag("status_pending"),
             )
-            CountBlock(
+            StatusCount(
                 label = "Synced",
                 value = state.counts.synced,
-                modifier = Modifier.weight(1f).testTag("status_synced"),
+                modifier = Modifier.testTag("status_synced"),
+            )
+            StatusCount(
+                label = "Blocked",
+                value = state.counts.blocked,
+                modifier = Modifier.testTag("status_blocked"),
             )
         }
-        CountBlock(
-            label = "Blocked",
-            value = state.counts.blocked,
-            modifier = Modifier.testTag("status_blocked"),
-        )
-        HorizontalDivider()
+
         Text(
             text = "Model: ${SettingsText.modelStatusSummary(state.modelStatus)}",
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        SettingsButtonRow {
             OutlinedButton(
                 onClick = actions.refreshStatus,
                 enabled = !state.countsLoading,
@@ -799,16 +871,11 @@ private fun StatusSection(
                 )
             }
         }
-        Text(
-            text = SettingsText.STATUS_NO_CONTENT_NOTE,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
 @Composable
-private fun CountBlock(
+private fun StatusCount(
     label: String,
     value: Int,
     modifier: Modifier = Modifier,
@@ -821,44 +888,78 @@ private fun CountBlock(
         )
         Text(
             text = value.toString(),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
         )
     }
 }
 
+/**
+ * Flat settings section: titleSmall heading, at most one supporting sentence,
+ * 12 dp content rhythm, then a hairline divider with 24 dp separation.
+ */
 @Composable
-private fun SectionCard(
+private fun SettingsSection(
     title: String,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
+    supporting: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        ),
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            if (subtitle != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
                 )
+                if (supporting != null) {
+                    Text(
+                        text = supporting,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             content()
         }
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 24.dp),
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
     }
+}
+
+/** A wrapping button row so paired actions never overflow narrow screens. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsButtonRow(
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
+/** Ready states use primary; an incomplete setup is a prompt, not a failure. */
+@Composable
+private fun statusColor(present: Boolean): Color =
+    if (present) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+
+/** Downloading and verifying are pending work, so they use tertiary. */
+@Composable
+private fun modelStatusColor(status: LocalModelStatus): Color = when (status) {
+    LocalModelStatus.Ready -> MaterialTheme.colorScheme.primary
+    is LocalModelStatus.Error -> MaterialTheme.colorScheme.error
+    is LocalModelStatus.Downloading, LocalModelStatus.Verifying ->
+        MaterialTheme.colorScheme.tertiary
+
+    LocalModelStatus.NotDownloaded -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 private fun openAppSettings(context: Context) {

@@ -10,6 +10,11 @@ import java.util.Locale
  */
 class BankDirectory(document: BankConfigDocument) {
 
+    /** Raw configured senders, used to narrow an inbox query before reading bodies. */
+    val senders: List<String> = document.banks
+        .flatMap { bank -> bank.senders }
+        .distinct()
+
     private val banksById: Map<String, BankProfile> = document.banks.associateBy { it.id }
     private val banksBySender: Map<String, BankProfile>
 

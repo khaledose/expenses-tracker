@@ -63,9 +63,20 @@ interface OutboxDao {
     )
     suspend fun markRetry(transactionId: String, error: String?, nextAttemptAt: Instant?): Int
 
+    @Query(
+        """
+        UPDATE outbox
+        SET state = 'PENDING',
+            attemptCount = 0,
+            lastError = NULL,
+            nextAttemptAt = NULL
+        WHERE transactionId = :transactionId
+        """,
+    )
+    suspend fun requeueForEdit(transactionId: String): Int
+
     @Query("SELECT COUNT(*) FROM outbox WHERE state = :state")
     suspend fun countByState(state: OutboxState): Int
-
     @Query("SELECT COUNT(*) FROM outbox WHERE state = :state")
     fun observeCountByState(state: OutboxState): Flow<Int>
 

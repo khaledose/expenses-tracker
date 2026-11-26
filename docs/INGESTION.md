@@ -36,6 +36,28 @@ This ordering avoids losing a message if model inference is slow or the process 
 - Transient DB error: `Result.retry()`.
 - No raw SMS logging.
 
+## Inbox import
+
+Live broadcasts only cover messages that arrive while the app is installed. The
+Settings screen offers an optional `READ_SMS` import for older messages:
+
+1. Ask for `READ_SMS` only when the user taps the import action. Granting it
+   starts the import immediately; denying it shows a recovery hint.
+2. `AndroidSmsInboxReader` queries `Telephony.Sms.Inbox` newest first and maps
+   only rows whose trimmed sender exactly matches the bank directory allowlist.
+   Non-bank bodies are skipped while scanning and never stored.
+3. `DefaultSmsInboxImporter` passes each match to the same `SmsIngestor` used by
+   the receiver, so OTP/marketing/balance filters and fingerprints apply
+   identically.
+4. Every new or still-pending raw row gets a unique `ProcessSmsWorker`; parsing
+   is never done inline. Re-importing is idempotent: an existing processed row
+   is reported as already imported and is not enqueued.
+5. The scan is capped at 2,000 matches (`SmsInboxReader.DEFAULT_LIMIT`). The
+   summary tells the user when older messages were skipped.
+
+The imported body is handled exactly like a broadcast body: encrypted at rest,
+never placed in WorkManager input data, and never logged.
+
 ## Filters
 
 Drop OTP/verification messages before storing. Candidate heuristic: currency/amount or
@@ -58,3 +80,7 @@ lists.
 - Parse failure leaves raw SMS and creates no transaction.
 - Sync scheduler invoked once after successful persistence.
 - No body content in WorkManager input data or logs.
+- Inbox cursor mapping filters by sender, maps subscription/date, and reports
+  truncation at the scan limit.
+- Re-importing the same rows creates no duplicate raw rows and does not enqueue
+  already-processed messages.

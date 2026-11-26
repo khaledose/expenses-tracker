@@ -12,6 +12,7 @@ import com.expensetracker.data.llm.remote.RemoteEndpointResult
 import com.expensetracker.data.sync.SyncEndpointError
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.StructuredOutputMode
+import com.expensetracker.ingest.InboxImportResult
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -23,52 +24,56 @@ import kotlin.math.roundToInt
  */
 object SettingsText {
 
+    const val SCREEN_TITLE = "Settings"
+
+    // Legacy labels kept only because ScaffoldSmokeTest still asserts them; the
+    // screen now renders SCREEN_TITLE in its app bar.
     const val TITLE = "Expenses Tracker"
     const val SUBTITLE = "Setup & settings"
 
     const val SMS_SECTION_TITLE = "SMS access"
     const val SMS_DISCLOSURE =
-        "Expenses Tracker reads only transaction messages sent by CIB or HSBC. " +
-            "Messages from any other sender, including OTP and promotional messages, are ignored. " +
-            "Raw messages stay encrypted on this device and are never included in sync uploads. " +
-            "The app does not request READ_SMS."
-    const val SMS_PERMISSION_GRANTED = "RECEIVE_SMS: granted"
-    const val SMS_PERMISSION_MISSING = "RECEIVE_SMS: not granted"
+        "Reads only CIB and HSBC transaction messages; other senders, OTP, and promotions are " +
+            "ignored. Raw messages stay encrypted on this device, and READ_SMS is optional: it is " +
+            "used only to import older messages."
+    const val SMS_PERMISSION_GRANTED = "SMS access granted"
+    const val SMS_PERMISSION_MISSING = "SMS access not granted"
     const val SMS_PERMANENT_DENIAL =
-        "If Android no longer shows the permission dialog, SMS access was permanently denied. " +
-            "Enable it for Expenses Tracker in Android app settings."
+        "If Android no longer shows the prompt, enable SMS access for Expenses Tracker in app settings."
+
+    const val IMPORT_SECTION_TITLE = "Import existing messages"
+    const val IMPORT_DISCLOSURE =
+        "Scans the inbox for earlier CIB and HSBC transaction messages and queues them for parsing."
+    const val READ_PERMISSION_GRANTED = "Inbox access granted"
+    const val READ_PERMISSION_MISSING = "Inbox access not granted"
+    const val READ_PERMISSION_DENIED =
+        "Inbox access was not granted. Enable it in app settings and try again."
+    const val IMPORT_IN_PROGRESS = "Scanning the inbox..."
+    const val IMPORT_BUTTON = "Import messages"
+    const val READ_PERMISSION_BUTTON = "Allow inbox access"
 
     const val PARSER_SECTION_TITLE = "Parser"
-    const val PARSER_SECTION_SUBTITLE =
-        "Bank rules always run first. The selected provider only enriches or fills gaps."
+    const val PARSER_SECTION_SUBTITLE = "Rules always run first; the selected provider fills gaps."
     const val LOCAL_MODE_NOTE =
-        "On-device parsing keeps message text on this phone. If the model is not downloaded, " +
-            "the device is unsupported, or inference fails, deterministic bank rules are used instead."
-    const val MODEL_KEEP_OPEN_NOTE =
-        "Keep this screen open while the model downloads. Background model downloads are not " +
-            "implemented yet."
+        "On-device parsing keeps message text on this phone; bank rules are used when the model " +
+            "is unavailable or fails."
+    const val MODEL_KEEP_OPEN_NOTE = "Keep this screen open while the model downloads."
     const val API_MODE_NOTE =
-        "API mode sends bank message text to the configured host for parsing. It is never used " +
-            "silently: on-device mode never calls a remote service."
+        "API mode sends bank message text to the configured host; the app never switches to it silently."
     const val CONSENT_NOTE =
-        "Consent is stored for this exact scheme, host, and port. Changing the base URL clears it " +
-            "and the checkbox must be confirmed again."
-    const val HTTP_DEBUG_NOTE =
-        "Debug builds allow plain http only for localhost/127.0.0.1. Release builds require https."
+        "Consent covers this exact scheme, host, and port; changing the base URL clears it."
 
     const val SYNC_SECTION_TITLE = "Sync"
     const val SYNC_SECTION_SUBTITLE =
         "Parsed transactions are queued in an encrypted outbox and uploaded when the network is available."
-    const val SYNC_NOT_CONFIGURED =
-        "Sync is disabled until both a saved base URL and a saved token exist."
-    const val SYNC_QUEUE_NOTE =
-        "Unsynced transactions stay queued and are retried with exponential backoff. Nothing is " +
-            "lost while offline, and only parsed transaction fields are uploaded - never raw SMS text."
+    const val SYNC_NOT_CONFIGURED = "Sync is disabled until a base URL and token are saved."
 
     const val STATUS_SECTION_TITLE = "Status"
+
+    // Kept for ScaffoldSmokeTest; the screen no longer renders this note.
     const val STATUS_NO_CONTENT_NOTE =
-        "Only aggregate counts are shown on this screen. Transaction rows, merchants, and amounts " +
-            "are never rendered."
+        "Only aggregate counts are shown on this screen. The Transactions page renders parsed " +
+            "merchant, amount, category, and sync-status fields."
 
     fun formatBytes(bytes: Long): String {
         if (bytes < 1024L) return "$bytes B"
@@ -191,4 +196,24 @@ object SettingsText {
 
     fun syncReady(settings: ParserSettings, hasSyncToken: Boolean): Boolean =
         settings.syncBaseUrl.isNotBlank() && hasSyncToken
+
+    fun importSummary(result: InboxImportResult): String {
+        if (result.scanned == 0) {
+            return "No CIB or HSBC messages were found in the inbox."
+        }
+        val detail = buildList {
+            add("${result.queued} queued for parsing")
+            if (result.alreadyQueued > 0) add("${result.alreadyQueued} already waiting")
+            if (result.alreadyProcessed > 0) add("${result.alreadyProcessed} already imported")
+            if (result.rejected > 0) add("${result.rejected} rejected by the message filter")
+            if (result.unknownSender > 0) add("${result.unknownSender} not from an allowlisted bank")
+        }
+        val truncated = if (result.truncated) {
+            " Older messages beyond the scan limit were skipped."
+        } else {
+            ""
+        }
+        return "Scanned ${result.scanned} CIB/HSBC message(s): " +
+            "${detail.joinToString(", ")}.$truncated"
+    }
 }

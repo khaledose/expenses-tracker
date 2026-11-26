@@ -4,6 +4,7 @@ import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionDraft
+import com.expensetracker.domain.model.TransactionListItem
 import java.util.UUID
 
 fun RawSmsDraft.toEntity(): RawSmsEntity = RawSmsEntity(
@@ -87,6 +88,15 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     serverId = serverId,
     createdAt = createdAt,
     updatedAt = updatedAt,
+)
+
+fun TransactionWithSyncRow.toDomain(): TransactionListItem = TransactionListItem(
+    transaction = transaction.toDomain(),
+    sender = sender,
+    syncState = syncState,
+    syncAttemptCount = syncAttemptCount ?: 0,
+    syncLastError = syncLastError,
+    syncNextAttemptAt = syncNextAttemptAt,
 )
 
 fun OutboxEntity.toDomain(): OutboxItem = OutboxItem(

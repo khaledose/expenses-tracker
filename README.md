@@ -2,7 +2,9 @@
 
 An Android app that reads allowlisted bank SMS messages, extracts transactions,
 stores them in an encrypted local database, and uploads them to a configurable
-sync API. There is no transaction-list UI yet; the only UI is setup/settings.
+sync API. A transactions page shows filtered, paginated parsed messages with their
+live sync status and allows correcting parse mistakes; a bottom navigation dock
+leads to setup/settings.
 
 ## What it does
 
@@ -18,8 +20,15 @@ sync API. There is no transaction-list UI yet; the only UI is setup/settings.
   - 15-minute periodic safety sync,
   - connectivity-change trigger,
   - exponential backoff and per-item blocked/retry handling.
-- Provides a minimal setup screen for permissions, parser choice, model download,
-  API credentials/consent, sync credentials, and aggregate status counts.
+- Provides a setup/settings screen for permissions, parser choice, model
+  download, API credentials/consent, sync credentials, and status counts.
+- Shows a date-grouped transactions feed with one actionable outbox status per
+  row, a half-height filter sheet for bank and date range, automatic paging
+  through the full local history, and a full-screen correction editor with
+  Material date/time pickers. Older CIB/HSBC inbox messages can be imported from
+  Settings on demand.
+- Ships a complete light/dark Material 3 theme; the design contract is
+  `DESIGN.md`.
 
 ## Requirements
 
@@ -46,13 +55,14 @@ by `scripts/gradle.ps1 :app:assembleRelease`; add a signing config before distri
 
 ## First run
 
-1. Grant SMS access on the setup screen.
+1. Grant SMS access on the setup screen. Optionally grant inbox access from the
+   Settings screen to import older CIB/HSBC messages.
 2. Choose **On-device** or **API**:
    - On-device: download the model and wait for READY.
    - API: enter base URL, API key, model ID, fetch/select a model, review and
      accept the host consent, then test.
 3. Optionally configure the sync API base URL and token.
-4. Send or receive a CIB/HSBC SMS. Status counts update after processing.
+4. Send or receive a CIB/HSBC SMS. The Transactions page and status counts update after processing.
 
 ### Local mocks for development
 
@@ -99,5 +109,7 @@ Cleartext loopback is a debug-only convenience. Release builds require HTTPS.
 - Local inference is CPU-only and may fall back to rules on low-RAM/OOM devices.
 - SMS only: RCS or banking-app push notifications are not read.
 - The sync API is user-provided; the contract is documented, not hosted here.
-- No transaction list or editing UI yet.
+- Corrections apply to one parsed transaction at a time; there is no manual entry
+  for a transaction that never arrived by SMS. Inbox import scans at most the
+  newest 2,000 matching messages.
 - Bank templates are currently limited to the four locked CIB/HSBC samples.

@@ -44,6 +44,11 @@ class BankConfigTest {
     }
 
     @Test
+    fun directoryExposesEveryConfiguredSenderForInboxScanning() {
+        assertEquals(listOf("CIB", "HSBC"), directory.senders)
+    }
+
+    @Test
     fun senderMatchingIsExactButCaseInsensitiveAndTrimmed() {
         assertEquals("CIB", directory.bankForSender("CIB")?.id)
         assertEquals("CIB", directory.bankForSender(" cib ")?.id)

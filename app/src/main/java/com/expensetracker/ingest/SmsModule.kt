@@ -25,4 +25,12 @@ abstract class SmsModule {
     @Binds
     @Singleton
     abstract fun bindSmsWorkScheduler(scheduler: WorkManagerSmsWorkScheduler): SmsWorkScheduler
+
+    @Binds
+    @Singleton
+    abstract fun bindSmsInboxReader(reader: AndroidSmsInboxReader): SmsInboxReader
+
+    @Binds
+    @Singleton
+    abstract fun bindSmsInboxImporter(importer: DefaultSmsInboxImporter): SmsInboxImporter
 }

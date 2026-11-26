@@ -2,8 +2,11 @@
 
 ## SMS permission
 
-The app requests `RECEIVE_SMS` only. It does not request `READ_SMS`, `SEND_SMS`,
-or default-SMS-handler access.
+The app requests `RECEIVE_SMS` for live bank notifications and `READ_SMS` only
+for the optional inbox import on the Settings page. It does not request
+`SEND_SMS` or default-SMS-handler access. `READ_SMS` is requested at runtime only
+after the user taps the import action and after a prominent disclosure. Denying
+it leaves live ingestion fully usable.
 
 Google Play's SMS/Call Log policy lists **SMS-based money management** (for
 example budgeting apps) as a possible exception, but it requires:
@@ -15,9 +18,10 @@ example budgeting apps) as a possible exception, but it requires:
 - strict limits: no exfiltration of unrelated personal SMS content.
 
 The app filters to two allowlisted bank senders before storage and never sends
-raw SMS to the sync API. In remote LLM mode, message text may be sent to a
-user-configured parsing provider; this must be disclosed and consented to per
-host.
+raw SMS to the sync API. The inbox reader skips every non-allowlisted body while
+scanning and never stores or uploads it. In remote LLM mode, message text may be
+sent to a user-configured parsing provider; this must be disclosed and consented
+to per host.
 
 Play review is not guaranteed. For personal/sideload distribution, Play review
 does not apply, but the same privacy controls should remain.

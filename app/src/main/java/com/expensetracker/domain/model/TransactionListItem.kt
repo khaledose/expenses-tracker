@@ -1,0 +1,22 @@
+package com.expensetracker.domain.model
+
+import java.time.Instant
+
+/**
+ * A persisted transaction together with the few read-only fields the
+ * transactions page needs to explain where it came from and whether it has
+ * been uploaded.
+ *
+ * The raw SMS body is deliberately absent: the list renders parsed transaction
+ * fields only, never message text.
+ */
+data class TransactionListItem(
+    val transaction: Transaction,
+    /** Allowlisted sender stored with the raw SMS; null after retention purge. */
+    val sender: String?,
+    /** Null only in the defensive case where the outbox row is missing. */
+    val syncState: OutboxState?,
+    val syncAttemptCount: Int,
+    val syncLastError: String?,
+    val syncNextAttemptAt: Instant?,
+)

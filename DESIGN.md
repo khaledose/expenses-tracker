@@ -1,0 +1,428 @@
+---
+name: Expenses Tracker
+description: A private on-device bank-SMS expense ledger for Android.
+colors:
+  primary: "#006B57"
+  on-primary: "#FFFFFF"
+  primary-container: "#A6F2D8"
+  on-primary-container: "#00201A"
+  secondary: "#4B635B"
+  on-secondary: "#FFFFFF"
+  secondary-container: "#CEE9DF"
+  on-secondary-container: "#08201A"
+  tertiary: "#7A5900"
+  on-tertiary: "#FFFFFF"
+  tertiary-container: "#FFDF9E"
+  on-tertiary-container: "#261A00"
+  error: "#B3261E"
+  on-error: "#FFFFFF"
+  error-container: "#F9DEDC"
+  on-error-container: "#410E0B"
+  background: "#FBFDF9"
+  on-background: "#191C1A"
+  surface: "#FBFDF9"
+  on-surface: "#191C1A"
+  surface-variant: "#DBE5DF"
+  on-surface-variant: "#3F4944"
+  surface-container-lowest: "#FFFFFF"
+  surface-container-low: "#F5F8F4"
+  surface-container: "#EFF3EF"
+  surface-container-high: "#E9EEE9"
+  surface-container-highest: "#E3E8E3"
+  outline: "#6F7973"
+  outline-variant: "#BEC9C2"
+  dark-primary: "#4FD8B4"
+  dark-on-primary: "#00382C"
+  dark-primary-container: "#005142"
+  dark-on-primary-container: "#A6F2D8"
+  dark-secondary: "#B2CCC2"
+  dark-on-secondary: "#1D352E"
+  dark-secondary-container: "#334B44"
+  dark-on-secondary-container: "#CEE9DF"
+  dark-tertiary: "#F5C24C"
+  dark-on-tertiary: "#402D00"
+  dark-tertiary-container: "#5C4200"
+  dark-on-tertiary-container: "#FFDF9E"
+  dark-error: "#FFB4AB"
+  dark-on-error: "#690005"
+  dark-error-container: "#93000A"
+  dark-on-error-container: "#FFDAD6"
+  dark-background: "#0E1512"
+  dark-on-background: "#E1E8E2"
+  dark-surface: "#0E1512"
+  dark-on-surface: "#E1E8E2"
+  dark-surface-variant: "#3F4944"
+  dark-on-surface-variant: "#BEC9C2"
+  dark-surface-container-lowest: "#090F0C"
+  dark-surface-container-low: "#151E1A"
+  dark-surface-container: "#1A2420"
+  dark-surface-container-high: "#24302B"
+  dark-surface-container-highest: "#2E3A34"
+  dark-outline: "#89938D"
+  dark-outline-variant: "#3F4944"
+typography:
+  display:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "45sp"
+    fontWeight: 400
+    lineHeight: "52sp"
+  headline:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "24sp"
+    fontWeight: 400
+    lineHeight: "32sp"
+  title-large:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "22sp"
+    fontWeight: 600
+    lineHeight: "28sp"
+  title-medium:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "16sp"
+    fontWeight: 600
+    lineHeight: "24sp"
+  body-medium:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "14sp"
+    fontWeight: 400
+    lineHeight: "20sp"
+  body-small:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "12sp"
+    fontWeight: 400
+    lineHeight: "16sp"
+  label-medium:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "12sp"
+    fontWeight: 500
+    lineHeight: "16sp"
+  label-small:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "11sp"
+    fontWeight: 500
+    lineHeight: "16sp"
+  amount:
+    fontFamily: "Roboto, sans-serif"
+    fontSize: "16sp"
+    fontWeight: 600
+    lineHeight: "24sp"
+    fontFeature: "tnum"
+rounded:
+  sm: "4px"
+  md: "12px"
+  card: "14px"
+  sheet: "28px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "24px"
+  xxl: "32px"
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.md}"
+    padding: "16px 24px"
+  button-outlined:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.primary}"
+    rounded: "{rounded.md}"
+    padding: "16px 24px"
+  filter-chip:
+    backgroundColor: "{colors.surface-container-high}"
+    textColor: "{colors.on-surface-variant}"
+    rounded: "{rounded.sm}"
+    height: "32px"
+  transaction-row:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    height: "72px"
+  bottom-nav:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    height: "80px"
+  settings-row:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    height: "56px"
+---
+
+# Design System: Expenses Tracker
+
+## Overview
+
+**Creative North Star: "The Private Ledger"**
+
+Expenses Tracker is a calm, private paper ledger that happens to run on Android.
+It is used in short, frequent sessions: one person checking a card charge,
+usually one-handed, sometimes in poor light, occasionally with large system
+font. The interface should feel trustworthy, dense enough to scan, and quiet
+enough that money and status are the only things that draw the eye.
+
+This is an **Operate** surface. Material 3 governs structure, navigation, and
+interaction. Brand is expressed through the ink-green palette, tabular money,
+precise spacing, and a consistent authored icon family — never through off-spec
+controls or decoration. The app is not a dashboard to admire; it is a ledger to
+finish.
+
+**Key characteristics:**
+
+- Calm neutral surfaces; ink-green is the only brand color.
+- Flat rows and dividers, not nested cards.
+- Money is always tabular and never floats.
+- One primary action per screen; the feed stays the center of gravity.
+- Dark theme is first-class; large text and one-handed use are default tests.
+- Native Android expectations: system Back, edge-to-edge insets, Material
+  pickers, sheets, and dialogs.
+
+## Colors
+
+Material 3 roles only. Never hard-code a raw hex in a composable; use the theme
+roles. Dynamic color is intentionally disabled so the ledger identity is stable.
+
+### Light
+
+| Role | Value |
+| --- | --- |
+| primary | `#006B57` |
+| onPrimary | `#FFFFFF` |
+| primaryContainer | `#A6F2D8` |
+| onPrimaryContainer | `#00201A` |
+| secondary | `#4B635B` |
+| onSecondary | `#FFFFFF` |
+| secondaryContainer | `#CEE9DF` |
+| onSecondaryContainer | `#08201A` |
+| tertiary | `#7A5900` |
+| onTertiary | `#FFFFFF` |
+| tertiaryContainer | `#FFDF9E` |
+| onTertiaryContainer | `#261A00` |
+| error | `#B3261E` |
+| onError | `#FFFFFF` |
+| errorContainer | `#F9DEDC` |
+| onErrorContainer | `#410E0B` |
+| background | `#FBFDF9` |
+| onBackground | `#191C1A` |
+| surface | `#FBFDF9` |
+| onSurface | `#191C1A` |
+| surfaceVariant | `#DBE5DF` |
+| onSurfaceVariant | `#3F4944` |
+| surfaceContainerLowest | `#FFFFFF` |
+| surfaceContainerLow | `#F5F8F4` |
+| surfaceContainer | `#EFF3EF` |
+| surfaceContainerHigh | `#E9EEE9` |
+| surfaceContainerHighest | `#E3E8E3` |
+| outline | `#6F7973` |
+| outlineVariant | `#BEC9C2` |
+| inverseSurface | `#2E312F` |
+| inverseOnSurface | `#EFF1EE` |
+| scrim | `#000000` |
+
+### Dark
+
+| Role | Value |
+| --- | --- |
+| primary | `#4FD8B4` |
+| onPrimary | `#00382C` |
+| primaryContainer | `#005142` |
+| onPrimaryContainer | `#A6F2D8` |
+| secondary | `#B2CCC2` |
+| onSecondary | `#1D352E` |
+| secondaryContainer | `#334B44` |
+| onSecondaryContainer | `#CEE9DF` |
+| tertiary | `#F5C24C` |
+| onTertiary | `#402D00` |
+| tertiaryContainer | `#5C4200` |
+| onTertiaryContainer | `#FFDF9E` |
+| error | `#FFB4AB` |
+| onError | `#690005` |
+| errorContainer | `#93000A` |
+| onErrorContainer | `#FFDAD6` |
+| background | `#0E1512` |
+| onBackground | `#E1E8E2` |
+| surface | `#0E1512` |
+| onSurface | `#E1E8E2` |
+| surfaceVariant | `#3F4944` |
+| onSurfaceVariant | `#BEC9C2` |
+| surfaceContainerLowest | `#090F0C` |
+| surfaceContainerLow | `#151E1A` |
+| surfaceContainer | `#1A2420` |
+| surfaceContainerHigh | `#24302B` |
+| surfaceContainerHighest | `#2E3A34` |
+| outline | `#89938D` |
+| outlineVariant | `#3F4944` |
+| inverseSurface | `#E1E8E2` |
+| inverseOnSurface | `#2E312F` |
+| scrim | `#000000` |
+
+**Color rules:**
+
+- Green is brand and positive money (`CREDIT`). It is not decoration.
+- Amber (`tertiary`) means pending, needs review, setup needed, or an incomplete
+  step.
+- Error red means blocked or failed, not a missing permission.
+- Synced rows get no colored status.
+- Never set colored text on a colored container; use the matching `on*` role.
+- Dividers use `outlineVariant` at full opacity, 1 px.
+
+## Typography
+
+Roboto system face; Material 3 scale. No custom font download.
+
+| Use | Role | Weight |
+| --- | --- | --- |
+| Screen title | `titleLarge` | 600 |
+| Section heading | `titleSmall` | 600 |
+| Merchant / primary cell | `titleMedium` | 600 |
+| Body | `bodyMedium` | 400 |
+| Supporting | `bodySmall` | 400 |
+| Chips / short labels | `labelMedium` | 500 |
+| Status / metadata | `labelSmall` | 500 |
+| Amount | `titleMedium` | 600, tabular figures |
+
+Amount text must set `fontFeatureSettings = "tnum"` so columns do not dance.
+Never use all-caps or wide letter-spacing for headings. Never use monospace for
+money.
+
+## Layout
+
+- Spacing scale: `4 / 8 / 12 / 16 / 24 / 32` dp.
+- Screen horizontal padding: 16 dp. List rows: 16 dp horizontal, 12 dp vertical.
+- Minimum touch target: 48 dp, with 8 dp between adjacent targets.
+- Edge-to-edge: the app Scaffold owns system bar insets; pages use zero content
+  insets and do not double-apply.
+- Bottom navigation: 3–5 peer destinations on compact width. The app uses four:
+  Dashboard, Transactions, Budgets, Settings. On expanded width, use a
+  navigation rail; never stretch a phone bottom bar onto a tablet.
+- Top app bar for screen context. Pair with one primary action at most.
+- Settings is a hub of sections and lists, not nested cards. Subpages use a top
+  app bar with a back icon that also honors the system Back gesture.
+- No nested scrolling containers. Lists own their scroll; sheets own theirs.
+
+## Elevation & Depth
+
+Elevation is tonal. Default to flat surfaces and 1 px dividers. Use the
+`surfaceContainer*` roles for grouped regions, not drop shadows. Sheets and
+dialogs may use the standard Material tonal elevation. Never stack cards inside
+cards; never use arbitrary shadows for decoration.
+
+## Shapes
+
+- Chips: pill.
+- Buttons: 12 dp.
+- Cards: 14 dp.
+- Bottom sheets: 28 dp top corners.
+- Dialogs and menus: Material defaults.
+- Avoid mixing corner languages. A new surface inherits these values.
+
+## Components
+
+### App shell
+
+- `NavigationBar` with four items: Dashboard, Transactions, Budgets, Settings.
+- Authored 24 dp vector icons, 2 dp stroke, one visual family. Never use emoji
+  or text glyphs as icons.
+- Each destination keeps its own state; re-selecting the current destination
+  returns to its root. System Back always works.
+
+### Transactions
+
+- `TopAppBar`: title "Transactions"; actions: filter (with active badge), sync,
+  and add-manual (one primary action). No subtitle paragraph.
+- Summary line under the app bar: row count and removable active-filter chips.
+- Needs Review banner at the top when the queue is non-empty: one line, pending
+  count, tap opens the queue. Use `tertiary`.
+- Feed: date-grouped list. Group header `labelLarge` in `onSurfaceVariant`.
+  Rows are flat, separated by inset dividers. No per-row card.
+- Row: merchant or category, category · profile · origin, amount, time, and only
+  the status that needs attention (Pending, Blocked, Review). Synced shows no
+  status.
+- Filters open in a modal bottom sheet, not permanently on screen.
+- Pagination loads the next page automatically; keep a fallback load-more button.
+
+### Transaction editor
+
+- Full-screen, not a dialog. Own `Scaffold` with a top app bar: close icon, title
+  "Edit transaction" or "Add transaction", no overflow.
+- Scrollable form with amount/currency, direction, date/time, merchant, category,
+  profile, notes, and reference.
+- Use Material date/time pickers; never make the user type a format.
+- Sticky bottom bar with a full-width save button; inline field errors only.
+- Manual entry uses Cash by default; profile and category pickers reuse the
+  shared components.
+
+### Review queue
+
+- Full-screen detail with the parsed fields prefilled, a confidence score, and
+  the original SMS body **only in this detail surface**. Never show the body in
+  the feed, list, notification, log, or sync.
+- Approve is the primary action; Reject is a text/destructive action and must
+  confirm because it is irreversible.
+- The queue is a flat list with reason, sender, date, and confidence. No raw body
+  in the list.
+
+### Dashboard
+
+- Start with a compact summary row (total spend, period, budget status), then a
+  trend chart, then category breakdown and top categories.
+- Filters are a chip row + bottom sheet, not a wall of controls.
+- Use `surfaceContainer` bands for grouping; no cards inside cards.
+- Charts are readable without color alone: label values and provide an
+  accessible text summary.
+
+### Budgets
+
+- Flat list of budget rows: category, period, spent/limit, progress bar, threshold
+  marker. Over/near states use error/tertiary text, not color alone.
+- One primary action: add budget. Editing opens a full-screen form.
+- Ended fixed budgets remain visible with an "Ended" label and no active
+  progress animation.
+
+### Banks & Profiles and Categories
+
+- Settings subpages with grouped flat lists and dividers.
+- Auto-created or needs-setup entries carry a tertiary badge and a short
+  supporting line. Do not use a warning icon as the only signal.
+- Profile rows show type, bank, last4 (masked), and setup state. Category rows
+  show icon/color, name, and usage count.
+- Destructive actions require a confirmation dialog and explain where
+  transactions will go.
+
+### Settings hub
+
+- Top app bar "Settings"; a flat list of the eight destinations with a short
+  supporting line and chevron. No nested cards.
+- Subpages use a top app bar with the destination name and a back icon.
+- Secret fields are masked and never seeded from storage.
+
+### Notifications
+
+- One channel per type or small grouped channels. Notification content uses
+  parsed fields only; never raw SMS.
+- Actions deep-link to the relevant screen: new card → profile editor, review →
+  review queue, failure → review list, budget → budget detail.
+
+## Do's and Don'ts
+
+**Do**
+
+- Use Material 3 components and theme roles.
+- Keep rows flat and dense; let dividers do the grouping.
+- Make money tabular; make status textual, not color-only.
+- Reuse the shared `AmountText`, `SectionHeader`, `EmptyState`, and
+  `AppTopAppBar` primitives.
+- Test light, dark, font scale 1.3, one-handed reach, and system Back.
+- Show empty, loading, error, and partial states for every new list.
+- Keep copy short and action-named ("Sync now", "Show results", "Save changes").
+
+**Don't**
+
+- Don't introduce a second palette, type scale, or icon family.
+- Don't nest cards or use drop shadows for decoration.
+- Don't show raw SMS in the feed, list, notification, log, or sync payload.
+- Don't use iOS controls, bottom-only navigation on tablets, or Cupertino
+  switches/dialogs.
+- Don't hide the primary action in an overflow menu.
+- Don't use color alone to communicate status.
+- Don't add a screen without a top app bar and a back path.

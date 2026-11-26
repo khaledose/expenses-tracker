@@ -1,0 +1,33 @@
+# v5 run ledger
+
+Status values: `queued`, `running`, `blocked`, `review`, `merged`, `failed`.
+A fresh orchestrator session must read this file before resuming.
+
+| Task | Branch | Worktree | Base | State | Gates | Reviewer | Handovers |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| T00 Baseline + harness | `v5/T00-baseline` | TBD | `v5-baseline` | queued | — | — | 0 |
+| T01 Core schema v2 | `v5/T01-schema` | TBD | `v5/integration` | queued | — | — | 0 |
+| T02 Core repositories | `v5/T02-repositories` | TBD | `v5/integration` | queued | — | — | 0 |
+| T03 Settings v2 | `v5/T03-settings` | TBD | `v5/integration` | queued | — | — | 0 |
+| T04 Outbox/sync v2 | `v5/T04-sync` | TBD | `v5/integration` | queued | — | — | 0 |
+| T05 Ingestion v2 | `v5/T05-ingestion` | TBD | `v5/integration` | queued | — | — | 0 |
+| T06 Review queue | `v5/T06-review` | TBD | `v5/integration` | queued | — | — | 0 |
+| T07 App shell | `v5/T07-shell` | TBD | `v5/integration` | queued | — | — | 0 |
+| T08 Notifications | `v5/T08-notifications` | TBD | `v5/integration` | queued | — | — | 0 |
+| T09 Banks & profiles | `v5/T09-profiles` | TBD | `v5/integration` | queued | — | — | 0 |
+| T10 Categories | `v5/T10-categories` | TBD | `v5/integration` | queued | — | — | 0 |
+| T11 Feed v2 | `v5/T11-feed` | TBD | `v5/integration` | queued | — | — | 0 |
+| T12 Manual entry | `v5/T12-manual` | TBD | `v5/integration` | queued | — | — | 0 |
+| T13 Budgets | `v5/T13-budgets` | TBD | `v5/integration` | queued | — | — | 0 |
+| T14 Billing/invoice | `v5/T14-billing` | TBD | `v5/integration` | queued | — | — | 0 |
+| T15 CSV/data | `v5/T15-csv` | TBD | `v5/integration` | queued | — | — | 0 |
+| T16 Settings pages | `v5/T16-settings` | TBD | `v5/integration` | queued | — | — | 0 |
+| T17 Dashboard | `v5/T17-dashboard` | TBD | `v5/integration` | queued | — | — | 0 |
+| T18 Integration/E2E | `v5/T18-e2e` | TBD | `v5/integration` | queued | — | — | 0 |
+| T19 Docs/release | `v5/T19-docs` | TBD | `v5/integration` | queued | — | — | 0 |
+
+## Orchestrator notes
+
+- Baseline: `docs/validation/baseline.md`.
+- Blocking decisions D1–D10: `docs/REQUIREMENTS_V5_PLAN.md` §3.1.
+- Emulator: `emulator-5554` only; validation is serial.

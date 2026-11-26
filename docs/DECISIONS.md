@@ -341,6 +341,34 @@ so it is covered by `LocalLlmEngineInstrumentationTest` (configuration assertion
 a real inference with the downloaded model) rather than a JVM test; the LiteRT-LM
 classes are compiled for a newer JVM than the unit-test runtime.
 
+## Post-Phase 7 — inbox import and transaction feed
+
+- **`READ_SMS` is optional, not a replacement for `RECEIVE_SMS`.** It is declared
+  in the manifest and requested at runtime only from the Transactions page after
+  the user taps the import action and reads the prominent disclosure. (The import
+  action later moved to Settings.) Live
+  ingestion continues to work when it is denied. This changes the earlier
+  "no transaction list / no `READ_SMS`" phase boundary; see `PLAY_STORE.md` for
+  the policy implications.
+- **The importer reuses `SmsIngestor`.** Existing inbox rows are not parsed
+  inline. Each match goes through the same allowlist, OTP/marketing/balance
+  filter, fingerprint dedupe, encrypted raw insert, and unique
+  `ProcessSmsWorker` as a broadcast. Re-importing is therefore idempotent, and
+  the parser stays off the UI thread.
+- **The inbox reader filters on the cursor, not in the provider selection.**
+  Some OEM telephony providers reject SQL functions in the selection, so the
+  reader queries `Telephony.Sms.Inbox` newest first and compares trimmed
+  senders against `BankDirectory.senders`. Non-bank bodies are skipped and never
+  stored. The scan is capped at 2,000 matching messages and reports truncation.
+- **No Room schema change.** The feed is a LEFT JOIN over `transactions`,
+  `raw_sms`, and `outbox`, exposed through the narrow `TransactionFeedStore`
+  interface. The schema stays version 1. Raw SMS bodies are not exposed to the
+  UI.
+- **Navigation is state-based.** Two destinations live under one Material 3
+  `NavigationBar`; `rememberSaveable` keeps the selected page across
+  configuration changes. Adding a navigation library was unnecessary for two
+  pages. Both ViewModels are activity-scoped with `by viewModels()`.
+
 ## Phase 7A — live setup counts
 
 The setup screen originally loaded status counts only on init, resume, and explicit
@@ -351,5 +379,29 @@ counts over `transactions`, `raw_sms`, and `outbox`; `SettingsViewModel` collect
 the injected IO dispatcher. The manual refresh remains as a fallback. The interface has
 a default one-shot flow so existing test fakes stay simple. This adds no schema or
 contract change to the sync payload.
+
+## Post-Phase 7 — filters, pagination, corrections, import relocation
+
+- **Manual growing-LIMIT pagination instead of Paging 3.** The feed queries
+  `transactions` with a SQL filter and a `LIMIT` that grows by 50 when the user
+  taps `Load more`. This keeps the first paint cheap on large histories and
+  reaches every row without adding a dependency or changing the Room schema.
+  Ordering is `occurredAt DESC, createdAt DESC, id DESC`, so pages are stable
+  even when two rows share a timestamp.
+- **Filters run in SQL.** Bank and date range are query arguments, not
+  in-memory filters, so filtered counts and pages stay correct. Date bounds are
+  converted from inclusive bank-local (`Africa/Cairo`) dates to a half-open
+  `occurredAt` interval, reusing the existing `occurredAt` index. Bank options
+  come from `SELECT DISTINCT bankId`, so the UI never offers an empty bank.
+- **Corrections reuse the existing row and re-queue the outbox.** A new
+  `TransactionEditor` seam copies the editable fields onto the stored entity,
+  marks the row `PARSED` with confidence `1.0`, preserves `rawSmsId`,
+  `serverId`, and parser provenance, then resets the outbox row to `PENDING`.
+  The correction is therefore uploaded again even if the original row had
+  already synced. No schema change was required.
+- **`READ_SMS` import moved to Settings.** The transactions page is now about
+  transactions only. The permission/import state moved to `SettingsViewModel`
+  and the import card sits directly below SMS access. The raw-first, idempotent
+  importer is unchanged.
 
 

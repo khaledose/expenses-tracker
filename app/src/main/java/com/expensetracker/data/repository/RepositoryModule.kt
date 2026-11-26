@@ -41,4 +41,12 @@ abstract class SetupStatusBindingsModule {
     @Binds
     @Singleton
     abstract fun bindSetupStatusStore(repository: TransactionRepository): SetupStatusStore
+
+    @Binds
+    @Singleton
+    abstract fun bindTransactionFeedStore(repository: TransactionRepository): TransactionFeedStore
+
+    @Binds
+    @Singleton
+    abstract fun bindTransactionEditor(repository: TransactionRepository): TransactionEditor
 }

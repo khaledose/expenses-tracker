@@ -1,0 +1,230 @@
+package com.expensetracker.ui.transactions
+
+import com.expensetracker.domain.model.Category
+import com.expensetracker.domain.model.Channel
+import com.expensetracker.domain.model.Direction
+import com.expensetracker.domain.model.InstrumentType
+import com.expensetracker.domain.model.OutboxState
+import com.expensetracker.domain.model.ParseStatus
+import com.expensetracker.domain.model.ParserMode
+import com.expensetracker.domain.model.TimePrecision
+import com.expensetracker.domain.model.Transaction
+import com.expensetracker.domain.model.TransactionListItem
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TransactionsTextTest {
+
+    @Test
+    fun amountUsesMinorUnitsAndDirectionSign() {
+        assertEquals(
+            "-EGP 87.21",
+            TransactionsText.formatAmount(8721, "EGP", Direction.DEBIT),
+        )
+        assertEquals(
+            "+EGP 2.00",
+            TransactionsText.formatAmount(200, "EGP", Direction.CREDIT),
+        )
+        assertEquals(
+            "EUR 261.16",
+            TransactionsText.formatAmount(26116, "EUR", Direction.UNKNOWN),
+        )
+        // KWD has three minor digits.
+        assertEquals(
+            "-KWD 1.234",
+            TransactionsText.formatAmount(1234, "KWD", Direction.DEBIT),
+        )
+    }
+
+    @Test
+    fun monthNameAndTimeAreStable() {
+        assertEquals("25 Nov 2026, 11:02", TransactionsText.dateTime(item()))
+    }
+
+    @Test
+    fun instrumentIncludesMaskedLastFourOnlyWhenPresent() {
+        assertEquals("Credit card ****4017", TransactionsText.instrument(item()))
+        assertEquals(
+            "Account",
+            TransactionsText.instrument(
+                item(
+                    transaction = baseTransaction().copy(
+                        instrumentType = InstrumentType.ACCOUNT,
+                        instrumentLast4 = null,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun merchantFallsBackToCategory() {
+        assertEquals("Flash Technolog", TransactionsText.merchantOrCategory(item()))
+        assertEquals(
+            "Transfer",
+            TransactionsText.merchantOrCategory(
+                item(transaction = baseTransaction().copy(merchant = null, category = Category.TRANSFER)),
+            ),
+        )
+        assertEquals("Cash withdrawal", TransactionsText.categoryLabel(Category.CASH_WITHDRAWAL))
+    }
+
+    @Test
+    fun labelsCoverEveryStatus() {
+        assertEquals("Pending", TransactionsText.syncLabel(OutboxState.PENDING))
+        assertEquals("Synced", TransactionsText.syncLabel(OutboxState.SYNCED))
+        assertEquals("Blocked", TransactionsText.syncLabel(OutboxState.BLOCKED))
+        assertEquals("Not queued", TransactionsText.syncLabel(null))
+
+        assertEquals("Parsed", TransactionsText.parseLabel(ParseStatus.PARSED))
+        assertEquals("Partial", TransactionsText.parseLabel(ParseStatus.PARTIAL))
+        assertEquals("Failed", TransactionsText.parseLabel(ParseStatus.FAILED))
+    }
+
+    @Test
+    fun timeNoteOnlyExplainsNonExactPrecision() {
+        assertNull(TransactionsText.timeNote(TimePrecision.EXACT))
+        assertEquals(
+            "time from SMS receipt",
+            TransactionsText.timeNote(TimePrecision.RECEIVED_TIME),
+        )
+        assertEquals(
+            "timestamp from SMS receipt",
+            TransactionsText.timeNote(TimePrecision.RECEIVED_TIMESTAMP),
+        )
+    }
+
+    @Test
+    fun confidenceIsRoundedAndClamped() {
+        assertEquals("76%", TransactionsText.confidenceLabel(0.756))
+        assertEquals("0%", TransactionsText.confidenceLabel(-1.0))
+        assertEquals("0%", TransactionsText.confidenceLabel(Double.NaN))
+        assertEquals("100%", TransactionsText.confidenceLabel(2.0))
+    }
+
+    @Test
+    fun showingLabelReflectsPagination() {
+        assertEquals("No transactions", TransactionsText.showingLabel(0, 0))
+        assertEquals("Showing 50 of 412 transaction(s)", TransactionsText.showingLabel(50, 412))
+        assertEquals("Showing all 50 transaction(s)", TransactionsText.showingLabel(50, 50))
+    }
+
+    @Test
+    fun dateRangeLabelCoversOpenAndClosedRanges() {
+        assertEquals(
+            "All time",
+            TransactionsText.dateRangeLabel(null, null),
+        )
+        assertEquals(
+            "25 Nov 2026",
+            TransactionsText.dateRangeLabel(
+                LocalDate.of(2026, 11, 25),
+                LocalDate.of(2026, 11, 25),
+            ),
+        )
+        assertEquals(
+            "1 Nov 2026 - 25 Nov 2026",
+            TransactionsText.dateRangeLabel(
+                LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 25),
+            ),
+        )
+        assertEquals(
+            "From 1 Nov 2026",
+            TransactionsText.dateRangeLabel(LocalDate.of(2026, 11, 1), null),
+        )
+        assertEquals(
+            "Until 25 Nov 2026",
+            TransactionsText.dateRangeLabel(null, LocalDate.of(2026, 11, 25)),
+        )
+    }
+
+    @Test
+    fun countHeaderAndTimeHelpersAreStable() {
+        assertEquals("No transactions", TransactionsText.countLabel(0))
+        assertEquals("No matches", TransactionsText.countLabel(0, filtered = true))
+        assertEquals("1 transaction", TransactionsText.countLabel(1))
+        assertEquals("31 transactions", TransactionsText.countLabel(31))
+
+        assertEquals(
+            "Today",
+            TransactionsText.headerLabel(LocalDate.of(2026, 11, 25), LocalDate.of(2026, 11, 25)),
+        )
+        assertEquals(
+            "Yesterday",
+            TransactionsText.headerLabel(LocalDate.of(2026, 11, 24), LocalDate.of(2026, 11, 25)),
+        )
+        assertEquals(
+            "25 November 2026",
+            TransactionsText.headerLabel(LocalDate.of(2026, 11, 25), LocalDate.of(2026, 11, 20)),
+        )
+
+        assertEquals(
+            "11:02",
+            TransactionsText.shortTime(LocalTime.of(11, 2), TimePrecision.EXACT),
+        )
+        assertEquals(
+            "~11:02",
+            TransactionsText.shortTime(LocalTime.of(11, 2), TimePrecision.RECEIVED_TIMESTAMP),
+        )
+    }
+
+    @Test
+    fun directionAndInstrumentLabelsAreHumanReadable() {
+        assertEquals("Debit", TransactionsText.directionLabel(Direction.DEBIT))
+        assertEquals("Credit", TransactionsText.directionLabel(Direction.CREDIT))
+        assertEquals("Unknown", TransactionsText.directionLabel(Direction.UNKNOWN))
+        assertEquals("Credit card", TransactionsText.instrumentTypeLabel(InstrumentType.CREDIT_CARD))
+        assertEquals("Debit card", TransactionsText.instrumentTypeLabel(InstrumentType.DEBIT_CARD))
+        assertEquals("Account", TransactionsText.instrumentTypeLabel(InstrumentType.ACCOUNT))
+    }
+
+    private fun item(
+        transaction: Transaction = baseTransaction(),
+        syncState: OutboxState? = OutboxState.PENDING,
+    ): TransactionListItem = TransactionListItem(
+        transaction = transaction,
+        sender = "CIB",
+        syncState = syncState,
+        syncAttemptCount = 0,
+        syncLastError = null,
+        syncNextAttemptAt = null,
+    )
+
+    private fun baseTransaction(): Transaction = Transaction(
+        id = UUID.randomUUID(),
+        rawSmsId = 1L,
+        bankId = "CIB",
+        occurredAt = Instant.parse("2026-11-25T09:02:00Z"),
+        occurredOn = LocalDate.of(2026, 11, 25),
+        occurredTime = LocalTime.of(11, 2),
+        timePrecision = TimePrecision.EXACT,
+        receivedAt = Instant.parse("2026-11-25T09:05:00Z"),
+        amountMinor = 8721,
+        currency = "EGP",
+        direction = Direction.DEBIT,
+        merchant = "Flash Technolog",
+        merchantNormalized = "FLASH TECHNOLOG",
+        category = Category.SHOPPING,
+        channel = Channel.CARD,
+        instrumentType = InstrumentType.CREDIT_CARD,
+        instrumentLast4 = "4017",
+        reference = null,
+        parseStatus = ParseStatus.PARSED,
+        confidence = 0.75,
+        parserMode = ParserMode.RULES,
+        parserVersion = "rules-1",
+        llmProvider = null,
+        llmModel = null,
+        promptVersion = null,
+        serverId = null,
+        createdAt = Instant.parse("2026-11-25T09:05:00Z"),
+        updatedAt = Instant.parse("2026-11-25T09:05:00Z"),
+    )
+}

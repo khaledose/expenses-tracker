@@ -46,7 +46,7 @@ Do not change these versions unless a build failure requires it. If you must cha
 
 - Work only inside the assigned phase. Do not implement future-phase features.
 - Read existing code before editing. Keep package structure and naming consistent.
-- No transaction frontend. The only UI is the setup/settings surface.
+- The only surfaces are the transactions feed and the setup/settings page, reachable from a bottom navigation dock. The feed supports filtering, pagination, and per-row correction of parsed fields; there is no manual-entry UI.
 - Raw SMS bodies must never be written to logs, analytics, crash reports, or the sync API.
 - Never commit API keys, sync tokens, model files, or `local.properties`.
 - Use `BigDecimal`/minor units for money. Never use `Double` for amounts.

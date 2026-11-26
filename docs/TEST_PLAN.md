@@ -5,10 +5,12 @@
 - Emulator `expenses_api34` running; increase RAM to 4 GB for local-model testing.
 - `adb` at `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
 - Install the debug APK.
-- Grant SMS permission:
+- Grant SMS permissions (the second is optional and only needed for inbox
+  import testing):
 
 ```powershell
 adb shell pm grant com.expensetracker android.permission.RECEIVE_SMS
+adb shell pm grant com.expensetracker android.permission.READ_SMS
 ```
 
 - Start the local mocks:
@@ -32,6 +34,17 @@ adb emu sms send CIB "Your credit card ending with#4017 was charged for EGP 87.2
 
 4. Verify one transaction and one pending sync row in the status UI.
 5. Verify no body content appears in logcat or sync payload.
+
+## Inbox import path
+
+1. With `READ_SMS` denied, open Transactions, tap `Allow inbox access`, and
+   verify the permission dialog and the disclosure.
+2. Grant it and verify the import starts automatically.
+3. Verify the summary counts and that parsed rows appear in the feed with a sync
+   status.
+4. Import again; verify no duplicate raw rows or transactions appear.
+5. Revoke `READ_SMS`; verify the page reports the missing permission and does not
+   crash.
 
 ## Remote parser path
 

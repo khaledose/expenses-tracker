@@ -18,9 +18,12 @@ import com.expensetracker.data.sync.SyncScheduler
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.domain.model.StructuredOutputMode
+import com.expensetracker.ingest.InboxImportResult
+import com.expensetracker.ingest.SmsInboxImporter
 import com.expensetracker.testing.FakeSecretStore
 import com.expensetracker.testing.InMemoryPreferencesDataStore
 import com.expensetracker.testing.MainDispatcherRule
+import com.expensetracker.ui.permissions.ReadSmsPermissionChecker
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,6 +58,8 @@ class SettingsViewModelTest {
     private lateinit var statusStore: FakeSetupStatusStore
     private lateinit var syncScheduler: FakeSyncScheduler
     private lateinit var permissionChecker: FakeSmsPermissionChecker
+    private lateinit var readPermissionChecker: FakeReadSmsPermissionChecker
+    private lateinit var inboxImporter: FakeSmsInboxImporter
     private lateinit var remoteCatalog: RemoteModelCatalog
 
     @Before
@@ -66,6 +71,8 @@ class SettingsViewModelTest {
         statusStore = FakeSetupStatusStore()
         syncScheduler = FakeSyncScheduler()
         permissionChecker = FakeSmsPermissionChecker()
+        readPermissionChecker = FakeReadSmsPermissionChecker()
+        inboxImporter = FakeSmsInboxImporter()
         remoteCatalog = RemoteModelCatalog(
             client = OpenAiCompatibleClient(
                 httpClient = OkHttpClient(),
@@ -84,6 +91,8 @@ class SettingsViewModelTest {
         statusStore = statusStore,
         syncScheduler = syncScheduler,
         permissionChecker = permissionChecker,
+        inboxImporter = inboxImporter,
+        readPermissionChecker = readPermissionChecker,
         ioDispatcher = mainDispatcherRule.testDispatcher,
     )
 
@@ -387,6 +396,70 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun readPermissionGrantStartsTheImportAndPublishesTheSummary() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            inboxImporter.result = InboxImportResult(scanned = 4, queued = 3, alreadyProcessed = 1)
+            val viewModel = loadedViewModel()
+
+            viewModel.onReadPermissionRequested()
+            readPermissionChecker.granted = true
+            viewModel.onReadPermissionResult(granted = true)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(1, inboxImporter.importCalls)
+            assertTrue(state.readSmsPermissionGranted)
+            assertEquals(inboxImporter.result, state.importResult)
+            assertFalse(state.importing)
+            assertTrue(state.notice?.message?.contains("Scanned 4") == true)
+        }
+
+    @Test
+    fun grantingReadPermissionFromSystemSettingsOnResumeStartsThePendingImport() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            viewModel.onReadPermissionRequested()
+
+            readPermissionChecker.granted = true
+            viewModel.onResume()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.readSmsPermissionGranted)
+            assertEquals(1, inboxImporter.importCalls)
+        }
+
+    @Test
+    fun deniedReadPermissionPublishesAnErrorAndNeverImports() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+
+            viewModel.onReadPermissionRequested()
+            viewModel.onReadPermissionResult(granted = false)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(0, inboxImporter.importCalls)
+            assertFalse(state.readSmsPermissionGranted)
+            assertTrue(state.notice?.isError == true)
+        }
+
+    @Test
+    fun importFailureClearsProgressAndPublishesAnError() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            readPermissionChecker.granted = true
+            inboxImporter.failure = IllegalStateException("synthetic failure")
+
+            viewModel.importInbox()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(1, inboxImporter.importCalls)
+            assertFalse(state.importing)
+            assertTrue(state.notice?.isError == true)
+        }
+
+    @Test
     fun countsFailureIsReportedWithoutCrashing() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             statusStore.error = IOException("database unavailable")
@@ -484,4 +557,22 @@ private class FakeSmsPermissionChecker(
     var granted: Boolean = false,
 ) : SmsPermissionChecker {
     override fun isGranted(): Boolean = granted
+}
+
+private class FakeReadSmsPermissionChecker(
+    var granted: Boolean = false,
+) : ReadSmsPermissionChecker {
+    override fun isGranted(): Boolean = granted
+}
+
+private class FakeSmsInboxImporter : SmsInboxImporter {
+    var result: InboxImportResult = InboxImportResult()
+    var failure: Exception? = null
+    var importCalls: Int = 0
+
+    override suspend fun import(limit: Int): InboxImportResult {
+        importCalls += 1
+        failure?.let { throw it }
+        return result
+    }
 }

@@ -10,6 +10,7 @@ import com.expensetracker.data.llm.remote.RemoteEndpointError
 import com.expensetracker.data.sync.SyncEndpointError
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.StructuredOutputMode
+import com.expensetracker.ingest.InboxImportResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -180,6 +181,36 @@ class SettingsTextTest {
                 baseUrl = "http://127.0.0.1:11434/v1",
                 consentHost = "http://127.0.0.1:11434",
             ),
+        )
+    }
+
+    @Test
+    fun importSummaryExplainsEveryOutcomeAndTruncation() {
+        val summary = SettingsText.importSummary(
+            InboxImportResult(
+                scanned = 10,
+                queued = 3,
+                alreadyQueued = 2,
+                alreadyProcessed = 1,
+                rejected = 4,
+                unknownSender = 0,
+                truncated = true,
+            ),
+        )
+
+        assertTrue(summary.contains("Scanned 10 CIB/HSBC message(s)"))
+        assertTrue(summary.contains("3 queued for parsing"))
+        assertTrue(summary.contains("2 already waiting"))
+        assertTrue(summary.contains("1 already imported"))
+        assertTrue(summary.contains("4 rejected by the message filter"))
+        assertTrue(summary.contains("older messages", ignoreCase = true))
+    }
+
+    @Test
+    fun emptyImportHasItsOwnSummary() {
+        assertEquals(
+            "No CIB or HSBC messages were found in the inbox.",
+            SettingsText.importSummary(InboxImportResult()),
         )
     }
 

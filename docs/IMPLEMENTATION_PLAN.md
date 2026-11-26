@@ -9,7 +9,9 @@ An Android background pipeline that:
 3. Uses an on-device LLM (Qwen3-0.6B via LiteRT-LM) or a user-configured OpenAI-compatible API, selected in the app.
 4. Stores transactions in an encrypted local Room database.
 5. Queues unsynced records and uploads them to a configurable sync API whenever connectivity is available.
-6. Requires no transaction-list frontend yet; only a minimal setup/settings surface.
+6. Shows a filtered, paginated transaction feed with live sync status, allows
+   correcting parsed fields, and exposes a setup/settings surface through a
+   bottom navigation dock. Older inbox messages can be imported from Settings.
 
 ## Non-negotiable behavior
 
@@ -238,8 +240,8 @@ remote.
 
 ## SMS ingestion
 
-- Manifest: `RECEIVE_SMS`; `INTERNET`; `ACCESS_NETWORK_STATE`.
-- No `READ_SMS` initially.
+- Manifest: `RECEIVE_SMS`; optional `READ_SMS` for inbox import; `INTERNET`; `ACCESS_NETWORK_STATE`.
+- `READ_SMS` is requested at runtime only when the user chooses to import older messages; it is not needed for live ingestion.
 - `SmsReceiver`:
   - extract/join multipart messages;
   - use `SmsMessage.timestampMillis`;
@@ -273,11 +275,28 @@ remote.
 - No duplicates after process death (server upserts on clientId).
 - Pending outbox survives reboot.
 
-## Minimal UI
+## UI
 
-No expense list. One settings/setup surface:
+Two pages under a bottom navigation dock:
+
+### Transactions
+
+- Read-only parsed transaction feed, newest first, with parse status and live
+  outbox sync status (Pending / Synced / Blocked).
+- Bank filter and bank-local date-range filter (presets plus a custom range),
+  applied in SQL.
+- Keyset-free growing-limit pagination: 50 rows initially, `Load more` until the
+  complete local history is reachable.
+- Per-row correction dialog for parsing mistakes. Saving marks the row PARSED,
+  preserves the raw SMS link, and re-queues the outbox row for sync.
+- Manual sync action.
+
+### Settings
 
 - SMS permission request with prominent disclosure.
+- Optional inbox import: prominent `READ_SMS` disclosure, permission flow, and
+  progress. Imported messages use the same raw-first, allowlist, fingerprint, and
+  filter pipeline as live broadcasts.
 - Parser mode: On-device / API.
 - Local model: download/status/delete/test.
 - Remote: base URL, API key (masked), fetch models, model selector/manual ID, consent, test.
@@ -312,7 +331,10 @@ Unit:
 - remote client (MockWebServer);
 - outbox state machine;
 - sync retry/per-item results;
-- settings validation/secret handling.
+- settings validation/secret handling;
+- inbox cursor mapping, sender filtering, and truncation;
+- inbox import idempotency and outcome counts;
+- transaction feed join/order and sync-state mapping.
 
 Instrumentation:
 - Room + SQLCipher open/reopen;
@@ -340,4 +362,5 @@ End-to-end:
 - Remote LLM API configured via settings and exercised against MockWebServer.
 - API key never appears in logs, database, backup, or sync request.
 - Offline transaction syncs after connectivity returns; no duplicates after retry.
-- App launches to a usable setup screen.
+- App launches to the transaction feed with the bottom dock; the setup page remains reachable and usable.
+- Importing the same inbox twice creates no duplicate transactions.
