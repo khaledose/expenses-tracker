@@ -20,7 +20,7 @@ A fresh orchestrator session must read this file before resuming.
 | T12 Manual entry | `v5/T12-manual` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T12-manual` | `b078329` | running | — | — | 0 |
 | T13 Budgets | `v5/T13-budgets` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T13-budgets` | `6850297` | merged | build/test/connected/smoke PASS | orchestrator | 0 |
 | T08b New-card bridge | `v5/integration` | main checkout | `ea63b12` | merged | build/test PASS | orchestrator | 0 |
-| T14 Billing/invoice | `v5/T14-billing` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T14-billing` | `b078329` | running | — | — | 0 |
+| T14 Billing/invoice | `v5/T14-billing` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T14-billing` | `b078329` | ready to merge | build/test/connected (80 tests)/smoke PASS | orchestrator | 0 |
 | T15 CSV/data | — | — | — | withdrawn | CSV import/export removed | — | 0 |
 | T16 Settings pages | `v5/T15-settings` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T15-settings` | `b078329` | running | task id T15 | — | 0 |
 | T17 Dashboard | `v5/T17-dashboard` | TBD | `v5/integration` | queued | — | — | 0 |
