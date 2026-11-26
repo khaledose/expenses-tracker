@@ -1,4 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Expenses Tracker</string>
+
+    <!-- Notification channels -->
+    <string name="notification_channel_budget_near_limit_name">Budget warnings</string>
+    <string name="notification_channel_budget_near_limit_description">Alerts when a budget is close to its limit.</string>
+    <string name="notification_channel_budget_exceeded_name">Budget exceeded</string>
+    <string name="notification_channel_budget_exceeded_description">Alerts when spending passes a budget.</string>
+    <string name="notification_channel_invoice_due_name">Invoice reminders</string>
+    <string name="notification_channel_invoice_due_description">Reminders before a credit-card invoice is due.</string>
+    <string name="notification_channel_review_added_name">Review queue</string>
+    <string name="notification_channel_review_added_description">When a parsed transaction needs review.</string>
+    <string name="notification_channel_parser_failure_name">Parse failures</string>
+    <string name="notification_channel_parser_failure_description">When a bank message could not be parsed.</string>
+    <string name="notification_channel_new_card_name">New cards</string>
+    <string name="notification_channel_new_card_description">When a card is created automatically.</string>
+
+    <!-- Notification copy. Only parsed fields are interpolated; never raw SMS. -->
+    <string name="notification_budget_near_limit_title">%1$s budget is near its limit</string>
+    <string name="notification_budget_near_limit_body">%1$s of %2$s used (%3$d%%).</string>
+    <string name="notification_budget_exceeded_title">%1$s budget exceeded</string>
+    <string name="notification_budget_exceeded_body">%1$s of %2$s used.</string>
+
+    <plurals name="notification_invoice_due_title">
+        <item quantity="one">Invoice due in %d day</item>
+        <item quantity="other">Invoice due in %d days</item>
+    </plurals>
+    <string name="notification_invoice_due_body">%1$s is due on %2$s.</string>
+    <string name="notification_invoice_due_body_amount">%1$s is due on %2$s. Amount due: %3$s.</string>
+
+    <plurals name="notification_review_added_title">
+        <item quantity="one">New item to review</item>
+        <item quantity="other">%d new items to review</item>
+    </plurals>
+    <plurals name="notification_review_added_body">
+        <item quantity="one">One item is waiting for review.</item>
+        <item quantity="other">%d items are waiting for review.</item>
+    </plurals>
+    <string name="notification_review_added_body_merchant">%1$s is waiting for review.</string>
+    <string name="notification_review_added_body">Open Review to approve or correct the parsed details.</string>
+
+    <plurals name="notification_parser_failure_title">
+        <item quantity="one">A message could not be parsed</item>
+        <item quantity="other">%d messages could not be parsed</item>
+    </plurals>
+    <string name="notification_parser_failure_body">Open Review to add the transaction manually.</string>
+
+    <string name="notification_new_card_title">New card detected</string>
+    <string name="notification_new_card_body">%1$s was added. Review its details.</string>
 </resources>

@@ -4,6 +4,12 @@
 
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <!--
+        Android 13+ runtime permission for budget/invoice/review notifications.
+        The app checks it before posting and never crashes when it is denied;
+        the request UI lives on the Notifications settings page (T16).
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
         Optional: the Transactions page can import CIB/HSBC messages that
         arrived before the app was installed. It is requested only when the
         user asks to import, and the reader filters to the bank allowlist.
