@@ -56,6 +56,7 @@ class SmsProcessorTest {
             repository = repository,
             bankResolver = SmsTestSupport.bankResolver(database),
             bankRepository = SmsTestSupport.bankRepository(database),
+            senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
             settingsRepository = settings,
         )
         syncScheduler = RecordingSyncScheduler()
@@ -217,6 +218,7 @@ class SmsProcessorTest {
         database = database,
         repository = repository,
         bankResolver = SmsTestSupport.bankResolver(database),
+        senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
         settingsRepository = settings,
         llmParserProvider = provider,
         syncScheduler = syncScheduler,

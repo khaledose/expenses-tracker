@@ -69,6 +69,67 @@ class ProfileRepository(
         return profileDao.findActiveByBankAndLast4(requestedBankId, trimmedLast4)?.toDomain()
     }
 
+    /** Read-only group-scoped last-4 lookup (auto-create off / forced routes). */
+    suspend fun findByGroupAndLast4(groupId: String?, last4: String?): Profile? {
+        val trimmedLast4 = last4?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val requestedGroupId = groupId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return profileDao.findActiveByGroupAndLast4(requestedGroupId, trimmedLast4)?.toDomain()
+    }
+
+    /**
+     * Group-level fallback for a message with no card suffix: returns the single
+     * live wallet without a last4, or creates an "Account" wallet
+     * ([ProfileType.UNSPECIFIED]) when the group has none.
+     *
+     * Returns null (Unassigned) for a missing group or when several null-last4
+     * wallets make the destination ambiguous. Callers that run inside their own
+     * transaction still get a consistent read because the lookup and the insert
+     * are serialized here.
+     */
+    suspend fun findOrCreateAccountInGroup(
+        groupId: String?,
+        now: Instant = Instant.now(),
+    ): ProfileResolution {
+        val requestedGroupId = groupId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ProfileResolution(profile = null, created = false)
+
+        return database.withTransaction {
+            val group = profileGroupDao.findActive(requestedGroupId)
+                ?: return@withTransaction ProfileResolution(profile = null, created = false)
+            val nullLast4 = profileDao.listActiveForGroup(group.id).filter { it.last4 == null }
+            when {
+                nullLast4.size == 1 ->
+                    ProfileResolution(profile = nullLast4.single().toDomain(), created = false)
+                nullLast4.size > 1 ->
+                    ProfileResolution(profile = null, created = false)
+                else -> {
+                    val bankId = group.bankId
+                        ?.let { bankDao.findByIdIgnoreCase(it) }
+                        ?.takeIf { it.deletedAt == null }
+                        ?.id
+                    val created = Profile(
+                        id = UUID.randomUUID().toString(),
+                        groupId = group.id,
+                        type = ProfileType.UNSPECIFIED,
+                        name = "Account",
+                        bankId = bankId,
+                        last4 = null,
+                        closingDay = null,
+                        dueDay = null,
+                        autoCreated = true,
+                        needsSetup = true,
+                        createdAt = now,
+                        updatedAt = now,
+                        deletedAt = null,
+                    )
+                    profileDao.insert(created.toEntity())
+                    syncOutboxWriter.enqueueProfile(created.id, now)
+                    ProfileResolution(profile = created, created = true)
+                }
+            }
+        }
+    }
+
     /**
      * Returns the live wallet for [groupId] + [last4], creating an
      * auto-created, needs-setup row when missing.

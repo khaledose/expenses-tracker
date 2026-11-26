@@ -115,6 +115,7 @@ class ReviewRoutingTest {
             repository = repository,
             bankResolver = resolver,
             bankRepository = banks,
+            senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
             settingsRepository = settings,
         )
     }
@@ -416,6 +417,7 @@ class ReviewRoutingTest {
         database = database,
         repository = repository,
         bankResolver = BankResolver(banks, SmsTestSupport.bankConfigRepository()),
+        senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
         settingsRepository = settings,
         llmParserProvider = { null },
         syncScheduler = syncScheduler,

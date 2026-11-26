@@ -2,6 +2,7 @@ package com.expensetracker.ingest
 
 import com.expensetracker.data.config.BankConfigRepository
 import com.expensetracker.data.repository.BankRepository
+import com.expensetracker.data.repository.ProfileSenderOverrideRepository
 import com.expensetracker.data.settings.SettingsRepository
 import java.time.Instant
 import javax.inject.Inject
@@ -52,17 +53,25 @@ class DefaultSmsInboxImporter @Inject constructor(
     private val reader: SmsInboxReader,
     private val bankConfigRepository: BankConfigRepository,
     private val bankRepository: BankRepository,
+    private val profileSenderOverrideRepository: ProfileSenderOverrideRepository,
     private val settingsRepository: SettingsRepository,
     private val ingestor: SmsIngestor,
     private val workScheduler: SmsWorkScheduler,
 ) : SmsInboxImporter {
 
     override suspend fun import(limit: Int, from: Instant?): InboxImportResult {
-        // Seeded asset senders plus any sender bound to a DB bank (auto-created
-        // banks from earlier messages). Unknown senders are only read when
-        // auto-create is enabled; the reader applies the candidate filter.
-        val allowedSenders =
-            (bankConfigRepository.directory().senders + bankRepository.listSenders()).distinct()
+        // Seeded asset senders, any sender bound to a DB bank (auto-created
+        // banks from earlier messages), and per-wallet overrides. Unknown
+        // senders are only read when auto-create is enabled; the reader applies
+        // the candidate filter.
+        val overrideSenders = profileSenderOverrideRepository.observeAll()
+            .first()
+            .map { it.sender }
+        val allowedSenders = (
+            bankConfigRepository.directory().senders +
+                bankRepository.listSenders() +
+                overrideSenders
+            ).distinct()
         val includeUnknown = settingsRepository.settings.first().autoCreateEnabled
         val read = reader.read(allowedSenders, limit, includeUnknown, from)
 

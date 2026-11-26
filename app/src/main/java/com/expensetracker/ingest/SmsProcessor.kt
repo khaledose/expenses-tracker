@@ -10,6 +10,9 @@ import com.expensetracker.data.repository.ProfileResolution
 import com.expensetracker.data.repository.RawTransactionPersistResult
 import com.expensetracker.data.repository.RejectedMessageRepository
 import com.expensetracker.data.repository.ReviewRepository
+import com.expensetracker.data.repository.SenderRoute
+import com.expensetracker.data.repository.SenderRouteResolver
+import com.expensetracker.data.repository.SenderRouteSource
 import com.expensetracker.data.repository.TransactionRepository
 import com.expensetracker.data.settings.SettingsRepository
 import com.expensetracker.data.sync.SyncScheduler
@@ -46,6 +49,10 @@ import kotlinx.coroutines.flow.first
  *   parsed fields stored as a body-free snapshot;
  * - draft at/above the threshold -> transaction + outbox exactly as before.
  *
+ * The wallet is resolved from the two-level sender route (forced override,
+ * then the routed group + last-4). A forced wallet is never reassigned by the
+ * parsed card suffix.
+ *
  * A rejected-message hash is checked before parsing, so a rejected delivery is
  * skipped and its freshly stored raw row is removed. Unknown senders and
  * non-financial messages never enter review. Database failures are deliberately
@@ -60,6 +67,7 @@ class DefaultSmsProcessor @Inject constructor(
     private val database: ExpensesDatabase,
     private val repository: TransactionRepository,
     private val bankResolver: BankResolver,
+    private val senderRouteResolver: SenderRouteResolver,
     private val settingsRepository: SettingsRepository,
     private val llmParserProvider: LlmParserProvider,
     private val syncScheduler: SyncScheduler,
@@ -99,7 +107,10 @@ class DefaultSmsProcessor @Inject constructor(
             )
         }
 
-        val bank = bankResolver.resolveById(raw.bankId, raw.sender)
+        // Resolve the route again: the sender bindings may have changed since
+        // ingestion. A forced wallet wins; otherwise the bank decides the group.
+        val route = senderRouteResolver.resolve(raw.sender)
+        val bank = resolveBank(route, raw.bankId, raw.sender)
             ?: return SmsProcessResult.ParseFailed(
                 rawSmsId = rawSmsId,
                 failure = ParseFailure(ParseFailureCode.UNKNOWN_SENDER),
@@ -157,6 +168,7 @@ class DefaultSmsProcessor @Inject constructor(
         // Profile creation and transaction persistence share one transaction.
         val (persisted, resolution) = database.withTransaction {
             val profileResolution = resolveProfile(
+                route = route,
                 bankId = bank.id,
                 draft = draft,
                 autoCreateEnabled = settings.autoCreateEnabled,
@@ -270,20 +282,106 @@ class DefaultSmsProcessor @Inject constructor(
     }
 
     /**
-     * Auto-create on: match a live card/account or create it. Auto-create off:
-     * only an existing live profile is used; anything else stays Unassigned.
-     * No last-4 always means Unassigned.
+     * Picks the bank to parse with. A forced wallet or group sender keeps its
+     * routed bank even when the raw row carries a different id; an unknown
+     * sender falls back to the row's stored bank id (legacy rows).
+     */
+    private suspend fun resolveBank(
+        route: SenderRoute,
+        rawBankId: String?,
+        sender: String,
+    ): com.expensetracker.domain.config.ResolvedBank? {
+        val routedBankId = when (route.source) {
+            SenderRouteSource.WALLET_OVERRIDE -> route.bank?.id
+            SenderRouteSource.GROUP_SENDER -> route.bank?.id
+            SenderRouteSource.UNKNOWN -> null
+        }
+        return bankResolver.resolveById(routedBankId ?: rawBankId, sender)
+    }
+
+    /**
+     * Wallet resolution for the two-level route.
+     *
+     * - A forced override wallet is used exactly; the parsed last-4 never
+     *   reassigns it.
+     * - A routed group matches/creates a wallet by last-4 inside that group.
+     * - No last-4 uses the single null-last4 wallet; auto-create on creates an
+     *   "Account" wallet, several candidates stay Unassigned.
+     * - The legacy bank fallback (no live group) keeps the previous bank-based
+     *   behavior for rows whose sender no longer resolves.
      */
     private suspend fun resolveProfile(
+        route: SenderRoute,
         bankId: String,
         draft: TransactionDraft,
         autoCreateEnabled: Boolean,
         now: Instant,
     ): ProfileResolution {
-        val last4 = draft.instrumentLast4 ?: return ProfileResolution(null, created = false)
-        val inferredType = draft.instrumentType.toProfileType()
+        if (route.source == SenderRouteSource.WALLET_OVERRIDE) {
+            return ProfileResolution(profile = route.forcedProfile, created = false)
+        }
+
+        val groupId = route.group?.id
+            ?: return resolveProfileByBank(bankId, draft, autoCreateEnabled, now)
+
+        val last4 = draft.instrumentLast4?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return resolveProfileWithoutLast4(groupId, autoCreateEnabled, now)
+
         return if (autoCreateEnabled) {
-            profileRepository.findOrCreateDetailed(bankId, inferredType, last4, now)
+            profileRepository.findOrCreateInGroupDetailed(
+                groupId = groupId,
+                inferredType = draft.instrumentType.toProfileType(),
+                last4 = last4,
+                now = now,
+            )
+        } else {
+            ProfileResolution(
+                profile = profileRepository.findByGroupAndLast4(groupId, last4),
+                created = false,
+            )
+        }
+    }
+
+    /** No card suffix: single null-last4 wallet, Account fallback, else Unassigned. */
+    private suspend fun resolveProfileWithoutLast4(
+        groupId: String,
+        autoCreateEnabled: Boolean,
+        now: Instant,
+    ): ProfileResolution {
+        val nullLast4 = profileRepository.listProfilesForGroup(groupId)
+            .filter { it.last4 == null }
+        return when {
+            nullLast4.size == 1 ->
+                ProfileResolution(profile = nullLast4.single(), created = false)
+            nullLast4.size > 1 ->
+                ProfileResolution(profile = null, created = false)
+            autoCreateEnabled ->
+                profileRepository.findOrCreateAccountInGroup(groupId = groupId, now = now)
+            else ->
+                ProfileResolution(profile = null, created = false)
+        }
+    }
+
+    /**
+     * Compatibility path for a raw row whose sender no longer has a live group
+     * (for example a bank that was deleted or a pre-v4 row). It keeps the
+     * previous bank-scoped matching, and no last-4 stays Unassigned.
+     */
+    private suspend fun resolveProfileByBank(
+        bankId: String,
+        draft: TransactionDraft,
+        autoCreateEnabled: Boolean,
+        now: Instant,
+    ): ProfileResolution {
+        val last4 = draft.instrumentLast4?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ProfileResolution(profile = null, created = false)
+        return if (autoCreateEnabled) {
+            profileRepository.findOrCreateDetailed(
+                bankId = bankId,
+                inferredType = draft.instrumentType.toProfileType(),
+                last4 = last4,
+                now = now,
+            )
         } else {
             ProfileResolution(
                 profile = profileRepository.findByBankAndLast4(bankId, last4),

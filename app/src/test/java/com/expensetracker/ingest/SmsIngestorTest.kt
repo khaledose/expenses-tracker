@@ -49,6 +49,7 @@ class SmsIngestorTest {
             repository = repository,
             bankResolver = SmsTestSupport.bankResolver(database),
             bankRepository = SmsTestSupport.bankRepository(database),
+            senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
             settingsRepository = settings,
         )
     }

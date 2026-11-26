@@ -83,12 +83,14 @@ class IngestionV2Test {
             repository = repository,
             bankResolver = resolver,
             bankRepository = banks,
+            senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
             settingsRepository = settings,
         )
         processor = DefaultSmsProcessor(
             database = database,
             repository = repository,
             bankResolver = resolver,
+            senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
             settingsRepository = settings,
             llmParserProvider = { null },
             syncScheduler = object : SyncScheduler {
@@ -243,7 +245,7 @@ class IngestionV2Test {
     }
 
     @Test
-    fun noLast4LeavesTheTransactionUnassigned() = runBlocking {
+    fun noLast4AutoCreateOnUsesTheGroupAccountWallet() = runBlocking {
         val body = "تم تحويل لحظي بمبلغ 150.00 جم من حسابك بتاريخ 20-11-2026 10:15"
         val rawId = ingest("INSTA BANK", body, Instant.parse("2026-11-20T08:20:00Z"))
 
@@ -251,9 +253,17 @@ class IngestionV2Test {
 
         val stored = requireNotNull(repository.findTransactionForRawSms(rawId))
         assertNull(stored.instrumentLast4)
-        assertNull(stored.profileId)
         assertEquals(SeedData.categoryId(Category.TRANSFER), stored.categoryId)
-        assertEquals(1, profiles.count()) // Cash only; nothing created
+
+        val profile = requireNotNull(profiles.findById(requireNotNull(stored.profileId)))
+        assertEquals("Account", profile.name)
+        assertEquals(ProfileType.UNSPECIFIED, profile.type)
+        assertNull(profile.last4)
+        assertEquals(
+            SeedData.bankProfileGroupId(requireNotNull(banks.findBySender("INSTA BANK")).id),
+            profile.groupId,
+        )
+        assertEquals(2, profiles.count()) // Cash + the group's Account wallet
     }
 
     @Test
