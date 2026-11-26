@@ -21,11 +21,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Captures light/dark/font-scale-1.3 evidence for the Merchants surface while
- * T06 has not yet wired the Settings route. The screen is hosted directly so
- * the searchable list and the edit dialog render exactly as they will in the
- * app. PNGs land in the app's external files directory and are pulled by the
- * validation step.
+ * Captures light/dark/font-scale-1.3 evidence for the Merchants surface. The
+ * screen is hosted directly so the searchable list and the full-screen editor
+ * render exactly as they will in the app. PNGs land in the app's external files
+ * directory and are pulled by the validation step.
  */
 @RunWith(AndroidJUnit4::class)
 class MerchantsScreenshotTest {

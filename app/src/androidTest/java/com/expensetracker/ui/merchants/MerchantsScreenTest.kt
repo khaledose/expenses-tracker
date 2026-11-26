@@ -5,6 +5,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.CategoryRecord
@@ -25,8 +27,8 @@ import org.junit.runner.RunWith
 
 /**
  * Compose-level tests for the Merchants surface, driven by a state holder so
- * the list, search, edit dialog, validation, and load/empty states are covered
- * without Hilt or a database. T06 adds the real Settings route.
+ * the list, search, full-screen editor, validation, and load/empty states are
+ * covered without Hilt or a database.
  */
 @RunWith(AndroidJUnit4::class)
 class MerchantsScreenTest {
@@ -83,12 +85,14 @@ class MerchantsScreenTest {
     private fun baseState(
         edit: MerchantEditState? = null,
         message: String? = null,
+        saving: Boolean = false,
     ) = MerchantsUiState(
         loading = false,
         merchants = merchants,
         categories = categories,
         rows = rows(),
         edit = edit,
+        saving = saving,
         message = message,
     )
 
@@ -179,16 +183,20 @@ class MerchantsScreenTest {
     }
 
     @Test
-    fun editDialogIsPrefilledReadOnlyNameAndSaves() {
+    fun editOpensFullScreenEditorPrefilledReadOnlyNameAndSaves() {
         var saves = 0
         setContent(baseState(), onSave = { saves += 1 })
 
         composeRule.onNodeWithTag("merchant_row_merchant-flash").performClick()
         composeRule.onNodeWithTag("merchant_edit_dialog").assertIsDisplayed()
+        // The editor owns a top app bar and a sticky save bar, not a dialog card.
+        composeRule.onNodeWithText(MerchantsText.EDIT_TITLE).assertIsDisplayed()
         composeRule.onNodeWithTag("merchant_edit_name").assertTextContains("Flash Technolog")
         composeRule.onNodeWithTag("merchant_edit_alias").assertTextContains("Flash")
         composeRule.onNodeWithTag("merchant_edit_category").assertTextContains("Shopping")
         composeRule.onNodeWithText(MerchantsText.NAME_SUPPORT).assertIsDisplayed()
+        composeRule.onNodeWithTag("merchant_save").assertIsDisplayed()
+        composeRule.onNodeWithTag("merchant_cancel").assertIsDisplayed()
 
         composeRule.onNodeWithTag("merchant_edit_alias").performTextReplacement("Flash Pay")
         composeRule.onNodeWithTag("merchant_save").performClick()
@@ -199,7 +207,53 @@ class MerchantsScreenTest {
     }
 
     @Test
-    fun editDialogShowsInlineFieldErrors() {
+    fun editorCloseCancelsAndReturnsToTheList() {
+        val holder = setContent(baseState())
+
+        composeRule.onNodeWithTag("merchant_row_merchant-flash").performClick()
+        composeRule.onNodeWithTag("merchant_edit_dialog").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("merchant_cancel").performClick()
+
+        assertEquals(null, holder.value.edit)
+        composeRule.onNodeWithTag("merchant_edit_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("merchants_list").assertIsDisplayed()
+    }
+
+    @Test
+    fun systemBackCancelsTheEditor() {
+        val holder = setContent(baseState())
+
+        composeRule.onNodeWithTag("merchant_row_merchant-flash").performClick()
+        composeRule.onNodeWithTag("merchant_edit_dialog").assertIsDisplayed()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+
+        assertEquals(null, holder.value.edit)
+        composeRule.onNodeWithTag("merchant_edit_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun savingDisablesTheCloseAndSaveActions() {
+        setContent(
+            baseState(
+                edit = MerchantEditState(
+                    merchantId = flash.id,
+                    name = flash.name,
+                    alias = flash.alias.orEmpty(),
+                    categoryId = shopping.id,
+                ),
+                saving = true,
+            ),
+        )
+
+        composeRule.onNodeWithTag("merchant_save").assertIsNotEnabled()
+        composeRule.onNodeWithTag("merchant_cancel").assertIsNotEnabled()
+    }
+
+    @Test
+    fun editorShowsInlineFieldErrors() {
         setContent(
             baseState(
                 edit = MerchantEditState(

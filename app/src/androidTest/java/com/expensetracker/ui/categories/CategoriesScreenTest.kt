@@ -5,9 +5,9 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.CategoryRecord
@@ -29,8 +30,8 @@ import org.junit.runner.RunWith
 
 /**
  * Compose-level tests for the Categories surface, driven by a state holder so
- * the list, form, palettes, validation, and destructive confirmation are
- * covered without Hilt or a database. T15 adds the real route.
+ * the list, full-screen form, palettes, validation, and destructive
+ * confirmation are covered without Hilt or a database.
  */
 @RunWith(AndroidJUnit4::class)
 class CategoriesScreenTest {
@@ -126,12 +127,14 @@ class CategoriesScreenTest {
     private fun baseState(
         form: CategoryFormState? = null,
         delete: CategoryDeleteState? = null,
+        saving: Boolean = false,
     ) = CategoriesUiState(
         loading = false,
         categories = categories,
         rows = rows(),
         form = form,
         delete = delete,
+        saving = saving,
     )
 
     private fun editForm(record: CategoryRecord) = CategoryFormState(
@@ -229,11 +232,15 @@ class CategoriesScreenTest {
     }
 
     @Test
-    fun addOpensTheMaterialFormAndPaletteSelectionIsExplicit() {
+    fun addOpensFullScreenEditorAndPaletteSelectionIsExplicit() {
         val holder = setContent(baseState())
 
         composeRule.onNodeWithTag("categories_add").performClick()
         composeRule.onNodeWithTag("category_form").assertIsDisplayed()
+        // Full-screen editor: own top app bar, close icon, and sticky save bar.
+        composeRule.onNodeWithText(CategoriesText.ADD_TITLE).assertIsDisplayed()
+        composeRule.onNodeWithTag("category_form_cancel").assertIsDisplayed()
+        composeRule.onNodeWithTag("category_form_save").assertIsDisplayed()
         composeRule.onNodeWithTag("category_form_name").assertIsDisplayed()
         composeRule.onNodeWithTag("category_form_icon_basket").assertIsNotSelected()
 
@@ -244,6 +251,48 @@ class CategoriesScreenTest {
         assertEquals("#7A5900", holder.value.form?.colorHex)
         composeRule.onNodeWithTag("category_form_icon_basket").assertIsSelected()
         composeRule.onNodeWithTag("category_form_color_7A5900").assertIsSelected()
+    }
+
+    @Test
+    fun formCloseCancelsAndReturnsToTheList() {
+        val holder = setContent(baseState())
+
+        composeRule.onNodeWithTag("category_row_category-pets").performClick()
+        composeRule.onNodeWithTag("category_form").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("category_form_cancel").performClick()
+
+        assertEquals(null, holder.value.form)
+        composeRule.onNodeWithTag("category_form").assertDoesNotExist()
+        composeRule.onNodeWithTag("categories_list").assertIsDisplayed()
+    }
+
+    @Test
+    fun systemBackCancelsTheForm() {
+        val holder = setContent(baseState())
+
+        composeRule.onNodeWithTag("category_row_category-pets").performClick()
+        composeRule.onNodeWithTag("category_form").assertIsDisplayed()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+
+        assertEquals(null, holder.value.form)
+        composeRule.onNodeWithTag("category_form").assertDoesNotExist()
+    }
+
+    @Test
+    fun savingDisablesTheFormActions() {
+        setContent(
+            baseState(
+                form = editForm(groceries),
+                saving = true,
+            ),
+        )
+
+        composeRule.onNodeWithTag("category_form_save").assertIsNotEnabled()
+        composeRule.onNodeWithTag("category_form_cancel").assertIsNotEnabled()
+        composeRule.onNodeWithTag("category_form_remove").assertIsNotEnabled()
     }
 
     @Test
@@ -264,6 +313,7 @@ class CategoriesScreenTest {
         setContent(baseState(), onSave = { saves += 1 })
 
         composeRule.onNodeWithTag("category_row_category-groceries").performClick()
+        composeRule.onNodeWithText(CategoriesText.EDIT_TITLE).assertIsDisplayed()
         composeRule.onNodeWithTag("category_form_name").assertTextContains("Groceries")
         composeRule.onNodeWithTag("category_form_icon_basket").assertIsSelected()
 
@@ -271,6 +321,7 @@ class CategoriesScreenTest {
         composeRule.onNodeWithTag("category_form_save").performClick()
 
         assertEquals(1, saves)
+        composeRule.onNodeWithTag("category_form").assertDoesNotExist()
         composeRule.onNodeWithTag("screen_categories").assertIsDisplayed()
     }
 
@@ -293,6 +344,8 @@ class CategoriesScreenTest {
         composeRule.onNodeWithTag("category_row_category-groceries").performClick()
         composeRule.onNodeWithTag("category_form_remove").performScrollTo().performClick()
 
+        // The remove flow is still a Material confirmation dialog.
+        composeRule.onNodeWithTag("category_form").assertDoesNotExist()
         composeRule.onNodeWithTag("category_delete_dialog").assertIsDisplayed()
         composeRule.onNodeWithText("Remove \"Groceries\"?").assertIsDisplayed()
         composeRule.onNodeWithText(CategoriesText.REMOVE_MESSAGE).assertIsDisplayed()
