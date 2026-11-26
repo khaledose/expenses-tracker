@@ -18,7 +18,8 @@ A fresh orchestrator session must read this file before resuming.
 | T10 Categories | `v5/T10-categories` | TBD | `v5/integration` | queued | — | — | 0 |
 | T11 Feed v2 | `v5/T11-feed` | TBD | `v5/integration` | queued | — | — | 0 |
 | T12 Manual entry | `v5/T12-manual` | TBD | `v5/integration` | queued | — | — | 0 |
-| T13 Budgets | `v5/T13-budgets` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T13-budgets` | `6850297` | running | — | — | 0 |
+| T13 Budgets | `v5/T13-budgets` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T13-budgets` | `6850297` | merged | build/test/connected/smoke PASS | orchestrator | 0 |
+| T08b New-card bridge | `v5/integration` | main checkout | `ea63b12` | merged | build/test PASS | orchestrator | 0 |
 | T14 Billing/invoice | `v5/T14-billing` | TBD | `v5/integration` | queued | — | — | 0 |
 | T15 CSV/data | — | — | — | withdrawn | CSV import/export removed | — | 0 |
 | T16 Settings pages | `v5/T16-settings` | TBD | `v5/integration` | queued | — | — | 0 |
