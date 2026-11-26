@@ -8,6 +8,7 @@ import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.Transaction
+import com.expensetracker.domain.model.TransactionEdit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -128,6 +129,42 @@ class TransactionEditParserTest {
         assertEquals(now, updated.updatedAt)
         assertEquals(BANK_ID, updated.bankId)
         assertEquals(SMS_ID, updated.rawSmsId)
+    }
+
+    @Test
+    fun anEditWithoutAProfileSelectionPreservesTheExistingProfile() {
+        val edit = TransactionEdit(
+            amountMinor = 8721,
+            currency = "EGP",
+            direction = Direction.DEBIT,
+            occurredOn = LocalDate.of(2026, 11, 25),
+            occurredTime = LocalTime.of(11, 2),
+            merchant = "Flash Technolog",
+            category = Category.SHOPPING,
+            instrumentType = InstrumentType.CREDIT_CARD,
+            instrumentLast4 = "4017",
+            reference = null,
+        )
+
+        val updated = edit.applyTo(transaction().copy(profileId = "cash", categoryId = "cat-food"))
+
+        assertEquals("cash", updated.profileId)
+        assertEquals("cat-food", updated.categoryId)
+        assertNull(updated.notes)
+    }
+
+    @Test
+    fun theEditorCanExplicitlyMoveARowToUnassigned() {
+        val edit = (TransactionEditParser.parse(
+            draft(),
+        ) as TransactionEditParseResult.Valid).edit.copy(
+            profileId = null,
+            profileChanged = true,
+        )
+
+        val updated = edit.applyTo(transaction().copy(profileId = "cash"))
+
+        assertNull(updated.profileId)
     }
 
     @Test

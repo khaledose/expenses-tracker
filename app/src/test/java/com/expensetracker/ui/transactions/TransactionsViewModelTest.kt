@@ -2,6 +2,8 @@ package com.expensetracker.ui.transactions
 
 import com.expensetracker.data.repository.InvoiceProfile
 import com.expensetracker.data.repository.InvoiceRepository
+import com.expensetracker.data.repository.TransactionEditorOptions
+import com.expensetracker.data.repository.TransactionEditorOptionsStore
 import com.expensetracker.data.repository.ReviewDetail
 import com.expensetracker.data.repository.ReviewQueueEntry
 import com.expensetracker.data.repository.ReviewQueueStore
@@ -19,6 +21,7 @@ import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
 import com.expensetracker.domain.model.InvoicePeriod
+import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
@@ -59,8 +62,10 @@ class TransactionsViewModelTest {
     private lateinit var feedStore: FakeTransactionFeedStore
     private lateinit var filterOptionsStore: FakeFilterOptionsStore
     private lateinit var invoiceRepository: FakeInvoiceRepository
+    private lateinit var editorOptionsStore: FakeEditorOptionsStore
     private lateinit var reviewQueueStore: FakeReviewQueueStore
     private lateinit var editor: FakeTransactionEditor
+    private lateinit var manualAlerts: FakeManualAlertHook
     private lateinit var syncScheduler: FakeSyncScheduler
 
     private val today = LocalDate.of(2026, 11, 26)
@@ -70,8 +75,10 @@ class TransactionsViewModelTest {
         feedStore = FakeTransactionFeedStore()
         filterOptionsStore = FakeFilterOptionsStore()
         invoiceRepository = FakeInvoiceRepository()
+        editorOptionsStore = FakeEditorOptionsStore()
         reviewQueueStore = FakeReviewQueueStore()
         editor = FakeTransactionEditor()
+        manualAlerts = FakeManualAlertHook()
         syncScheduler = FakeSyncScheduler()
     }
 
@@ -80,8 +87,10 @@ class TransactionsViewModelTest {
         filterOptionsStore = filterOptionsStore,
         invoiceRepository = invoiceRepository,
         billingClock = BillingClock { today },
+        editorOptionsStore = editorOptionsStore,
         reviewQueueStore = reviewQueueStore,
         editor = editor,
+        manualAlerts = manualAlerts,
         syncScheduler = syncScheduler,
         ioDispatcher = mainDispatcherRule.testDispatcher,
     )
@@ -722,6 +731,11 @@ private class FakeInvoiceRepository : InvoiceRepository {
     override suspend fun listProfiles(): List<InvoiceProfile> = profiles.value
 }
 
+private class FakeEditorOptionsStore : TransactionEditorOptionsStore {
+    override fun observeOptions(): Flow<TransactionEditorOptions> =
+        MutableStateFlow(TransactionEditorOptions())
+}
+
 private class FakeReviewQueueStore : ReviewQueueStore {
     val count = MutableStateFlow(0)
 
@@ -732,11 +746,26 @@ private class FakeReviewQueueStore : ReviewQueueStore {
     override suspend fun loadDetail(reviewItemId: String): ReviewDetail? = null
 }
 
+private class FakeManualAlertHook : ManualTransactionAlertHook {
+    var calls: Int = 0
+    var lastTransaction: Transaction? = null
+
+    override suspend fun onTransactionCreated(transaction: Transaction) {
+        calls += 1
+        lastTransaction = transaction
+    }
+}
+
 private class FakeTransactionEditor : TransactionEditor {
     var result: Boolean = true
     var updateCalls: Int = 0
     var lastId: UUID? = null
     var lastEdit: TransactionEdit? = null
+
+    override suspend fun createManualTransaction(
+        manual: ManualTransaction,
+        now: Instant,
+    ): Transaction = throw UnsupportedOperationException("not used by this test file")
 
     override suspend fun updateTransaction(
         id: UUID,

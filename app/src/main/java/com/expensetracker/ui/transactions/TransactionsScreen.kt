@@ -34,8 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,7 +104,21 @@ fun TransactionsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<TransactionListItem?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
+    var handledCreateSignal by rememberSaveable { mutableLongStateOf(0L) }
+
+    // The ViewModel increments this only after the row and outbox row commit.
+    // Closing on a *new* signal keeps the form open with inline errors when a
+    // validation or storage failure leaves the draft unsaved, and keeps a
+    // half-written draft open across configuration changes.
+    LaunchedEffect(state.createCompletedSignal) {
+        val signal = state.createCompletedSignal
+        if (creating && signal > handledCreateSignal) {
+            creating = false
+        }
+        handledCreateSignal = signal
+    }
 
     val notice = state.notice
     LaunchedEffect(notice?.id) {
@@ -143,6 +159,7 @@ fun TransactionsScreen(
                     actions = actions,
                     snackbarHostState = snackbarHostState,
                     onEdit = { editing = it },
+                    onAdd = { creating = true },
                     onOpenFilters = { showFilters = true },
                     onOpenReviewQueue = openReviewQueue,
                     onOpenSettings = onOpenSettings,
@@ -177,12 +194,22 @@ fun TransactionsScreen(
         editing?.let { item ->
             TransactionEditScreen(
                 item = item,
+                options = state.editorOptions,
                 saving = state.savingEdit,
                 onDismiss = { editing = null },
                 onSave = { edit ->
                     actions.saveEdit(item.transaction.id, edit)
                     editing = null
                 },
+            )
+        }
+
+        if (creating) {
+            TransactionCreateScreen(
+                options = state.editorOptions,
+                saving = state.savingCreate,
+                onDismiss = { creating = false },
+                onSave = viewModel::saveManual,
             )
         }
     }
@@ -194,6 +221,7 @@ internal fun TransactionsContent(
     actions: TransactionsActions,
     snackbarHostState: SnackbarHostState,
     onEdit: (TransactionListItem) -> Unit,
+    onAdd: () -> Unit = {},
     onOpenFilters: () -> Unit = {},
     onOpenReviewQueue: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -247,6 +275,7 @@ internal fun TransactionsContent(
             state = state,
             actions = actions,
             onOpenFilters = onOpenFilters,
+            onAdd = onAdd,
         )
 
         NeedsReviewBanner(
@@ -358,6 +387,7 @@ private fun TransactionsTopBar(
     state: TransactionsUiState,
     actions: TransactionsActions,
     onOpenFilters: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     AppTopAppBar(
         title = TransactionsText.TITLE,
@@ -399,6 +429,15 @@ private fun TransactionsTopBar(
                         contentDescription = TransactionsText.SYNC_NOW,
                     )
                 }
+            }
+            IconButton(
+                onClick = onAdd,
+                modifier = Modifier.testTag("transactions_add"),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = TransactionsText.ADD_TRANSACTION,
+                )
             }
         },
     )

@@ -153,6 +153,16 @@ object RepositoryModule {
         profileDao = profileDao,
         categoryDao = categoryDao,
     )
+
+    @Provides
+    @Singleton
+    fun provideTransactionEditorOptionsStore(
+        profileDao: ProfileDao,
+        categoryDao: CategoryDao,
+    ): TransactionEditorOptionsStore = RoomTransactionEditorOptionsStore(
+        profileDao = profileDao,
+        categoryDao = categoryDao,
+    )
 }
 
 /**

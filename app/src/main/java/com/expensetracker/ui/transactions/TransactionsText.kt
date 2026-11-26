@@ -71,6 +71,7 @@ object TransactionsText {
     const val FILTER_ACTION = "Filters"
     const val FILTER_ACTION_ACTIVE = "Filters, active"
     const val SYNC_NOW = "Sync now"
+    const val ADD_TRANSACTION = "Add transaction"
     const val EDIT_TRANSACTION = "Edit transaction"
     const val REMOVE_BANK_FILTER = "Remove bank filter"
     const val REMOVE_PROFILE_FILTER = "Remove profile filter"

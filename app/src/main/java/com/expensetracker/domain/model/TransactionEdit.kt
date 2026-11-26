@@ -8,7 +8,9 @@ import java.util.Locale
 
 /**
  * The fields a user may correct after a parse. Bank identity is deliberately
- * absent: it comes from the allowlisted SMS sender, not from parsing.
+ * absent: it comes from the allowlisted SMS sender, not from parsing. Profile,
+ * user-facing category, and notes are included so the correction form can
+ * reassign and annotate a row without losing its raw-SMS provenance.
  *
  * Applying an edit marks the row PARSED with full confidence because a human
  * has just supplied the values, and refreshes [Transaction.updatedAt]. The raw
@@ -25,11 +27,23 @@ data class TransactionEdit(
     val instrumentType: InstrumentType,
     val instrumentLast4: String?,
     val reference: String?,
+    /** User-facing category row. The editor always supplies the current one. */
+    val categoryId: String? = null,
+    /** Null is the first-class Unassigned profile. */
+    val profileId: String? = null,
+    /**
+     * True when a profile picker supplied [profileId] (including an explicit
+     * Unassigned choice). Older callers leave it false so an edit that does not
+     * mention a profile cannot silently unassign the row.
+     */
+    val profileChanged: Boolean = false,
+    val notes: String? = null,
 ) {
     fun applyTo(existing: Transaction, now: Instant = Instant.now()): Transaction {
         val time = occurredTime.withNano(0)
         val cleanMerchant = merchant?.let(::normalizeText)
         val cleanReference = reference?.let(::normalizeText)
+        val cleanNotes = notes?.let(::normalizeText)
         val cleanLast4 = instrumentLast4?.trim()?.takeIf { it.isNotEmpty() }
         return existing.copy(
             occurredAt = ZonedDateTime.of(
@@ -46,6 +60,13 @@ data class TransactionEdit(
             merchant = cleanMerchant,
             merchantNormalized = cleanMerchant?.uppercase(Locale.ROOT),
             category = category,
+            categoryId = categoryId ?: existing.categoryId,
+            profileId = if (profileChanged || profileId != null) {
+                profileId
+            } else {
+                existing.profileId
+            },
+            notes = cleanNotes,
             instrumentType = instrumentType,
             instrumentLast4 = cleanLast4,
             reference = cleanReference,

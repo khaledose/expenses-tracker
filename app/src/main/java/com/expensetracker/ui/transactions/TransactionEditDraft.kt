@@ -1,8 +1,11 @@
 package com.expensetracker.ui.transactions
 
 import com.expensetracker.domain.model.Category
+import com.expensetracker.domain.model.CategoryRecord
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
+import com.expensetracker.domain.model.ManualTransaction
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.parse.CurrencyCodes
@@ -11,7 +14,6 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
 import java.util.Locale
 
 /**
@@ -19,6 +21,9 @@ import java.util.Locale
  * the draft as strings lets the dialog round-trip partial typing and lets
  * [TransactionEditParser] report per-field errors without exceptions crossing
  * the UI boundary.
+ *
+ * [categoryId] and [profileId] are the user-facing choices; [category] remains
+ * the parser/LLM vocabulary so an edit cannot break existing category mapping.
  */
 data class TransactionEditDraft(
     val amount: String,
@@ -31,6 +36,9 @@ data class TransactionEditDraft(
     val instrumentType: InstrumentType,
     val instrumentLast4: String,
     val reference: String,
+    val categoryId: String? = null,
+    val profileId: String? = null,
+    val notes: String = "",
 ) {
     companion object {
         fun from(transaction: Transaction): TransactionEditDraft = TransactionEditDraft(
@@ -47,6 +55,9 @@ data class TransactionEditDraft(
             instrumentType = transaction.instrumentType,
             instrumentLast4 = transaction.instrumentLast4.orEmpty(),
             reference = transaction.reference.orEmpty(),
+            categoryId = transaction.categoryId,
+            profileId = transaction.profileId,
+            notes = transaction.notes.orEmpty(),
         )
     }
 }
@@ -58,10 +69,14 @@ data class TransactionEditErrors(
     val date: String? = null,
     val time: String? = null,
     val instrumentLast4: String? = null,
+    val category: String? = null,
+    val profile: String? = null,
+    val notes: String? = null,
 ) {
     val hasErrors: Boolean
         get() = amount != null || currency != null || date != null ||
-            time != null || instrumentLast4 != null
+            time != null || instrumentLast4 != null || category != null ||
+            profile != null || notes != null
 }
 
 sealed interface TransactionEditParseResult {
@@ -77,7 +92,17 @@ object TransactionEditParser {
 
     private val LAST4 = Regex("""\d{4}""")
 
-    fun parse(draft: TransactionEditDraft): TransactionEditParseResult {
+    /**
+     * [categories] and [profiles] are the live picker options. Passing them
+     * makes the selected row/profile required and rejects unknown ids; leaving
+     * them empty keeps the parser usable for the review snapshot, which has
+     * neither concept and resolves its category/profile separately.
+     */
+    fun parse(
+        draft: TransactionEditDraft,
+        categories: List<CategoryRecord> = emptyList(),
+        profiles: List<Profile> = emptyList(),
+    ): TransactionEditParseResult {
         val currency = draft.currency.trim().uppercase(Locale.ROOT)
         val currencyError = if (CurrencyCodes.isKnown(currency)) {
             null
@@ -109,12 +134,46 @@ object TransactionEditParser {
             null
         }
 
+        val categoryId = when {
+            categories.isEmpty() -> draft.categoryId
+            draft.categoryId != null -> categories
+                .firstOrNull { it.id == draft.categoryId && !it.isDeleted }
+                ?.id
+
+            else -> categories
+                .firstOrNull { it.systemKey == draft.category.name && !it.isDeleted }
+                ?.id
+        }
+        val categoryError = if (categories.isNotEmpty() && categoryId == null) {
+            "Choose a category."
+        } else {
+            null
+        }
+
+        val profileError = when {
+            profiles.isEmpty() || draft.profileId == null -> null
+            profiles.none { it.id == draft.profileId && !it.isDeleted } ->
+                "Choose a profile."
+
+            else -> null
+        }
+
+        val notes = draft.notes.trim().takeIf { it.isNotEmpty() }
+        val notesError = if (notes != null && notes.length > ManualTransaction.NOTES_MAX_LENGTH) {
+            "Keep notes under ${ManualTransaction.NOTES_MAX_LENGTH} characters."
+        } else {
+            null
+        }
+
         val errors = TransactionEditErrors(
             amount = amountError,
             currency = currencyError,
             date = dateError,
             time = timeError,
             instrumentLast4 = last4Error,
+            category = categoryError,
+            profile = profileError,
+            notes = notesError,
         )
         if (errors.hasErrors || amountMinor == null || date == null || time == null) {
             return TransactionEditParseResult.Invalid(errors)
@@ -132,6 +191,10 @@ object TransactionEditParser {
                 instrumentType = draft.instrumentType,
                 instrumentLast4 = last4,
                 reference = draft.reference.trim().takeIf { it.isNotEmpty() },
+                categoryId = categoryId,
+                profileId = draft.profileId,
+                profileChanged = true,
+                notes = notes,
             ),
         )
     }
