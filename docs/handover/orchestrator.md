@@ -23,8 +23,9 @@
 | T04 multi-entity sync | build/test/connected/smoke; integration conflicts resolved |
 | T11 transactions feed | build/test/connected/smoke; integration conflicts resolved |
 
-Integration build + unit tests are green. The last full integration connected
-run was disrupted by concurrent installs from T04; rerun once T04 is idle.
+Integration build + unit tests are green. Post-T11 full device gate:
+51 tests, 0 failures, 1 pre-existing local-model skip, smoke PASS
+(`docs/validation/v5-post-T11-integration/`).
 
 ## Running
 
