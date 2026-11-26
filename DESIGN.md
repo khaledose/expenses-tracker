@@ -340,11 +340,11 @@ cards; never use arbitrary shadows for decoration.
   status.
 - Filters open in a modal bottom sheet, not permanently on screen.
 - Invoice period: only offered when exactly one credit profile is selected and
-  that profile has closing and due days. Show the current and previous
-  statement-cycle chips plus the selected cycle's due date. For all profiles,
-  Unassigned, non-credit profiles, or missing days, keep the section to one
-  short explanation; missing days also get one "Set billing days" action that
-  opens that profile's editor.
+  that profile has closing and due dates. Show the current and previous
+  statement-cycle chips with full dates plus the selected cycle's due date. For
+  all profiles, Unassigned, non-credit profiles, or missing dates, keep the
+  section to one short explanation; missing dates also get one "Set billing
+  dates" action that opens that profile's wallet editor.
 - Pagination loads the next page automatically; keep a fallback load-more button.
 
 ### Transaction editor
@@ -358,6 +358,16 @@ cards; never use arbitrary shadows for decoration.
 - Manual entry uses Cash by default; profile and category pickers reuse the
   shared components.
 
+### Forms and dialogs
+
+- Every create/edit form is full-screen: transaction, budget, profile, wallet,
+  merchant, and category. Own a top app bar with Back/close, one scrolling
+  column, inline field errors, and a sticky primary save action. Never render a
+  form as a centered card dialog.
+- Keep true confirmations as dialogs: delete/merge/reject and data reset.
+- Keep Material date/time pickers, the custom-range picker, the sender-picker
+  overlay, and the transaction filter bottom sheet in their standard modal form.
+
 ### Review queue
 
 - Full-screen detail with the parsed fields prefilled, a confidence score, and
@@ -370,12 +380,23 @@ cards; never use arbitrary shadows for decoration.
 
 ### Dashboard
 
-- Start with a compact summary row (total spend, period, budget status), then a
-  trend chart, then category breakdown and top categories.
-- Filters are a chip row + bottom sheet, not a wall of controls.
+- Start with a compact summary band (total spend, period in full dates,
+  transaction count, income shown separately), then budget status, a trend
+  chart, then category breakdown and top categories.
+- State the D8 definition in one line: debits only, transfers and cash
+  withdrawals excluded.
+- Filters are a chip row + bottom sheet, not a wall of controls: date preset
+  (This month default, Last month, Last 30 days, This year, All time, Custom),
+  profile (All / Unassigned / one wallet), and currency. A custom range uses
+  Material date pickers.
 - Use `surfaceContainer` bands for grouping; no cards inside cards.
-- Charts are readable without color alone: label values and provide an
-  accessible text summary.
+- Charts are Canvas, dependency-free, readable without color alone: label
+  values and provide an accessible text summary. Daily buckets for short
+  ranges, weekly then monthly for longer ones.
+- The budget band reports on-track / near / over counts and total budgeted vs
+  spent; tapping it opens Budgets. No fake progress when no budget exists.
+- Credits never reduce spend silently. If there is income but no spending,
+  still show the income line and explain that the period has no spending.
 
 ### Budgets
 
@@ -389,34 +410,44 @@ cards; never use arbitrary shadows for decoration.
 
 Three Settings subpages built from grouped flat lists and inset dividers.
 
-**Profiles.** A durable two-level list, never a flat wallet list:
+**Profiles.** A list → detail → editor flow, not a wallet list:
 
-- Level 1 is the profile group: Cash, a bank, a mobile wallet, or Other. Its
-  header row shows the group name, type, global sender IDs (or "No sender IDs"),
-  wallet count, and auto-created/needs-setup badges. Tapping it opens the group
-  editor; a trailing add action adds a wallet to that group.
-- Level 2 rows are the wallets/cards inside the group. Each shows the wallet
-  name, type, masked last-4, credit closing/due days, setup state, and an
-  `Override · <sender>` line when a wallet override exists.
-- Non-Cash groups own one or more global sender IDs; uniqueness is enforced
-  across every group and wallet override. A wallet may hold at most one sender
-  override, chosen with radio-style single selection in the inbox picker, and
-  that override wins over the group's global senders.
-- Cash is seeded, type-locked, and sender-less. It supports multiple wallets,
-  keeps at least one, and its seeded wallet cannot be deleted.
-- Order is Cash, banks, mobile wallets, Other. Unassigned is a summary row, not
-  a profile. Badges stay textual plus color, never color alone.
-- Deletion explains its destination: wallets block group deletion until the
-  group is empty, deleting a wallet moves its transactions to Unassigned, and
-  merge is offered only between wallets in the same group.
+- The Profiles list shows **profiles only**, one flat row per profile group:
+  Cash, a bank, a mobile wallet, or Other. Each row shows the profile name,
+  `Type · N wallets`, its one sender ID (or "No sender ID"; Cash omits the
+  sender line), and auto-created/needs-setup badges. Tapping opens the profile
+  detail. One add action creates a profile. Unassigned is a summary row at the
+  bottom, not a profile.
+- Profile detail content order is fixed: profile name, type, sender ID, then
+  the `Wallets · N` section with the only add action (`+`) on the right, then
+  wallet rows. Wallet rows show name, type, masked last-4, the current credit
+  cycle in **full dates**, a live transaction count, setup state, and an
+  `Override · <sender>` line when present. Tapping a wallet opens its editor.
+- A non-Cash profile owns **at most one** global sender ID; uniqueness is
+  enforced across every profile and wallet override. A wallet may hold at most
+  one sender override, chosen with single selection in the inbox picker; that
+  override wins over the profile's sender.
+- Cash is seeded as a profile with **no wallets**. It can be empty, can hold
+  multiple Cash wallets, and any Cash wallet can be deleted to Unassigned. The
+  Cash profile itself cannot be deleted and stays sender-less.
+- Credit billing is anchored on full closing/due dates, not day numbers. The
+  statement repeats monthly from the anchor; both dates are required together
+  and the due date must be after the closing date.
+- Order is Cash, banks, mobile wallets, Other. Badges stay textual plus color,
+  never color alone.
+- Deletion explains its destination: wallets block profile deletion until the
+  profile is empty, deleting a wallet moves its transactions to Unassigned, and
+  merge is offered only between wallets in the same profile.
+- Profile and wallet editors are full-screen pages with a top app bar, sticky
+  save, and system Back. They are not centered dialogs.
 
 **Merchants.** A searchable flat list of transaction-derived payees:
 
 - Row primary text is the alias when one exists, otherwise the merchant name.
   The supporting line is the mapped category and live transaction count; a small
   `Raw: <name>` line appears only when an alias differs from the raw name.
-- Tapping a row opens a Material dialog with a read-only name, an optional alias
-  (blank clears it), and `CategoryPicker`. The category mapping applies to
+- Tapping a row opens a full-screen editor with a read-only name, an optional
+  alias (blank clears it), and `CategoryPicker`. The category mapping applies to
   future automatic rows; editing one transaction never rewrites the merchant.
 - There is no delete action in this round. Merchant names, aliases, and category
   mappings stay local; the list never reads or shows raw SMS text.
@@ -427,7 +458,10 @@ Three Settings subpages built from grouped flat lists and inset dividers.
 
 - Auto-created or needs-setup entries carry a tertiary badge and a short
   supporting line. Do not use a warning icon as the only signal.
-- Category rows show icon/color, name, and usage count.
+- Credit closing/due dates are always shown as full dates (`20 Nov 2026`), never
+  bare day numbers.
+- Category rows show icon/color, name, and usage count. Category add/edit is a
+  full-screen page.
 - Category choices reuse `CategoryPicker` (swatch + name, optional explicit
   "None"); the authored icon/color palette lives in `CategoryVisuals`.
 - Destructive actions require a confirmation dialog and explain where
@@ -465,6 +499,8 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   `AppTopAppBar`, `CategoryPicker`, and `CategorySwatch` primitives.
 - Test light, dark, font scale 1.3, one-handed reach, and system Back.
 - Show empty, loading, error, and partial states for every new list.
+- Use full dates for billing anchors, cycles, and due dates.
+- Keep create/edit forms full-screen with a sticky primary action.
 - Keep copy short and action-named ("Sync now", "Show results", "Save changes").
 
 **Don't**
@@ -476,4 +512,5 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   switches/dialogs.
 - Don't hide the primary action in an overflow menu.
 - Don't use color alone to communicate status.
+- Don't seed a Cash wallet or show wallet rows in the Profiles list.
 - Don't add a screen without a top app bar and a back path.

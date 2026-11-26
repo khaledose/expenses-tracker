@@ -514,3 +514,69 @@ ememberSaveable state inside AppShell: an index for
 - **Merchant rows and profile groups are local-only.** The sync wire contract
   remains transactions/profiles(wallets)/categories. Sender IDs, overrides,
   aliases, and merchant categories never cross the API.
+
+## v7 T01 - Billing anchor dates
+
+- **Credit billing stores full dates, not day numbers.** `profiles.closingDate` /
+  `dueDate` are nullable epoch-day anchors. The statement repeats monthly from
+  the anchor; the closing→due month offset is preserved and month-end clamping is
+  sticky (31 Jan → 28 Feb → 31 Mar). Both dates are required together and due
+  must be strictly after closing.
+- **Migration v4→v5 rebuilds profiles.** Every id/group/bank/type/name/last4/
+  flag/timestamp/tombstone is preserved, live credit rows are backfilled from
+  the old days using the migration date in Africa/Cairo, tombstones stay
+  date-less, and the old columns are removed. No destructive fallback.
+- **The sync payload is unchanged.** It never serialized closing/due fields.
+- **Invoice filters, reminders, and profile labels all use full dates.**
+
+## v7 T02 - Cash, one sender, wallet counts
+
+- **Fresh installs and data reset create the Cash profile with zero wallets.**
+  `seedCashProfile` was removed; the frozen v1→v2 seed still creates the
+  historical Cash wallet for migration compatibility.
+- **Every wallet is deletable, including the last Cash wallet.** Delete moves
+  transactions to Unassigned and re-queues them. The Cash profile itself remains
+  undeletable, and a profile with live wallets is still blocked from deletion.
+- **A profile owns at most one global sender.** The service rejects 2+ with
+  `TOO_MANY_SENDERS` before any write; a legacy multi-sender dev row collapses to
+  one on its next successful save. A wallet still has at most one override.
+- **Manual entry with no Cash wallet stays Unassigned.** It never auto-creates a
+  wallet. The editor shows the Unassigned/profile picker normally.
+- **Wallet transaction counts are a narrow read seam.** `ProfileUsageStore`
+  exposes `observeUsage()`; rows with no profile are excluded and missing ids
+  mean zero.
+
+## v7 T03 - Profiles surfaces
+
+- **Profiles list → detail → editor.** The list shows profiles only (plus the
+  Unassigned summary). Detail fixes the order name, type, sender, Wallets (+),
+  then wallet rows. Editors are full-screen pages inside the Settings
+  destination, not dialogs; system Back unwinds one level.
+- **Wallet rows show the current credit cycle in full dates and a live
+  transaction count.** The editor shows the stored anchor pair with Material
+  date pickers; the detail shows the cycle currently in progress.
+- **The new-card deep link opens the wallet editor with Detail underneath.** It
+  stages the id before the first snapshot and falls back to Detail then List if
+  the wallet is gone.
+- **No AppRoot change was needed.** Profiles owns its route stack; the shell
+  keeps the single Settings subpage.
+
+## v7 T04/T06 - Forms and dashboard
+
+- **Forms are full-screen; confirmations/pickers/sheet are not.** Merchant and
+  category editors now match the transaction/budget/profile/wallet pattern.
+  Delete/merge/reject/data-reset confirmations, Material date/time pickers, the
+  sender picker overlay, and the transaction filter bottom sheet stay as they
+  were.
+- **Dashboard reads are separate from transactions.** A read-only `DashboardDao`
+  + `DashboardRepository` use the D8 predicate (debits only, excluding TRANSFER
+  and CASH_WITHDRAWAL) with one currency at a time. Credits are separate and
+  never netted. Day buckets group by stored `occurredOn`, so Cairo days are
+  exact.
+- **Dashboard budget totals cover active budgets only.** Ended and upcoming rows
+  stay visible with their standing but do not inflate the current budgeted vs
+  spent band. The same `BudgetMath`/`BudgetSpendStore` as the Budgets tab is
+  used.
+- **The device scripts keep the AVD awake.** A sleeping emulator makes Compose
+  activities fail with "No compose hierarchies found"; `connected-test.ps1` and
+  `emulator-smoke.ps1` now wake/unlock and set stay-on before running.
