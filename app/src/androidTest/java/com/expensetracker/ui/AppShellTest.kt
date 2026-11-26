@@ -3,6 +3,7 @@ package com.expensetracker.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,6 +23,7 @@ import com.expensetracker.ui.components.AppBackButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.settings.SettingsDestination
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -101,6 +103,52 @@ class AppShellTest {
 
         composeRule.onNodeWithTag("nav_transactions").performClick()
         composeRule.onNodeWithTag("test_transactions").assertIsDisplayed()
+    }
+
+    @Test
+    fun dashboardUsesInjectedContentAndItsBudgetBandOpensBudgets() {
+        var budgetOpened = false
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                AppShell(
+                    dashboardContent = { modifier, onOpenBudgets ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_dashboard"),
+                        ) {
+                            Text("Dashboard")
+                            Button(
+                                onClick = {
+                                    budgetOpened = true
+                                    onOpenBudgets()
+                                },
+                                modifier = Modifier.testTag("test_dashboard_budget"),
+                            ) {
+                                Text("Open budgets")
+                            }
+                        }
+                    },
+                    transactionsContent = { modifier, _, _, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_transactions"),
+                        ) {
+                            Text("Transactions")
+                        }
+                    },
+                    parserContent = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_dashboard").performClick()
+        composeRule.onNodeWithTag("test_dashboard").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("test_dashboard_budget").performClick()
+        assertTrue(budgetOpened)
+        composeRule.onNodeWithTag("screen_budgets").assertIsDisplayed()
     }
 
     @Test

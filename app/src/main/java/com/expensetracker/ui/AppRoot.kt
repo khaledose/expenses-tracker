@@ -33,6 +33,7 @@ import com.expensetracker.ui.categories.CategoriesScreen
 import com.expensetracker.ui.categories.CategoriesViewModel
 import com.expensetracker.ui.components.PlaceholderScreen
 import com.expensetracker.ui.dashboard.DashboardScreen
+import com.expensetracker.ui.dashboard.DashboardViewModel
 import com.expensetracker.ui.merchants.MerchantsScreen
 import com.expensetracker.ui.merchants.MerchantsViewModel
 import com.expensetracker.ui.profiles.BanksProfilesScreen
@@ -121,6 +122,7 @@ fun AppRoot(
     settingsViewModel: SettingsViewModel,
     transactionsViewModel: TransactionsViewModel,
     budgetsViewModel: BudgetsViewModel,
+    dashboardViewModel: DashboardViewModel,
     reviewQueueViewModel: ReviewQueueViewModel,
     reviewDetailViewModel: ReviewDetailViewModel,
     profilesViewModel: ProfilesViewModel,
@@ -140,6 +142,13 @@ fun AppRoot(
         ?.entityId
 
     AppShell(
+        dashboardContent = { modifier, onOpenBudgets ->
+            DashboardScreen(
+                viewModel = dashboardViewModel,
+                onOpenBudgets = onOpenBudgets,
+                modifier = modifier,
+            )
+        },
         transactionsContent = { modifier, entryPoint, onOpenSettings, onOpenBillingSetup ->
             TransactionsScreen(
                 viewModel = transactionsViewModel,
@@ -231,6 +240,16 @@ fun AppRoot(
  */
 @Composable
 internal fun AppShell(
+    dashboardContent: @Composable (Modifier, onOpenBudgets: () -> Unit) -> Unit = { modifier, _ ->
+        // Shell tests and previews without a Dashboard ViewModel still get the
+        // destination and its stable tag; the app injects the real screen.
+        PlaceholderScreen(
+            title = "Dashboard",
+            explanation = "Spending totals, category trends, and budget status for the selected period.",
+            testTag = "screen_dashboard",
+            modifier = modifier,
+        )
+    },
     transactionsContent: @Composable (
         Modifier,
         TransactionsEntryPoint,
@@ -402,7 +421,8 @@ internal fun AppShell(
         val contentModifier = Modifier.padding(innerPadding)
         saveableStateHolder.SaveableStateProvider(stateKey) {
             when (current) {
-                AppDestination.DASHBOARD -> DashboardScreen(contentModifier)
+                AppDestination.DASHBOARD ->
+                    dashboardContent(contentModifier) { select(AppDestination.BUDGETS) }
 
                 AppDestination.TRANSACTIONS -> transactionsContent(
                     contentModifier,
