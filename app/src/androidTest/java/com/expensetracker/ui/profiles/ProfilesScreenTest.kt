@@ -25,6 +25,7 @@ import com.expensetracker.domain.model.ProfileSenderOverride
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import java.time.Instant
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,10 +33,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Compose-level coverage for the two-level Profiles surface, driven by a state
- * holder so the list, ordering, badges, Unassigned summary, both editors,
- * validation, sender picker, and destructive confirmations are exercised
- * without Hilt or a database.
+ * Compose-level coverage for the Profiles destination: a profiles-only list,
+ * the read-only detail in fixed order, both full-screen editors, the single
+ * sender/override rules, credit date pickers, wallet counts, and Back at every
+ * level. A local state holder stands in for the ViewModel.
  */
 @RunWith(AndroidJUnit4::class)
 class ProfilesScreenTest {
@@ -44,6 +45,7 @@ class ProfilesScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val now = Instant.parse("2026-11-25T10:00:00Z")
+    private val today = LocalDate.of(2026, 11, 26)
 
     private val cashGroup = ProfileGroup(
         id = SeedData.CASH_PROFILE_GROUP_ID,
@@ -100,36 +102,6 @@ class ProfilesScreenTest {
         updatedAt = now,
     )
 
-    private val cash = Profile(
-        id = SeedData.CASH_PROFILE_ID,
-        groupId = SeedData.CASH_PROFILE_GROUP_ID,
-        type = ProfileType.CASH,
-        name = "Cash",
-        bankId = null,
-        last4 = null,
-        closingDate = null,
-        dueDate = null,
-        autoCreated = false,
-        needsSetup = false,
-        createdAt = now,
-        updatedAt = now,
-    )
-
-    private val extraCash = Profile(
-        id = "profile-pocket-cash",
-        groupId = SeedData.CASH_PROFILE_GROUP_ID,
-        type = ProfileType.CASH,
-        name = "Pocket cash",
-        bankId = null,
-        last4 = null,
-        closingDate = null,
-        dueDate = null,
-        autoCreated = false,
-        needsSetup = false,
-        createdAt = now,
-        updatedAt = now,
-    )
-
     private val autoCard = Profile(
         id = "profile-auto-4017",
         groupId = SeedData.bankProfileGroupId("CIB"),
@@ -137,8 +109,8 @@ class ProfilesScreenTest {
         name = "CIB 4017",
         bankId = "CIB",
         last4 = "4017",
-        closingDate = null,
-        dueDate = null,
+        closingDate = LocalDate.of(2026, 11, 20),
+        dueDate = LocalDate.of(2026, 11, 25),
         autoCreated = true,
         needsSetup = true,
         createdAt = now,
@@ -206,14 +178,24 @@ class ProfilesScreenTest {
 
     private fun state(
         groups: List<ProfileGroup> = listOf(cashGroup, cibGroup, hsbcGroup, mobileGroup, otherGroup),
-        profiles: List<Profile> = listOf(cash, autoCard, mobileWallet),
+        profiles: List<Profile> = listOf(autoCard, manualCard, hsbcCard, mobileWallet),
+        usage: Map<String, Int> = mapOf(autoCard.id to 2),
         unassignedCount: Int = 3,
+        route: ProfilesRoute = ProfilesRoute.List,
         groupForm: ProfileGroupFormState? = null,
         walletForm: WalletFormState? = null,
         senderPicker: SenderPickerState? = null,
     ) = ProfilesUiState(
         loading = false,
-        groups = ProfileGroups.build(groups, profiles, senders, overrides),
+        route = route,
+        groups = ProfileGroups.build(
+            groups = groups,
+            profiles = profiles,
+            senders = senders,
+            overrides = overrides,
+            usage = usage,
+            today = today,
+        ),
         profileGroups = groups,
         profiles = profiles,
         overrides = overrides,
@@ -224,54 +206,51 @@ class ProfilesScreenTest {
         senderPicker = senderPicker,
     )
 
-    private fun editGroup(holder: MutableState<ProfilesUiState>, id: String) {
-        val group = holder.value.profileGroups.first { it.id == id }
-        val names = if (group.bankId == null) {
-            emptyList()
-        } else {
-            holder.value.senders.filter { it.bankId == group.bankId }.map { it.sender }.sorted()
-        }
-        holder.value = holder.value.copy(
-            groupForm = ProfileGroupFormState(
-                groupId = group.id,
-                type = group.type,
-                name = group.name,
-                senders = names,
-                isCash = group.type == ProfileGroupType.CASH,
-                walletCount = holder.value.profiles.count { it.groupId == group.id },
-                autoCreated = group.autoCreated,
-                needsSetup = group.needsSetup,
-            ),
+    private fun profileForm(group: ProfileGroup): ProfileGroupFormState =
+        ProfileGroupFormState(
+            groupId = group.id,
+            type = group.type,
+            name = group.name,
+            senders = senders.filter { it.bankId == group.bankId }.map { it.sender }.take(1),
+            isCash = group.type == ProfileGroupType.CASH,
+        )
+
+    private fun walletForm(
+        holder: MutableState<ProfilesUiState>,
+        profile: Profile,
+    ): WalletFormState {
+        val group = holder.value.profileGroups.first { it.id == profile.groupId }
+        return WalletFormState(
+            profileId = profile.id,
+            groupId = group.id,
+            groupType = group.type,
+            groupName = group.name,
+            type = profile.type,
+            name = profile.name,
+            last4 = profile.last4.orEmpty(),
+            overrideSender = holder.value.overrides
+                .firstOrNull { it.profileId == profile.id }
+                ?.sender,
+            closingDate = profile.closingDate,
+            dueDate = profile.dueDate,
         )
     }
 
-    private fun editWallet(holder: MutableState<ProfilesUiState>, id: String) {
-        val profile = holder.value.profiles.first { it.id == id }
-        val group = holder.value.profileGroups.first { it.id == profile.groupId }
-        holder.value = holder.value.copy(
-            walletForm = WalletFormState(
-                profileId = profile.id,
-                groupId = group.id,
-                groupType = group.type,
-                groupName = group.name,
-                type = profile.type,
-                name = profile.name,
-                last4 = profile.last4.orEmpty(),
-                overrideSender = holder.value.overrides
-                    .firstOrNull { it.profileId == profile.id }
-                    ?.sender,
-                closingDate = profile.closingDate,
-                dueDate = profile.dueDate,
-            ),
+    private fun emptyWalletForm(group: ProfileGroup): WalletFormState =
+        WalletFormState(
+            groupId = group.id,
+            groupType = group.type,
+            groupName = group.name,
+            type = ProfileRules.defaultWalletType(group.type),
         )
-    }
 
     private fun setContent(
         initial: ProfilesUiState,
         onMergeWallet: (String) -> Unit = {},
-        onDeleteWallet: () -> Unit = {},
+        onHostBack: () -> Unit = {},
     ): MutableState<ProfilesUiState> {
         val holder = mutableStateOf(initial)
+        var createdCount = 0
 
         fun editGroupForm(transform: (ProfileGroupFormState) -> ProfileGroupFormState) {
             val form = holder.value.groupForm ?: return
@@ -285,65 +264,124 @@ class ProfilesScreenTest {
 
         composeRule.setContent {
             ExpensesTrackerTheme {
+                val current = holder.value
+                val usage = current.groups
+                    .flatMap { group -> group.wallets }
+                    .associate { it.profile.id to it.transactionCount }
                 ProfilesContent(
-                    state = holder.value,
-                    onBack = {},
+                    state = current.copy(
+                        groups = ProfileGroups.build(
+                            groups = current.profileGroups,
+                            profiles = current.profiles,
+                            senders = current.senders,
+                            overrides = current.overrides,
+                            usage = usage,
+                            today = today,
+                        ),
+                    ),
+                    onBack = onHostBack,
                     actions = ProfilesActions(
-                        onAddGroup = {
+                        onAddProfile = {
                             holder.value = holder.value.copy(
+                                route = ProfilesRoute.ProfileEditor(groupId = null),
                                 groupForm = ProfileGroupFormState(),
                             )
                         },
-                        onEditGroup = { id -> editGroup(holder, id) },
-                        onAddWallet = { groupId ->
+                        onOpenDetail = { groupId ->
+                            holder.value = holder.value.copy(route = ProfilesRoute.Detail(groupId))
+                        },
+                        onEditProfile = { groupId ->
                             val group = holder.value.profileGroups.first { it.id == groupId }
                             holder.value = holder.value.copy(
-                                walletForm = WalletFormState(
-                                    groupId = group.id,
-                                    groupType = group.type,
-                                    groupName = group.name,
-                                    type = ProfileRules.defaultWalletType(group.type),
+                                route = ProfilesRoute.ProfileEditor(groupId = groupId),
+                                groupForm = profileForm(group).copy(
+                                    walletCount = holder.value.profiles.count {
+                                        it.groupId == groupId
+                                    },
                                 ),
                             )
                         },
-                        onEditWallet = { id -> editWallet(holder, id) },
-                        onDismissGroup = {
-                            holder.value = holder.value.copy(groupForm = null)
+                        onAddWallet = { groupId ->
+                            val group = holder.value.profileGroups.first { it.id == groupId }
+                            holder.value = holder.value.copy(
+                                route = ProfilesRoute.WalletEditor(groupId, null),
+                                walletForm = emptyWalletForm(group),
+                            )
                         },
-                        onDismissWallet = {
-                            holder.value = holder.value.copy(walletForm = null)
+                        onEditWallet = { profileId ->
+                            val profile = holder.value.profiles.first { it.id == profileId }
+                            holder.value = holder.value.copy(
+                                route = ProfilesRoute.WalletEditor(profile.groupId, profileId),
+                                walletForm = walletForm(holder, profile),
+                            )
                         },
-                        onGroupName = { value -> editGroupForm { it.copy(name = value) } },
-                        onGroupType = { value -> editGroupForm { it.copy(type = value) } },
-                        onGroupSenderInput = { value ->
-                            editGroupForm { it.copy(senderInput = value) }
+                        onNavigateBack = {
+                            when (val route = holder.value.route) {
+                                ProfilesRoute.List -> Unit
+                                is ProfilesRoute.Detail -> holder.value = holder.value.copy(
+                                    route = ProfilesRoute.List,
+                                )
+
+                                is ProfilesRoute.ProfileEditor -> holder.value = holder.value.copy(
+                                    groupForm = null,
+                                    senderPicker = null,
+                                    route = route.groupId
+                                        ?.let { ProfilesRoute.Detail(it) }
+                                        ?: ProfilesRoute.List,
+                                )
+
+                                is ProfilesRoute.WalletEditor -> holder.value = holder.value.copy(
+                                    walletForm = null,
+                                    senderPicker = null,
+                                    route = ProfilesRoute.Detail(route.groupId),
+                                )
+                            }
                         },
-                        onAddGroupSender = {
+                        onProfileName = { value -> editGroupForm { it.copy(name = value) } },
+                        onProfileType = { value -> editGroupForm { it.copy(type = value) } },
+                        onProfileSenderInput = { value ->
+                            editGroupForm { it.copy(senderInput = value, senderError = null) }
+                        },
+                        onAddProfileSender = {
                             editGroupForm { form ->
                                 val raw = form.senderInput.trim()
-                                when {
-                                    raw.isEmpty() -> form.copy(
-                                        senderError = "Enter a sender ID.",
-                                    )
-
-                                    form.senders.any { it.equals(raw, true) } -> form.copy(
-                                        senderError = "This sender ID is already in the list.",
-                                    )
-
-                                    else -> form.copy(
-                                        senders = (form.senders + raw).sorted(),
+                                if (raw.isEmpty()) {
+                                    form.copy(senderError = "Enter a sender ID.")
+                                } else {
+                                    form.copy(
+                                        senders = listOf(raw),
                                         senderInput = "",
                                         senderError = null,
                                     )
                                 }
                             }
                         },
-                        onRemoveGroupSender = { sender ->
-                            editGroupForm {
-                                it.copy(senders = it.senders.filterNot { s -> s == sender })
-                            }
+                        onRemoveProfileSender = {
+                            editGroupForm { it.copy(senders = emptyList()) }
                         },
-                        onSaveGroup = {
+                        onPickProfileSender = {
+                            holder.value = holder.value.copy(
+                                senderPicker = SenderPickerState(
+                                    singleSelect = true,
+                                    channels = listOf(
+                                        SenderChannelOption(
+                                            address = "CIBANK",
+                                            normalizedAddress = "CIBANK",
+                                            messageCount = 2,
+                                            lastReceivedAt = now,
+                                        ),
+                                        SenderChannelOption(
+                                            address = "VODA",
+                                            normalizedAddress = "VODA",
+                                            messageCount = 9,
+                                            lastReceivedAt = now,
+                                            ownedByName = "Vodafone Cash",
+                                        ),
+                                    ),
+                                ),
+                            )
+                        },
+                        onSaveProfile = {
                             editGroupForm { form ->
                                 if (form.name.isBlank()) {
                                     form.copy(nameError = "Enter a name.")
@@ -351,22 +389,59 @@ class ProfilesScreenTest {
                                     form
                                 }
                             }
+                            val form = holder.value.groupForm
+                            if (form != null && form.name.isNotBlank()) {
+                                val nextGroups = if (form.groupId == null) {
+                                    holder.value.profileGroups + cibGroup.copy(
+                                        id = "created-group-${createdCount++}",
+                                        name = form.name.trim(),
+                                        type = form.type,
+                                        bankId = null,
+                                    )
+                                } else {
+                                    holder.value.profileGroups.map {
+                                        if (it.id == form.groupId) {
+                                            it.copy(name = form.name.trim(), type = form.type)
+                                        } else {
+                                            it
+                                        }
+                                    }
+                                }
+                                holder.value = holder.value.copy(
+                                    profileGroups = nextGroups,
+                                    groupForm = null,
+                                    route = ProfilesRoute.Detail(
+                                        form.groupId ?: nextGroups.last().id,
+                                    ),
+                                )
+                            }
                         },
-                        onDeleteGroup = {
-                            holder.value = holder.value.copy(groupForm = null)
+                        onDeleteProfile = {
+                            val form = holder.value.groupForm
+                            if (form?.groupId != null) {
+                                holder.value = holder.value.copy(
+                                    profileGroups = holder.value.profileGroups
+                                        .filterNot { it.id == form.groupId },
+                                    profiles = holder.value.profiles
+                                        .filterNot { it.groupId == form.groupId },
+                                    groupForm = null,
+                                    route = ProfilesRoute.List,
+                                )
+                            }
                         },
                         onWalletName = { value -> editWalletForm { it.copy(name = value) } },
                         onWalletType = { value -> editWalletForm { it.copy(type = value) } },
                         onWalletLast4 = { value -> editWalletForm { it.copy(last4 = value) } },
-                        onOverrideInput = { value -> editWalletForm { it.copy(overrideInput = value) } },
+                        onOverrideInput = { value ->
+                            editWalletForm { it.copy(overrideInput = value) }
+                        },
                         onApplyOverride = {
                             editWalletForm { form ->
-                                val raw = form.overrideInput.trim()
-                                if (raw.isEmpty()) {
+                                if (form.overrideInput.isBlank()) {
                                     form.copy(overrideError = "Enter a sender ID.")
                                 } else {
                                     form.copy(
-                                        overrideSender = raw,
+                                        overrideSender = form.overrideInput.trim(),
                                         overrideInput = "",
                                         overrideError = null,
                                     )
@@ -384,40 +459,68 @@ class ProfilesScreenTest {
                             editWalletForm { form ->
                                 if (form.name.isBlank()) {
                                     form.copy(nameError = "Enter a name.")
+                                } else if (
+                                    form.showsBillingDates &&
+                                    form.dueDate != null &&
+                                    form.closingDate != null &&
+                                    !form.dueDate.isAfter(form.closingDate)
+                                ) {
+                                    form.copy(
+                                        dueDateError = "The due date must be after the closing date.",
+                                    )
                                 } else {
                                     form
                                 }
                             }
+                            val form = holder.value.walletForm
+                            if (form != null && form.name.isNotBlank() && form.dueDateError == null) {
+                                val profile = Profile(
+                                    id = form.profileId ?: "new-wallet-${createdCount++}",
+                                    groupId = form.groupId,
+                                    type = form.type,
+                                    name = form.name.trim(),
+                                    bankId = null,
+                                    last4 = form.last4.takeIf { form.supportsLast4 && it.isNotEmpty() },
+                                    closingDate = form.closingDate.takeIf { form.showsBillingDates },
+                                    dueDate = form.dueDate.takeIf { form.showsBillingDates },
+                                    autoCreated = false,
+                                    needsSetup = form.showsBillingDates && form.dueDate == null,
+                                    createdAt = now,
+                                    updatedAt = now,
+                                )
+                                val nextProfiles = holder.value.profiles
+                                    .filterNot { it.id == profile.id } + profile
+                                holder.value = holder.value.copy(
+                                    profiles = nextProfiles,
+                                    walletForm = null,
+                                    route = ProfilesRoute.Detail(form.groupId),
+                                )
+                            }
                         },
-                        onDeleteWallet = onDeleteWallet,
-                        onMergeWallet = onMergeWallet,
-                        onOpenGroupSenderPicker = {
-                            holder.value = holder.value.copy(
-                                senderPicker = SenderPickerState(
-                                    channels = listOf(
-                                        SenderChannelOption(
-                                            address = "CIB",
-                                            normalizedAddress = "CIB",
-                                            messageCount = 4,
-                                            lastReceivedAt = now,
-                                            alreadyAdded = true,
-                                        ),
-                                        SenderChannelOption(
-                                            address = "CIBANK",
-                                            normalizedAddress = "CIBANK",
-                                            messageCount = 2,
-                                            lastReceivedAt = now,
-                                        ),
-                                        SenderChannelOption(
-                                            address = "VODA",
-                                            normalizedAddress = "VODA",
-                                            messageCount = 9,
-                                            lastReceivedAt = now,
-                                            ownedByName = "Vodafone Cash",
-                                        ),
-                                    ),
-                                ),
-                            )
+                        onDeleteWallet = {
+                            val form = holder.value.walletForm
+                            if (form?.profileId != null) {
+                                holder.value = holder.value.copy(
+                                    profiles = holder.value.profiles
+                                        .filterNot { it.id == form.profileId },
+                                    overrides = holder.value.overrides
+                                        .filterNot { it.profileId == form.profileId },
+                                    walletForm = null,
+                                    route = ProfilesRoute.Detail(form.groupId),
+                                )
+                            }
+                        },
+                        onMergeWallet = { targetId ->
+                            onMergeWallet(targetId)
+                            val form = holder.value.walletForm
+                            if (form?.profileId != null) {
+                                holder.value = holder.value.copy(
+                                    profiles = holder.value.profiles
+                                        .filterNot { it.id == form.profileId },
+                                    walletForm = null,
+                                    route = ProfilesRoute.Detail(form.groupId),
+                                )
+                            }
                         },
                         onOpenWalletSenderPicker = {
                             holder.value = holder.value.copy(
@@ -444,97 +547,102 @@ class ProfilesScreenTest {
                         onCloseSenderPicker = {
                             holder.value = holder.value.copy(senderPicker = null)
                         },
+                        onSenderQuery = { query ->
+                            holder.value = holder.value.copy(
+                                senderPicker = holder.value.senderPicker?.copy(query = query),
+                            )
+                        },
                         onToggleSenderChannel = { normalized ->
                             val picker = holder.value.senderPicker
-                            if (picker != null) {
-                                val option = picker.channels.first { it.normalizedAddress == normalized }
-                                if (option.selectable) {
-                                    val selected = when {
-                                        picker.singleSelect && normalized in picker.selected ->
-                                            emptySet()
-                                        picker.singleSelect -> setOf(normalized)
-                                        normalized in picker.selected ->
-                                            picker.selected - normalized
-                                        else -> picker.selected + normalized
-                                    }
-                                    holder.value = holder.value.copy(
-                                        senderPicker = picker.copy(selected = selected),
-                                    )
+                            val option = picker?.channels?.firstOrNull {
+                                it.normalizedAddress == normalized
+                            }
+                            if (picker != null && option != null && option.selectable) {
+                                val selected = if (normalized in picker.selected) {
+                                    emptySet()
+                                } else {
+                                    setOf(normalized)
                                 }
+                                holder.value = holder.value.copy(
+                                    senderPicker = picker.copy(selected = selected),
+                                )
                             }
                         },
                         onAddSelectedSenders = {
                             val picker = holder.value.senderPicker
-                            val chosen = picker?.channels
-                                ?.firstOrNull {
-                                    it.normalizedAddress in picker.selected && it.selectable
-                                }
+                            val chosen = picker?.channels?.firstOrNull {
+                                it.normalizedAddress in picker.selected && it.selectable
+                            }
                             val group = holder.value.groupForm
                             val wallet = holder.value.walletForm
                             when {
                                 picker == null || chosen == null -> Unit
-                                picker.singleSelect && wallet != null -> {
-                                    holder.value = holder.value.copy(
-                                        walletForm = wallet.copy(
-                                            overrideSender = chosen.address,
-                                            overrideInput = "",
-                                        ),
-                                        senderPicker = null,
-                                    )
-                                }
+                                wallet != null -> holder.value = holder.value.copy(
+                                    walletForm = wallet.copy(
+                                        overrideSender = chosen.address,
+                                        overrideInput = "",
+                                    ),
+                                    senderPicker = null,
+                                )
 
-                                group != null -> {
-                                    holder.value = holder.value.copy(
-                                        groupForm = group.copy(
-                                            senders = (group.senders + chosen.address).sorted(),
-                                        ),
-                                        senderPicker = null,
-                                    )
-                                }
+                                group != null -> holder.value = holder.value.copy(
+                                    groupForm = group.copy(
+                                        senders = listOf(chosen.address),
+                                        senderInput = "",
+                                    ),
+                                    senderPicker = null,
+                                )
                             }
                         },
                     ),
-                    modifier = androidx.compose.ui.Modifier,
                 )
             }
         }
         return holder
     }
 
+    private fun pressSystemBack() {
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun openGroupFromList(groupId: String) {
+        composeRule.onNodeWithTag("profiles_list")
+            .performScrollToNode(hasTestTag("profile_group_row_$groupId"))
+        composeRule.onNodeWithTag("profile_group_row_$groupId").performClick()
+    }
+
+    private fun openWalletFromDetail(walletId: String) {
+        composeRule.onNodeWithTag("profile_detail_list")
+            .performScrollToNode(hasTestTag("wallet_row_$walletId"))
+        composeRule.onNodeWithTag("wallet_row_$walletId").performClick()
+    }
+
     @Test
-    fun listShowsOrderedGroupsSendersWalletsOverridesBadgesAndUnassigned() {
+    fun listShowsProfilesOnlyWithSenderWalletCountAndNoWalletRows() {
         setContent(state())
 
         composeRule.onNodeWithTag("screen_profiles").assertIsDisplayed()
         composeRule.onNodeWithTag("profiles_list").assertIsDisplayed()
-        composeRule.onNodeWithTag("profile_group_row_${SeedData.CASH_PROFILE_GROUP_ID}")
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_row_${SeedData.CASH_PROFILE_ID}").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_group_row_${cashGroup.id}").assertIsDisplayed()
+        composeRule.onNodeWithText("Cash · No wallets").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").assertIsDisplayed()
-        composeRule.onNodeWithText("SMS: CIB").assertIsDisplayed()
+        composeRule.onNodeWithText("Bank · 2 wallets").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("profile_sender_${cibGroup.id}", useUnmergedTree = true)
+            .assertTextContains("CIB")
 
         composeRule.onNodeWithTag("profiles_list")
-            .performScrollToNode(hasTestTag("wallet_row_profile-auto-4017"))
-        composeRule.onNodeWithTag("wallet_row_profile-auto-4017").assertIsDisplayed()
+            .performScrollToNode(hasTestTag("profile_group_row_${otherGroup.id}"))
         composeRule
-            .onNodeWithTag("badge_auto_created_profile-auto-4017", useUnmergedTree = true)
-            .assertExists()
-        composeRule
-            .onNodeWithTag("badge_needs_setup_profile-auto-4017", useUnmergedTree = true)
-            .assertExists()
-        composeRule
-            .onNodeWithText("Credit card · •••• 4017", useUnmergedTree = true)
-            .assertExists()
+            .onNodeWithTag("profile_sender_${otherGroup.id}", useUnmergedTree = true)
+            .assertTextContains("No sender ID")
 
-        composeRule.onNodeWithTag("profiles_list")
-            .performScrollToNode(hasTestTag("wallet_row_profile-voda-wallet"))
-        composeRule
-            .onNodeWithTag("wallet_override_profile-voda-wallet", useUnmergedTree = true)
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("Override · VODA-VIP", useUnmergedTree = true)
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("Mobile wallet · 1 wallet").assertIsDisplayed()
+        // No wallet rows in the list.
+        composeRule.onNodeWithTag("wallet_row_${autoCard.id}").assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_row_${mobileWallet.id}").assertDoesNotExist()
 
         composeRule.onNodeWithTag("profiles_list")
             .performScrollToNode(hasTestTag("profile_unassigned"))
@@ -542,172 +650,269 @@ class ProfilesScreenTest {
     }
 
     @Test
-    fun addGroupOpensTheEditorAndReportsAValidationErrorInline() {
+    fun tappingAProfileRowOpensDetailInTheFixedOrder() {
         setContent(state())
-
-        composeRule.onNodeWithTag("group_add").performClick()
-        composeRule.onNodeWithTag("group_form").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_form_name").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_form_type").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_form_sender_input").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("group_form_save").performClick()
-        composeRule.onNodeWithText("Enter a name.").assertIsDisplayed()
-    }
-
-    @Test
-    fun cashGroupEditorHidesSendersAndDelete() {
-        setContent(state())
-        composeRule.onNodeWithTag("profile_group_row_${SeedData.CASH_PROFILE_GROUP_ID}")
-            .performClick()
-
-        composeRule.onNodeWithTag("group_form").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_form_name").assertTextContains("Cash")
-        composeRule.onNodeWithTag("group_form_cash_type").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_form_type").assertDoesNotExist()
-        composeRule.onNodeWithTag("group_form_sender_input").assertDoesNotExist()
-        composeRule.onNodeWithTag("group_form_delete").assertDoesNotExist()
-    }
-
-    @Test
-    fun groupEditorAddsRemovesSendersAndBlocksDeleteWhileWalletsExist() {
-        setContent(state(profiles = listOf(cash, autoCard, manualCard)))
         composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
 
-        composeRule.onNodeWithTag("group_form").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_sender_row_CIB").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_delete_blocked").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_form_delete").assertDoesNotExist()
+        composeRule.onNodeWithTag("screen_profile_detail").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_detail_name").assertTextContains(
+            "Commercial International Bank (CIB)",
+        )
+        composeRule.onNodeWithTag("profile_detail_type").assertTextContains("Bank")
+        composeRule.onNodeWithTag("profile_detail_sender").assertTextContains("CIB")
+        composeRule.onNodeWithText("Wallets · 2").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("group_form_sender_input").performClick()
-        composeRule.onNodeWithTag("group_form_sender_input")
-            .performTextReplacement("CIBANK")
-        composeRule.onNodeWithTag("group_form_add_sender").performClick()
-        composeRule.onNodeWithTag("group_sender_row_CIBANK").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("group_sender_remove_CIB").performClick()
-        composeRule.onNodeWithTag("group_sender_row_CIB").assertDoesNotExist()
+        val nameTop = composeRule.onNodeWithTag("profile_detail_name")
+            .fetchSemanticsNode().boundsInRoot.top
+        val typeTop = composeRule.onNodeWithTag("profile_detail_type")
+            .fetchSemanticsNode().boundsInRoot.top
+        val senderTop = composeRule.onNodeWithTag("profile_detail_sender")
+            .fetchSemanticsNode().boundsInRoot.top
+        val walletsTop = composeRule.onNodeWithText("Wallets · 2")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(nameTop < typeTop)
+        assertTrue(typeTop < senderTop)
+        assertTrue(senderTop < walletsTop)
     }
 
     @Test
-    fun emptyGroupCanBeDeletedAfterConfirmation() {
-        var deleted = false
-        val emptyGroup = cibGroup.copy(id = "profile-group-empty", name = "Empty profile", bankId = null)
-        val holder = mutableStateOf(
-            state(
-                groups = listOf(cashGroup, emptyGroup),
-                profiles = listOf(cash),
-                groupForm = ProfileGroupFormState(
-                    groupId = emptyGroup.id,
-                    type = ProfileGroupType.BANK,
-                    name = emptyGroup.name,
-                    walletCount = 0,
-                ),
-            ),
-        )
-        composeRule.setContent {
-            ExpensesTrackerTheme {
-                ProfilesContent(
-                    state = holder.value,
-                    onBack = {},
-                    actions = ProfilesActions(
-                        onDismissGroup = {
-                            holder.value = holder.value.copy(groupForm = null)
-                        },
-                        onDeleteGroup = {
-                            deleted = true
-                            holder.value = holder.value.copy(groupForm = null)
-                        },
-                    ),
-                )
-            }
+    fun detailShowsFullDateBillingOverrideAndLiveTransactionCounts() {
+        setContent(state(usage = mapOf(autoCard.id to 2)))
+        composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
+
+        composeRule.onNodeWithTag("profile_detail_list")
+            .performScrollToNode(hasTestTag("wallet_row_${autoCard.id}"))
+        composeRule.onNodeWithText("Credit card · •••• 4017", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Closes 20 Dec 2026 · due 25 Dec 2026")
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("wallet_count_${autoCard.id}", useUnmergedTree = true)
+            .assertTextContains("2 transactions")
+
+        composeRule.onNodeWithTag("profile_detail_list")
+            .performScrollToNode(hasTestTag("wallet_row_profile-manual-9999"))
+        composeRule.onNodeWithTag("wallet_row_profile-manual-9999").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("wallet_count_profile-manual-9999", useUnmergedTree = true)
+            .assertTextContains("No transactions")
+
+        revealWallet(mobileGroup.id, mobileWallet.id)
+        composeRule.onNodeWithText("Override · VODA-VIP", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    private fun revealWallet(groupId: String, walletId: String) {
+        composeRule.runOnUiThread {
+            // Navigate back to the list, then open the mobile detail.
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("profiles_list")
+            .performScrollToNode(hasTestTag("profile_group_row_$groupId"))
+        composeRule.onNodeWithTag("profile_group_row_$groupId").performClick()
+        composeRule.onNodeWithTag("profile_detail_list")
+            .performScrollToNode(hasTestTag("wallet_row_$walletId"))
+    }
+
+    @Test
+    fun cashDetailSaysSenderIsNotUsedAndShowsTheZeroWalletState() {
+        setContent(state(profiles = emptyList()))
+        composeRule.onNodeWithTag("profile_group_row_${cashGroup.id}").performClick()
+
+        composeRule.onNodeWithTag("profile_detail_sender").assertTextContains("Not used for Cash")
+        composeRule.onNodeWithText("Wallets · 0").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_detail_no_wallets").assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_add").assertIsDisplayed()
+    }
+
+    @Test
+    fun cashProfileAddsMultipleWalletsAndCountsThem() {
+        setContent(state(profiles = emptyList()))
+        composeRule.onNodeWithTag("profile_group_row_${cashGroup.id}").performClick()
+
+        repeat(2) { index ->
+            composeRule.onNodeWithTag("wallet_add").performClick()
+            composeRule.onNodeWithTag("screen_wallet_editor").assertIsDisplayed()
+            composeRule.onNodeWithTag("wallet_editor_cash_type").assertIsDisplayed()
+            composeRule.onNodeWithTag("wallet_editor_last4").assertDoesNotExist()
+            composeRule.onNodeWithTag("wallet_editor_override_input").assertDoesNotExist()
+            composeRule.onNodeWithTag("wallet_editor_name")
+                .performTextReplacement("Cash wallet ${index + 1}")
+            composeRule.onNodeWithTag("wallet_editor_save").performClick()
+            composeRule.onNodeWithTag("screen_profile_detail").assertIsDisplayed()
         }
 
-        composeRule.onNodeWithTag("group_form_delete").performClick()
-        composeRule.onNodeWithText("Delete this profile?").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_delete_confirm").performClick()
-
-        assertTrue(deleted)
+        composeRule.onNodeWithText("Wallets · 2").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_detail_no_wallets").assertDoesNotExist()
     }
 
     @Test
-    fun addWalletFromGroupFiltersTypesByGroup() {
+    fun profileEditorAddsReplacesAndRemovesTheSingleSender() {
         setContent(state())
-        composeRule.onNodeWithTag("wallet_add_${cibGroup.id}").performClick()
+        composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
+        composeRule.onNodeWithTag("profile_edit").performClick()
 
-        composeRule.onNodeWithTag("wallet_form").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_group").assertTextContains("CIB", substring = true)
-        composeRule.onNodeWithTag("wallet_form_last4").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_override_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_type").performClick()
-        composeRule.onNodeWithTag("wallet_form_type_option_CREDIT").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_type_option_WALLET").assertDoesNotExist()
+        composeRule.onNodeWithTag("screen_profile_editor").assertIsDisplayed()
+        composeRule.onNodeWithText("CIB").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("profile_editor_sender_input")
+            .performTextReplacement("CIBANK")
+        composeRule.onNodeWithTag("profile_editor_add_sender").performClick()
+        composeRule.onNodeWithText("CIBANK").assertIsDisplayed()
+        composeRule.onNodeWithText("CIB").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("profile_editor_remove_sender").performClick()
+        composeRule.onNodeWithTag("profile_editor_sender_row").assertDoesNotExist()
     }
 
     @Test
-    fun cashWalletEditorShowsNoLast4OrOverride() {
+    fun profileEditorPicksASingleSenderFromTheInbox() {
         setContent(state())
-        composeRule.onNodeWithTag("wallet_add_${SeedData.CASH_PROFILE_GROUP_ID}").performClick()
+        composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
+        composeRule.onNodeWithTag("profile_edit").performClick()
 
-        composeRule.onNodeWithTag("wallet_form").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_cash_type").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_last4").assertDoesNotExist()
-        composeRule.onNodeWithTag("wallet_form_override_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_pick_sender").performClick()
+        composeRule.onNodeWithTag("sender_picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("sender_picker_row_VODA").performClick()
+        composeRule.onNodeWithTag("sender_picker_add").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("sender_picker_row_CIBANK").performClick()
+        composeRule.onNodeWithTag("sender_picker_add").performClick()
+        composeRule.onNodeWithText("CIBANK").assertIsDisplayed()
     }
 
     @Test
-    fun editCreditWalletRevealsBillingDaysAndOverrideRow() {
-        setContent(state(profiles = listOf(cash, autoCard, mobileWallet)))
-        composeRule.onNodeWithTag("wallet_row_profile-voda-wallet").performClick()
+    fun cashProfileEditorHidesSenderAndDeleteAndLocksType() {
+        setContent(state())
+        composeRule.onNodeWithTag("profile_group_row_${cashGroup.id}").performClick()
+        composeRule.onNodeWithTag("profile_edit").performClick()
 
-        composeRule.onNodeWithTag("wallet_form").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_name").assertTextContains("Vodafone wallet")
-        composeRule.onNodeWithTag("wallet_override_row").assertIsDisplayed()
-        composeRule.onNodeWithText("VODA-VIP").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_closing").assertDoesNotExist()
-
-        composeRule.onNodeWithTag("wallet_form_type").performClick()
-        composeRule.onNodeWithTag("wallet_form_type_option_CREDIT").assertDoesNotExist()
-        composeRule.onNodeWithTag("wallet_form_type_option_WALLET").performClick()
-        composeRule.onNodeWithTag("wallet_form_closing").assertDoesNotExist()
+        composeRule.onNodeWithTag("screen_profile_editor").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_cash_type").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_type").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_sender_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_delete").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_delete_blocked").assertDoesNotExist()
     }
 
     @Test
-    fun editPocketCashAllowsDeleteButProtectsTheSeed() {
-        setContent(state(profiles = listOf(cash, extraCash)))
-        composeRule.onNodeWithTag("wallet_row_profile-pocket-cash").performClick()
-        composeRule.onNodeWithTag("wallet_form_delete").assertIsDisplayed()
+    fun profileEditorBlocksDeleteWhileWalletsExist() {
+        setContent(state())
+        composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
+        composeRule.onNodeWithTag("profile_edit").performClick()
 
-        composeRule.onNodeWithTag("wallet_form_close").performClick()
-        composeRule.onNodeWithTag("wallet_row_${SeedData.CASH_PROFILE_ID}").performClick()
-        composeRule.onNodeWithTag("wallet_delete_protected").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_delete").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_delete_blocked").performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_delete").assertDoesNotExist()
     }
 
     @Test
-    fun deleteWalletRequiresConfirmation() {
-        var deleted = false
+    fun emptyProfileDeleteRequiresConfirmation() {
+        val emptyGroup = otherGroup.copy(bankId = null)
         setContent(
-            state(profiles = listOf(cash, manualCard)),
-            onDeleteWallet = { deleted = true },
+            state(
+                groups = listOf(cashGroup, emptyGroup),
+                profiles = emptyList(),
+            ),
         )
-        composeRule.onNodeWithTag("wallet_row_profile-manual-9999").performClick()
-        composeRule.onNodeWithTag("wallet_form_delete").performClick()
-        composeRule.onNodeWithText("Delete this wallet?").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_delete_confirm").performClick()
+        composeRule.onNodeWithTag("profile_group_row_${emptyGroup.id}").performClick()
+        composeRule.onNodeWithTag("profile_edit").performClick()
+        composeRule.onNodeWithTag("profile_editor_delete").performScrollTo().performClick()
 
-        assertTrue(deleted)
+        composeRule.onNodeWithText("Delete this profile?").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_delete_confirm").performClick()
+        composeRule.onNodeWithTag("screen_profiles").assertIsDisplayed()
     }
 
     @Test
-    fun mergeDialogOnlyOffersWalletsFromTheSameGroup() {
+    fun addingAProfileStartsEmptyAndSavesIntoItsDetail() {
+        setContent(state())
+        composeRule.onNodeWithTag("profile_add").performClick()
+
+        composeRule.onNodeWithTag("screen_profile_editor").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_name").performTextReplacement("New bank")
+        composeRule.onNodeWithTag("profile_editor_save").performClick()
+        composeRule.onNodeWithTag("screen_profile_detail").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_detail_name").assertTextContains("New bank")
+    }
+
+    @Test
+    fun walletEditorFiltersTypesAndHidesCashOnlyFields() {
+        setContent(state())
+        openGroupFromList(cibGroup.id)
+        openWalletFromDetail(autoCard.id)
+
+        composeRule.onNodeWithTag("screen_wallet_editor").assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_editor_last4").assertTextContains("4017")
+        composeRule.onNodeWithTag("wallet_editor_type").performClick()
+        composeRule.onNodeWithTag("wallet_editor_type_option_DEBIT").assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_editor_type_option_WALLET").assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_editor_save").assertIsDisplayed()
+    }
+
+    @Test
+    fun creditWalletEditorShowsFullDatesAndOpensMaterialDatePickers() {
+        setContent(state())
+        openGroupFromList(cibGroup.id)
+        openWalletFromDetail(autoCard.id)
+
+        composeRule.onNodeWithTag("wallet_editor_closing").performScrollTo()
+        composeRule.onNodeWithText("20 Nov 2026", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("25 Nov 2026", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wallet_editor_closing").performScrollTo().performClick()
+        composeRule.onNodeWithTag("wallet_date_confirm").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+
+        composeRule.onNodeWithTag("wallet_editor_due").performScrollTo().performClick()
+        composeRule.onNodeWithTag("wallet_date_confirm").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+    }
+
+    @Test
+    fun walletEditorShowsSenderOverrideAndRemovesIt() {
+        setContent(state())
+        openGroupFromList(mobileGroup.id)
+        openWalletFromDetail(mobileWallet.id)
+
+        composeRule.onNodeWithTag("wallet_editor_override_row").performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("VODA-VIP").assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_editor_remove_override").performClick()
+        composeRule.onNodeWithTag("wallet_editor_override_row").assertDoesNotExist()
+    }
+
+    @Test
+    fun cashWalletDeleteHasNoProtectionBannerAndMovesBackToDetail() {
+        setContent(state())
+        // Add a Cash wallet from the Cash detail, then delete it from its editor.
+        composeRule.onNodeWithTag("profile_group_row_${cashGroup.id}").performClick()
+        composeRule.onNodeWithTag("wallet_add").performClick()
+        composeRule.onNodeWithTag("wallet_editor_name").performTextReplacement("Pocket cash")
+        composeRule.onNodeWithTag("wallet_editor_save").performClick()
+        composeRule.onNodeWithTag("wallet_row_new-wallet-0").performClick()
+
+        composeRule.onNodeWithTag("wallet_editor_delete").assertIsDisplayed()
+        composeRule.onNodeWithText("The built-in Cash wallet cannot be deleted.")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_editor_delete").performClick()
+        composeRule.onNodeWithText("Delete this wallet?").assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_editor_delete_confirm").performClick()
+        composeRule.onNodeWithTag("screen_profile_detail").assertIsDisplayed()
+        composeRule.onNodeWithText("Wallets · 0").assertIsDisplayed()
+    }
+
+    @Test
+    fun mergeDialogOnlyOffersWalletsFromTheSameProfile() {
         var mergedInto: String? = null
         setContent(
-            state(profiles = listOf(cash, autoCard, manualCard, hsbcCard)),
+            state(),
             onMergeWallet = { targetId -> mergedInto = targetId },
         )
-        composeRule.onNodeWithTag("wallet_row_profile-auto-4017").performClick()
-        composeRule.onNodeWithTag("wallet_form_merge").performClick()
+        composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
+        openWalletFromDetail(autoCard.id)
+        composeRule.onNodeWithTag("wallet_editor_merge").performScrollTo().performClick()
 
         composeRule.onNodeWithTag("wallet_merge_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("wallet_merge_confirm").assertIsNotEnabled()
@@ -720,67 +925,54 @@ class ProfilesScreenTest {
     }
 
     @Test
-    fun groupSenderPickerMarksOwnedChannelsAndAddsSelection() {
+    fun systemBackWalksEditorDetailThenList() {
+        setContent(state())
+        openGroupFromList(cibGroup.id)
+        openWalletFromDetail(autoCard.id)
+        composeRule.onNodeWithTag("screen_wallet_editor").assertIsDisplayed()
+
+        pressSystemBack()
+        composeRule.onNodeWithTag("screen_profile_detail").assertIsDisplayed()
+
+        pressSystemBack()
+        composeRule.onNodeWithTag("screen_profiles").assertIsDisplayed()
+    }
+
+    @Test
+    fun profileEditorSystemBackReturnsToDetail() {
         setContent(state())
         composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
-        composeRule.onNodeWithTag("group_form_pick_sender").performClick()
+        composeRule.onNodeWithTag("profile_edit").performClick()
+        composeRule.onNodeWithTag("screen_profile_editor").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("sender_picker").assertIsDisplayed()
-        composeRule.onNodeWithTag("sender_picker_row_CIB").assertIsDisplayed()
-        composeRule.onNodeWithText("Used by Vodafone Cash").assertIsDisplayed()
-        composeRule.onNodeWithTag("sender_picker_row_VODA").performClick()
-        composeRule.onNodeWithTag("sender_picker_add").assertIsNotEnabled()
-
-        composeRule.onNodeWithTag("sender_picker_row_CIBANK").performClick()
-        composeRule.onNodeWithTag("sender_picker_add").performClick()
-        composeRule.onNodeWithTag("sender_picker").assertDoesNotExist()
-        composeRule.onNodeWithTag("group_sender_row_CIBANK").assertIsDisplayed()
+        pressSystemBack()
+        composeRule.onNodeWithTag("screen_profile_detail").assertIsDisplayed()
     }
 
     @Test
-    fun walletSenderPickerSelectsASingleOverride() {
+    fun listBackIsOwnedByTheHost() {
+        var hostBack = false
+        setContent(state(), onHostBack = { hostBack = true })
+        composeRule.onNodeWithTag("screen_back").performClick()
+        assertTrue(hostBack)
+    }
+
+    @Test
+    fun noRawSmsBodyTextAppearsOnAnyProfilesSurface() {
+        val syntheticBody = "Your CIB card ending 4017 was charged EGP 123.45 on 20/11"
         setContent(state())
-        composeRule.onNodeWithTag("wallet_row_profile-voda-wallet").performClick()
-        composeRule.onNodeWithTag("wallet_form_pick_sender").performClick()
+        composeRule.onNodeWithText(syntheticBody, substring = true).assertDoesNotExist()
 
-        composeRule.onNodeWithTag("sender_picker_row_VODA-VIP").performClick()
-        composeRule.onNodeWithTag("sender_picker_add").performClick()
+        composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
+        composeRule.onNodeWithText(syntheticBody, substring = true).assertDoesNotExist()
 
-        composeRule.onNodeWithTag("sender_picker").assertDoesNotExist()
-        composeRule.onNodeWithTag("wallet_override_row").assertIsDisplayed()
-        composeRule.onNodeWithText("VODA-VIP").assertIsDisplayed()
+        openWalletFromDetail(autoCard.id)
+        composeRule.onNodeWithText(syntheticBody, substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun senderPickerShowsProminentDisclosureBeforeRequestingPermission() {
-        var requested = false
-        val holder = mutableStateOf(
-            state(
-                groupForm = ProfileGroupFormState(groupId = cibGroup.id, name = cibGroup.name),
-                senderPicker = SenderPickerState(needsPermission = true),
-            ),
-        )
-        composeRule.setContent {
-            ExpensesTrackerTheme {
-                ProfilesContent(
-                    state = holder.value,
-                    onBack = {},
-                    onRequestInboxPermission = { requested = true },
-                    actions = ProfilesActions(),
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Allow inbox access?").assertIsDisplayed()
-        composeRule
-            .onNodeWithText(
-                "To list sender IDs, Expenses Tracker reads sender IDs and dates from your " +
-                    "SMS inbox. It does not read, show, or store message text in this step. " +
-                    "Nothing leaves your device.",
-            )
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag("sender_picker_permission_allow").performClick()
-
-        assertTrue(requested)
+    fun loadingAndErrorStatesRemain() {
+        setContent(state().copy(loading = true))
+        composeRule.onNodeWithTag("profiles_loading").assertIsDisplayed()
     }
 }

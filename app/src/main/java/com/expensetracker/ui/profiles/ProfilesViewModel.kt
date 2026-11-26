@@ -18,6 +18,7 @@ import com.expensetracker.data.repository.ProfileValidationError
 import com.expensetracker.data.repository.ProfileWriteResult
 import com.expensetracker.data.repository.ProfileGroupRepository
 import com.expensetracker.data.repository.ProfileSenderOverrideRepository
+import com.expensetracker.data.repository.ProfileUsageStore
 import com.expensetracker.di.IoDispatcher
 import com.expensetracker.domain.model.BankSender
 import com.expensetracker.domain.model.Profile
@@ -63,6 +64,7 @@ class ProfilesViewModel @Inject constructor(
     private val profileService: ProfileManagementService,
     private val groupService: ProfileGroupManagementService,
     private val transactionDao: TransactionDao,
+    private val usageStore: ProfileUsageStore,
     private val senderDirectory: SmsSenderDirectory,
     private val readPermissionChecker: ReadSmsPermissionChecker,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -74,21 +76,34 @@ class ProfilesViewModel @Inject constructor(
         val senders: List<BankSender>,
         val overrides: List<ProfileSenderOverride>,
         val unassignedCount: Int,
+        val usage: Map<String, Int> = emptyMap(),
     )
 
     private val _uiState = MutableStateFlow(ProfilesUiState())
     val uiState: StateFlow<ProfilesUiState> = _uiState.asStateFlow()
 
+    /**
+     * Set when [openEditProfile] arrives before the profile flow has loaded.
+     * Resolved once per snapshot; a stale id falls back to the profile detail,
+     * then to the list.
+     */
+    private var pendingDeepLinkProfileId: String? = null
+
     init {
         viewModelScope.launch {
             combine(
-                profileGroupRepository.observeGroups(),
-                profileRepository.observeProfiles(),
-                bankRepository.observeSenders(),
-                overrideRepository.observeAll(),
-                transactionDao.observeUnassignedProfileCount(),
-            ) { groups, profiles, senders, overrides, unassigned ->
-                Snapshot(groups, profiles, senders, overrides, unassigned)
+                combine(
+                    profileGroupRepository.observeGroups(),
+                    profileRepository.observeProfiles(),
+                    bankRepository.observeSenders(),
+                    overrideRepository.observeAll(),
+                    transactionDao.observeUnassignedProfileCount(),
+                ) { groups, profiles, senders, overrides, unassigned ->
+                    Snapshot(groups, profiles, senders, overrides, unassigned)
+                },
+                usageStore.observeUsage(),
+            ) { snapshot, usage ->
+                snapshot.copy(usage = usage)
             }
                 .flowOn(ioDispatcher)
                 .catch {
@@ -111,10 +126,52 @@ class ProfilesViewModel @Inject constructor(
                                 profiles = snapshot.profiles,
                                 senders = snapshot.senders,
                                 overrides = snapshot.overrides,
+                                usage = snapshot.usage,
                             ),
                         )
                     }
+                    resolvePendingDeepLink()
+                    reconcileRoute()
                 }
+        }
+    }
+
+    // ------------------------------------------------------------ navigation
+
+    /** List row tap: open the read-only profile detail surface. */
+    fun openGroupDetail(groupId: String) {
+        val state = _uiState.value
+        if (state.profileGroups.none { it.id == groupId }) return
+        _uiState.update { it.copy(route = ProfilesRoute.Detail(groupId)) }
+    }
+
+    /** Back inside the destination. The shell owns Back from the list. */
+    fun navigateBack() {
+        val state = _uiState.value
+        if (state.saving) return
+        when (val route = state.route) {
+            ProfilesRoute.List -> Unit
+
+            is ProfilesRoute.Detail ->
+                _uiState.update { it.copy(route = ProfilesRoute.List) }
+
+            is ProfilesRoute.ProfileEditor -> _uiState.update {
+                it.copy(
+                    groupForm = null,
+                    senderPicker = null,
+                    route = route.groupId
+                        ?.let { groupId -> ProfilesRoute.Detail(groupId) }
+                        ?: ProfilesRoute.List,
+                )
+            }
+
+            is ProfilesRoute.WalletEditor -> _uiState.update {
+                it.copy(
+                    walletForm = null,
+                    senderPicker = null,
+                    route = ProfilesRoute.Detail(route.groupId),
+                )
+            }
         }
     }
 
@@ -128,6 +185,7 @@ class ProfilesViewModel @Inject constructor(
                 ),
                 walletForm = null,
                 senderPicker = null,
+                route = ProfilesRoute.ProfileEditor(groupId = null),
             )
         }
     }
@@ -143,7 +201,8 @@ class ProfilesViewModel @Inject constructor(
                     groupId = group.id,
                     type = group.type,
                     name = group.name,
-                    senders = senders,
+                    // Keep the editor single-select even with legacy rows.
+                    senders = senders.take(1),
                     isCash = group.type == ProfileGroupType.CASH,
                     walletCount = wallets,
                     autoCreated = group.autoCreated,
@@ -151,14 +210,12 @@ class ProfilesViewModel @Inject constructor(
                 ),
                 walletForm = null,
                 senderPicker = null,
+                route = ProfilesRoute.ProfileEditor(groupId = group.id),
             )
         }
     }
 
-    fun closeGroupEditor() {
-        if (_uiState.value.saving) return
-        _uiState.update { it.copy(groupForm = null, senderPicker = null) }
-    }
+    fun closeGroupEditor() = navigateBack()
 
     fun setGroupName(value: String) = updateGroupForm { it.copy(name = value) }
 
@@ -168,6 +225,10 @@ class ProfilesViewModel @Inject constructor(
         it.copy(senderInput = value, senderError = null)
     }
 
+    /**
+     * Adds the one sender the profile may own. Adding another replaces it, so
+     * the form can never hold two; the service enforces the same rule.
+     */
     fun addGroupSender() {
         val form = _uiState.value.groupForm ?: return
         val raw = form.senderInput.trim()
@@ -176,10 +237,6 @@ class ProfilesViewModel @Inject constructor(
             return
         }
         val normalized = SeedData.normalizeSender(raw)
-        if (form.senders.any { SeedData.normalizeSender(it) == normalized }) {
-            setGroupSenderError("This sender ID is already in the list.")
-            return
-        }
         val targetBankId = _uiState.value.profileGroups
             .firstOrNull { it.id == form.groupId }
             ?.bankId
@@ -210,7 +267,7 @@ class ProfilesViewModel @Inject constructor(
         }
         updateGroupForm {
             it.copy(
-                senders = (it.senders + raw).sorted(),
+                senders = listOf(raw),
                 senderInput = "",
                 senderError = null,
             )
@@ -245,7 +302,14 @@ class ProfilesViewModel @Inject constructor(
                 }
                 when (result) {
                     is ProfileGroupWriteResult.Saved -> {
-                        _uiState.update { it.copy(saving = false, groupForm = null) }
+                        _uiState.update {
+                            it.copy(
+                                saving = false,
+                                groupForm = null,
+                                senderPicker = null,
+                                route = ProfilesRoute.Detail(result.group.id),
+                            )
+                        }
                     }
 
                     is ProfileGroupWriteResult.Invalid -> {
@@ -280,7 +344,14 @@ class ProfilesViewModel @Inject constructor(
             try {
                 when (val result = groupService.delete(groupId, Instant.now())) {
                     ProfileGroupDeleteResult.Deleted -> {
-                        _uiState.update { it.copy(saving = false, groupForm = null) }
+                        _uiState.update {
+                            it.copy(
+                                saving = false,
+                                groupForm = null,
+                                senderPicker = null,
+                                route = ProfilesRoute.List,
+                            )
+                        }
                     }
 
                     is ProfileGroupDeleteResult.Blocked -> {
@@ -345,12 +416,24 @@ class ProfilesViewModel @Inject constructor(
                 ),
                 groupForm = null,
                 senderPicker = null,
+                route = ProfilesRoute.WalletEditor(groupId = group.id, profileId = null),
             )
         }
     }
 
-    /** Backwards-compatible entry point used by AppRoot and notification deep links. */
-    fun openEditProfile(profileId: String) = openEditWallet(profileId)
+    /**
+     * Notification / invoice-setup deep link. Opens the wallet editor with the
+     * profile detail underneath. If the profile flow has not loaded yet the id
+     * is staged and resolved against the first snapshot; a removed wallet falls
+     * back to its detail, then to the list.
+     */
+    fun openEditProfile(profileId: String) {
+        if (_uiState.value.loading) {
+            pendingDeepLinkProfileId = profileId
+            return
+        }
+        resolveDeepLink(profileId)
+    }
 
     fun openEditWallet(profileId: String) {
         val state = _uiState.value
@@ -373,14 +456,15 @@ class ProfilesViewModel @Inject constructor(
                 ),
                 groupForm = null,
                 senderPicker = null,
+                route = ProfilesRoute.WalletEditor(
+                    groupId = group.id,
+                    profileId = profile.id,
+                ),
             )
         }
     }
 
-    fun closeWalletEditor() {
-        if (_uiState.value.saving) return
-        _uiState.update { it.copy(walletForm = null, senderPicker = null) }
-    }
+    fun closeWalletEditor() = navigateBack()
 
     fun setWalletName(value: String) = updateWalletForm { it.copy(name = value) }
 
@@ -474,7 +558,14 @@ class ProfilesViewModel @Inject constructor(
                 }
                 when (result) {
                     is ProfileWriteResult.Saved -> {
-                        _uiState.update { it.copy(saving = false, walletForm = null) }
+                        _uiState.update {
+                            it.copy(
+                                saving = false,
+                                walletForm = null,
+                                senderPicker = null,
+                                route = ProfilesRoute.Detail(form.groupId),
+                            )
+                        }
                     }
 
                     is ProfileWriteResult.Invalid -> {
@@ -509,7 +600,14 @@ class ProfilesViewModel @Inject constructor(
             try {
                 profileService.deleteToUnassigned(profileId, Instant.now())
                 if (profileRepository.findById(profileId) == null) {
-                    _uiState.update { it.copy(saving = false, walletForm = null) }
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            walletForm = null,
+                            senderPicker = null,
+                            route = ProfilesRoute.Detail(form.groupId),
+                        )
+                    }
                 } else {
                     _uiState.update {
                         it.copy(
@@ -544,7 +642,14 @@ class ProfilesViewModel @Inject constructor(
             try {
                 profileService.merge(sourceId, targetId, Instant.now())
                 if (profileRepository.findById(sourceId) == null) {
-                    _uiState.update { it.copy(saving = false, walletForm = null) }
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            walletForm = null,
+                            senderPicker = null,
+                            route = ProfilesRoute.Detail(form.groupId),
+                        )
+                    }
                 } else {
                     _uiState.update {
                         it.copy(
@@ -572,22 +677,30 @@ class ProfilesViewModel @Inject constructor(
 
     fun openGroupSenderPicker() {
         if (_uiState.value.groupForm == null) return
-        openSenderPicker(singleSelect = false)
+        // Profiles own exactly one sender, so the picker is single-select.
+        openSenderPicker(
+            singleSelect = true,
+            title = ProfilesText.PICKER_TITLE,
+        )
     }
 
     fun openWalletSenderPicker() {
         val form = _uiState.value.walletForm ?: return
         if (!form.supportsOverride) return
-        openSenderPicker(singleSelect = true)
+        openSenderPicker(
+            singleSelect = true,
+            title = ProfilesText.PICKER_OVERRIDE_TITLE,
+        )
     }
 
-    private fun openSenderPicker(singleSelect: Boolean) {
+    private fun openSenderPicker(singleSelect: Boolean, title: String) {
         if (_uiState.value.senderPicker != null) return
         val granted = readPermissionChecker.isGranted()
         _uiState.update {
             it.copy(
                 senderPicker = SenderPickerState(
                     singleSelect = singleSelect,
+                    title = title,
                     loading = false,
                     needsPermission = !granted,
                 ),
@@ -667,13 +780,28 @@ class ProfilesViewModel @Inject constructor(
         if (chosen.isEmpty()) return
 
         if (picker.singleSelect) {
-            val wallet = state.walletForm ?: return
+            val chosenAddress = chosen.first().address
+            if (state.walletForm != null) {
+                val wallet = state.walletForm
+                _uiState.update {
+                    it.copy(
+                        walletForm = wallet.copy(
+                            overrideSender = chosenAddress,
+                            overrideInput = "",
+                            overrideError = null,
+                        ),
+                        senderPicker = null,
+                    )
+                }
+                return
+            }
+            val group = state.groupForm ?: return
             _uiState.update {
                 it.copy(
-                    walletForm = wallet.copy(
-                        overrideSender = chosen.first().address,
-                        overrideInput = "",
-                        overrideError = null,
+                    groupForm = group.copy(
+                        senders = listOf(chosenAddress),
+                        senderInput = "",
+                        senderError = null,
                     ),
                     senderPicker = null,
                 )
@@ -797,7 +925,7 @@ class ProfilesViewModel @Inject constructor(
         }
         val targetBankId = targetGroup?.bankId
         val alreadyAdded = if (walletMode) {
-            walletForm?.overrideSender?.let { SeedData.normalizeSender(it) }?.let(::setOf)
+            walletForm.overrideSender?.let { SeedData.normalizeSender(it) }?.let(::setOf)
                 .orEmpty()
         } else {
             groupForm?.senders.orEmpty()
@@ -810,7 +938,7 @@ class ProfilesViewModel @Inject constructor(
         val ownerBySender = state.senders.associate { sender ->
             sender.normalizedSender to (
                 groupByBank[sender.bankId]?.name
-                    ?: if (sender.bankId == targetBankId) targetGroup?.name else null
+                    ?: if (sender.bankId == targetBankId) targetGroup.name else null
                 )
         }
         val overrideOwnerBySender = state.overrides.associate { override ->
@@ -840,6 +968,90 @@ class ProfilesViewModel @Inject constructor(
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * Resolves a staged deep link against the loaded snapshot. A missing
+     * wallet falls back to its profile detail, then the list.
+     */
+    private fun resolvePendingDeepLink() {
+        val pending = pendingDeepLinkProfileId ?: return
+        pendingDeepLinkProfileId = null
+        resolveDeepLink(pending)
+    }
+
+    private fun resolveDeepLink(profileId: String) {
+        val state = _uiState.value
+        val profile = state.profiles.firstOrNull { it.id == profileId }
+        if (profile != null) {
+            val group = state.profileGroups.firstOrNull { it.id == profile.groupId }
+            if (group != null) {
+                openEditWallet(profile.id)
+                return
+            }
+        }
+        if (state.profileGroups.any { it.id == profileId }) {
+            _uiState.update { it.copy(route = ProfilesRoute.Detail(profileId)) }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                route = ProfilesRoute.List,
+                groupForm = null,
+                walletForm = null,
+                senderPicker = null,
+            )
+        }
+    }
+
+    /** Drops a route whose group or form disappeared after a write. */
+    private fun reconcileRoute() {
+        val state = _uiState.value
+        val groupExists = { id: String -> state.profileGroups.any { it.id == id } }
+        when (val route = state.route) {
+            ProfilesRoute.List -> Unit
+
+            is ProfilesRoute.Detail -> {
+                if (!groupExists(route.groupId)) {
+                    _uiState.update { it.copy(route = ProfilesRoute.List) }
+                }
+            }
+
+            is ProfilesRoute.ProfileEditor -> {
+                val groupId = route.groupId
+                when {
+                    state.groupForm == null -> _uiState.update {
+                        it.copy(
+                            route = groupId
+                                ?.takeIf(groupExists)
+                                ?.let { id -> ProfilesRoute.Detail(id) }
+                                ?: ProfilesRoute.List,
+                        )
+                    }
+
+                    groupId != null && !groupExists(groupId) -> _uiState.update {
+                        it.copy(groupForm = null, route = ProfilesRoute.List)
+                    }
+                }
+            }
+
+            is ProfilesRoute.WalletEditor -> {
+                when {
+                    state.walletForm == null -> _uiState.update {
+                        it.copy(
+                            route = route.groupId
+                                .takeIf(groupExists)
+                                ?.let { id -> ProfilesRoute.Detail(id) }
+                                ?: ProfilesRoute.List,
+                        )
+                    }
+
+                    !groupExists(route.groupId) -> _uiState.update {
+                        it.copy(walletForm = null, route = ProfilesRoute.List)
+                    }
+                }
+            }
+        }
+    }
 
     private fun updateGroupForm(transform: (ProfileGroupFormState) -> ProfileGroupFormState) {
         _uiState.update { state ->
