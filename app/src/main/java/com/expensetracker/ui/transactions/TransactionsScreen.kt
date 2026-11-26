@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,14 +104,18 @@ fun TransactionsScreen(
     var editing by remember { mutableStateOf<TransactionListItem?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
+    var handledCreateSignal by rememberSaveable { mutableLongStateOf(0L) }
 
     // The ViewModel increments this only after the row and outbox row commit.
-    // Closing on the signal keeps the form open with inline errors when a
-    // validation or storage failure leaves the draft unsaved.
+    // Closing on a *new* signal keeps the form open with inline errors when a
+    // validation or storage failure leaves the draft unsaved, and keeps a
+    // half-written draft open across configuration changes.
     LaunchedEffect(state.createCompletedSignal) {
-        if (creating && state.createCompletedSignal > 0L) {
+        val signal = state.createCompletedSignal
+        if (creating && signal > handledCreateSignal) {
             creating = false
         }
+        handledCreateSignal = signal
     }
 
     val notice = state.notice

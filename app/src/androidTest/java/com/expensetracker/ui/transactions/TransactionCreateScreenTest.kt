@@ -22,6 +22,7 @@ import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -54,6 +55,7 @@ class TransactionCreateScreenTest {
         composeRule.onNodeWithTag("create_amount").performTextInput("450.75")
         composeRule.onNodeWithTag("create_merchant").performScrollTo().performTextInput("Corner Shop")
         composeRule.onNodeWithTag("create_notes").performScrollTo().performTextInput("Weekly shop")
+        hideKeyboard()
 
         composeRule.onNodeWithTag("create_category").performScrollTo().performClick()
         composeRule.onNodeWithTag("create_category_option_cat-groceries").performClick()
@@ -78,6 +80,7 @@ class TransactionCreateScreenTest {
         setScreen(onSave = { saved = it })
 
         composeRule.onNodeWithTag("create_amount").performTextInput("10")
+        hideKeyboard()
         composeRule.onNodeWithTag("create_category").performScrollTo().performClick()
         composeRule.onNodeWithTag("create_category_option_cat-custom").performClick()
         composeRule.onNodeWithTag("create_profile").performScrollTo().performClick()
@@ -96,6 +99,7 @@ class TransactionCreateScreenTest {
         setScreen(onSave = { saved = it })
 
         composeRule.onNodeWithTag("create_amount").performTextInput("10")
+        hideKeyboard()
         composeRule.onNodeWithTag("create_category").performScrollTo().performClick()
         composeRule.onNodeWithTag("create_category_option_cat-groceries").performClick()
         composeRule.onNodeWithTag("create_profile").performScrollTo().performClick()
@@ -126,6 +130,7 @@ class TransactionCreateScreenTest {
         composeRule.onNodeWithTag("create_amount").performTextInput("10")
         composeRule.onNodeWithTag("create_currency").performTextClearance()
         composeRule.onNodeWithTag("create_currency").performTextInput("XYZQ")
+        hideKeyboard()
         composeRule.onNodeWithTag("create_category").performScrollTo().performClick()
         composeRule.onNodeWithTag("create_category_option_cat-groceries").performClick()
         composeRule.onNodeWithTag("create_save").performClick()
@@ -182,6 +187,12 @@ class TransactionCreateScreenTest {
                 )
             }
         }
+    }
+
+    /** Picker taps must not be swallowed by an open IME. */
+    private fun hideKeyboard() {
+        closeSoftKeyboard()
+        composeRule.waitForIdle()
     }
 
     private fun options(): TransactionEditorOptions = TransactionEditorOptions(
