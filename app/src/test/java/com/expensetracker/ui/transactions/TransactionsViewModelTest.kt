@@ -1,7 +1,13 @@
 package com.expensetracker.ui.transactions
 
+import com.expensetracker.data.repository.ReviewDetail
+import com.expensetracker.data.repository.ReviewQueueEntry
+import com.expensetracker.data.repository.ReviewQueueStore
 import com.expensetracker.data.repository.TransactionEditor
 import com.expensetracker.data.repository.TransactionFeedStore
+import com.expensetracker.data.repository.TransactionFilterOption
+import com.expensetracker.data.repository.TransactionFilterOptions
+import com.expensetracker.data.repository.TransactionFilterOptionsStore
 import com.expensetracker.data.sync.SyncScheduler
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
@@ -9,9 +15,11 @@ import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
+import com.expensetracker.domain.model.InvoicePeriod
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
+import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionEdit
@@ -45,18 +53,24 @@ class TransactionsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var feedStore: FakeTransactionFeedStore
+    private lateinit var filterOptionsStore: FakeFilterOptionsStore
+    private lateinit var reviewQueueStore: FakeReviewQueueStore
     private lateinit var editor: FakeTransactionEditor
     private lateinit var syncScheduler: FakeSyncScheduler
 
     @Before
     fun setUp() {
         feedStore = FakeTransactionFeedStore()
+        filterOptionsStore = FakeFilterOptionsStore()
+        reviewQueueStore = FakeReviewQueueStore()
         editor = FakeTransactionEditor()
         syncScheduler = FakeSyncScheduler()
     }
 
     private fun createViewModel(): TransactionsViewModel = TransactionsViewModel(
         feedStore = feedStore,
+        filterOptionsStore = filterOptionsStore,
+        reviewQueueStore = reviewQueueStore,
         editor = editor,
         syncScheduler = syncScheduler,
         ioDispatcher = mainDispatcherRule.testDispatcher,
@@ -133,6 +147,175 @@ class TransactionsViewModelTest {
             assertEquals(listOf("HSBC"), state.items.map { it.transaction.bankId })
             assertEquals(1, state.totalCount)
             assertEquals(TransactionsViewModel.PAGE_SIZE, feedStore.requestedLimits.last())
+        }
+
+    @Test
+    fun selectingAProfileFiltersInSql() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            feedStore.items.value = listOf(
+                item(profileId = "profile-cib"),
+                item(profileId = "profile-hsbc"),
+                item(profileId = null),
+            )
+            val viewModel = loadedViewModel()
+
+            viewModel.selectProfile(ProfileFilter.Selected("profile-cib"))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(ProfileFilter.Selected("profile-cib"), state.filter.profile)
+            assertEquals(listOf("profile-cib"), state.items.map { it.transaction.profileId })
+            assertEquals(1, state.totalCount)
+            assertTrue(state.isFiltered)
+            assertEquals(TransactionsViewModel.PAGE_SIZE, feedStore.requestedLimits.last())
+        }
+
+    @Test
+    fun unassignedProfileIsAFirstClassFilter() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            feedStore.items.value = listOf(
+                item(profileId = "profile-cib"),
+                item(profileId = null),
+                item(profileId = null),
+            )
+            val viewModel = loadedViewModel()
+
+            viewModel.selectProfile(ProfileFilter.Unassigned)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(ProfileFilter.Unassigned, state.filter.profile)
+            assertEquals(2, state.items.size)
+            assertTrue(state.items.all { it.transaction.profileId == null })
+        }
+
+    @Test
+    fun selectingACategoryFiltersInSql() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            feedStore.items.value = listOf(
+                item(categoryId = "cat-shopping"),
+                item(categoryId = "cat-dining"),
+                item(categoryId = null),
+            )
+            val viewModel = loadedViewModel()
+
+            viewModel.selectCategory("cat-dining")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals("cat-dining", state.filter.categoryId)
+            assertEquals(listOf("cat-dining"), state.items.map { it.transaction.categoryId })
+            assertTrue(state.isFiltered)
+        }
+
+    @Test
+    fun profileCategoryAndBankCombineIntoOneSqlFilter() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            feedStore.items.value = listOf(
+                item(bankId = "CIB", profileId = "p1", categoryId = "c1"),
+                item(bankId = "CIB", profileId = "p1", categoryId = "c2"),
+                item(bankId = "HSBC", profileId = "p1", categoryId = "c1"),
+                item(bankId = "CIB", profileId = "p2", categoryId = "c1"),
+            )
+            val viewModel = loadedViewModel()
+
+            viewModel.selectBank("CIB")
+            viewModel.selectProfile(ProfileFilter.Selected("p1"))
+            viewModel.selectCategory("c1")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(1, state.items.size)
+            assertEquals(1, state.totalCount)
+            assertEquals("p1", state.items.single().transaction.profileId)
+            assertEquals("c1", state.items.single().transaction.categoryId)
+        }
+
+    @Test
+    fun reviewCountDrivesTheBannerAndHidesAtZero() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            reviewQueueStore.count.value = 3
+
+            val viewModel = loadedViewModel()
+            assertEquals(3, viewModel.uiState.value.pendingReviewCount)
+            assertTrue(viewModel.uiState.value.showReviewBanner)
+
+            reviewQueueStore.count.value = 0
+            advanceUntilIdle()
+
+            assertEquals(0, viewModel.uiState.value.pendingReviewCount)
+            assertFalse(viewModel.uiState.value.showReviewBanner)
+        }
+
+    @Test
+    fun filterOptionsAreCollectedFromTheStore() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            filterOptionsStore.options.value = TransactionFilterOptions(
+                banks = listOf(TransactionFilterOption("CIB", "CIB")),
+                profiles = listOf(TransactionFilterOption("p1", "CIB 4017")),
+                categories = listOf(TransactionFilterOption("c1", "Shopping")),
+            )
+
+            val state = loadedViewModel().uiState.value
+
+            assertEquals(listOf("CIB"), state.filterOptions.banks.map { it.id })
+            assertEquals("CIB 4017", state.filterOptions.profiles.single().label)
+            assertEquals("Shopping", state.filterOptions.categories.single().label)
+        }
+
+    @Test
+    fun invoicePeriodHookAppliesConcreteBillingDates() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            feedStore.items.value = listOf(
+                item(occurredOn = LocalDate.of(2026, 10, 25), profileId = "p1"),
+                item(occurredOn = LocalDate.of(2026, 11, 10), profileId = "p1"),
+                item(occurredOn = LocalDate.of(2026, 11, 25), profileId = "p1"),
+            )
+            val viewModel = loadedViewModel()
+            val period = InvoicePeriod(
+                profileId = "p1",
+                label = "21 Oct - 20 Nov",
+                from = LocalDate.of(2026, 10, 21),
+                toInclusive = LocalDate.of(2026, 11, 20),
+            )
+
+            viewModel.selectProfile(ProfileFilter.Selected("p1"))
+            viewModel.selectInvoicePeriod(period)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(period, state.filter.invoicePeriod)
+            assertEquals(LocalDate.of(2026, 10, 21), state.filter.effectiveFrom)
+            assertEquals(LocalDate.of(2026, 11, 20), state.filter.effectiveToInclusive)
+            assertEquals(2, state.items.size)
+            assertTrue(state.isFiltered)
+
+            viewModel.selectInvoicePeriod(null)
+            advanceUntilIdle()
+            assertEquals(null, viewModel.uiState.value.filter.invoicePeriod)
+        }
+
+    @Test
+    fun clearingFiltersResetsProfileCategoryAndInvoiceState() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            viewModel.selectProfile(ProfileFilter.Unassigned)
+            viewModel.selectCategory("c1")
+            viewModel.selectDatePreset(
+                preset = DateRangePreset.THIS_MONTH,
+                today = LocalDate.of(2026, 11, 25),
+            )
+            advanceUntilIdle()
+
+            viewModel.clearFilters()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(ProfileFilter.All, state.filter.profile)
+            assertNull(state.filter.categoryId)
+            assertNull(state.filter.from)
+            assertNull(state.filter.invoicePeriod)
+            assertFalse(state.isFiltered)
         }
 
     @Test
@@ -289,11 +472,14 @@ class TransactionsViewModelTest {
     private fun item(
         bankId: String = "CIB",
         occurredOn: LocalDate = LocalDate.of(2026, 11, 25),
+        profileId: String? = null,
+        categoryId: String? = null,
     ): TransactionListItem = TransactionListItem(
         transaction = Transaction(
             id = UUID.randomUUID(),
             rawSmsId = 1L,
             bankId = bankId,
+            profileId = profileId,
             occurredAt = occurredOn.atTime(9, 2).toInstant(java.time.ZoneOffset.UTC),
             occurredOn = occurredOn,
             occurredTime = LocalTime.of(11, 2),
@@ -305,6 +491,7 @@ class TransactionsViewModelTest {
             merchant = "Flash Technolog",
             merchantNormalized = "FLASH TECHNOLOG",
             category = Category.SHOPPING,
+            categoryId = categoryId,
             channel = Channel.CARD,
             instrumentType = InstrumentType.CREDIT_CARD,
             instrumentLast4 = "4017",
@@ -341,17 +528,46 @@ private class FakeTransactionFeedStore : TransactionFeedStore {
         requestedFilters += filter
         requestedLimits += limit
         return items.map { all ->
-            all.filter { filter.matches(it.transaction.bankId, it.transaction.occurredOn) }
-                .take(limit)
+            all.filter {
+                filter.matches(
+                    bankId = it.transaction.bankId,
+                    profileId = it.transaction.profileId,
+                    categoryId = it.transaction.categoryId,
+                    occurredOn = it.transaction.occurredOn,
+                )
+            }.take(limit)
         }
     }
 
     override fun observeTransactionCount(filter: TransactionFilter): Flow<Int> =
         items.map { all ->
-            all.count { filter.matches(it.transaction.bankId, it.transaction.occurredOn) }
+            all.count {
+                filter.matches(
+                    bankId = it.transaction.bankId,
+                    profileId = it.transaction.profileId,
+                    categoryId = it.transaction.categoryId,
+                    occurredOn = it.transaction.occurredOn,
+                )
+            }
         }
 
     override fun observeBankIds(): Flow<List<String>> = bankIds
+}
+
+private class FakeFilterOptionsStore : TransactionFilterOptionsStore {
+    val options = MutableStateFlow(TransactionFilterOptions())
+
+    override fun observeOptions(): Flow<TransactionFilterOptions> = options
+}
+
+private class FakeReviewQueueStore : ReviewQueueStore {
+    val count = MutableStateFlow(0)
+
+    override fun observeQueue(): Flow<List<ReviewQueueEntry>> = MutableStateFlow(emptyList())
+
+    override fun observeCount(): Flow<Int> = count
+
+    override suspend fun loadDetail(reviewItemId: String): ReviewDetail? = null
 }
 
 private class FakeTransactionEditor : TransactionEditor {

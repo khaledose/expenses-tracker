@@ -1,0 +1,226 @@
+package com.expensetracker.ui.transactions
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.expensetracker.data.repository.TransactionFilterOption
+import com.expensetracker.data.repository.TransactionFilterOptions
+import com.expensetracker.domain.model.Category
+import com.expensetracker.domain.model.Channel
+import com.expensetracker.domain.model.Direction
+import com.expensetracker.domain.model.InstrumentType
+import com.expensetracker.domain.model.OutboxState
+import com.expensetracker.domain.model.ParseStatus
+import com.expensetracker.domain.model.ParserMode
+import com.expensetracker.domain.model.ProfileFilter
+import com.expensetracker.domain.model.TimePrecision
+import com.expensetracker.domain.model.Transaction
+import com.expensetracker.domain.model.TransactionFilter
+import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionOrigin
+import com.expensetracker.ui.theme.ExpensesTrackerTheme
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.util.UUID
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Captures light/dark/font-scale-1.3 evidence for the Transactions feed (with
+ * the Needs Review banner) and the filter sheet. Uses a device screenshot so
+ * the modal sheet's separate window is included, then writes PNGs to the app's
+ * external files directory for the validation script to pull.
+ */
+class TransactionsScreenshotTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private data class Shot(
+        val sheet: Boolean,
+        val dark: Boolean,
+        val fontScale: Float,
+    )
+
+    private val config = mutableStateOf(Shot(sheet = false, dark = false, fontScale = 1f))
+
+    @Test
+    fun capturesFeedAndFilterSheetInLightDarkAndLargeFont() {
+        composeRule.setContent {
+            val shot = config.value
+            ExpensesTrackerTheme(darkTheme = shot.dark) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = LocalDensity.current.density,
+                        fontScale = shot.fontScale,
+                    ),
+                ) {
+                    if (shot.sheet) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                        ) {
+                            TransactionFilterSheetContent(
+                                state = state(),
+                                actions = TransactionsActions(),
+                                onDone = {},
+                            )
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            TransactionsContent(
+                                state = state(),
+                                actions = TransactionsActions(),
+                                snackbarHostState = remember { SnackbarHostState() },
+                                onEdit = {},
+                                onOpenReviewQueue = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        capture("feed_light.png", Shot(sheet = false, dark = false, fontScale = 1f))
+        capture("feed_dark.png", Shot(sheet = false, dark = true, fontScale = 1f))
+        capture("feed_font1.3.png", Shot(sheet = false, dark = false, fontScale = 1.3f))
+        capture("filter_sheet_light.png", Shot(sheet = true, dark = false, fontScale = 1f))
+        capture("filter_sheet_dark.png", Shot(sheet = true, dark = true, fontScale = 1f))
+        capture("filter_sheet_font1.3.png", Shot(sheet = true, dark = false, fontScale = 1.3f))
+    }
+
+    private fun capture(name: String, shot: Shot) {
+        config.value = shot
+        composeRule.waitForIdle()
+        val bitmap: Bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        val directory = File(
+            InstrumentationRegistry.getInstrumentation()
+                .targetContext
+                .getExternalFilesDir(null),
+            "transaction-screens",
+        ).apply { mkdirs() }
+        val file = File(directory, name)
+        file.outputStream().use { output ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        }
+        assertTrue("Missing screenshot $name", file.length() > 0L)
+    }
+
+    private fun state(): TransactionsUiState {
+        val items = listOf(
+            item(
+                merchant = "Flash Technolog",
+                profileName = "CIB 4017",
+                categoryName = "Shopping",
+                date = LocalDate.of(2026, 11, 25),
+            ),
+            item(
+                merchant = null,
+                category = Category.DINING,
+                profileName = "HSBC 8801",
+                categoryName = "Dining",
+                date = LocalDate.of(2026, 11, 25),
+            ),
+            item(
+                merchant = "Uber",
+                profileName = "Cash",
+                categoryName = "Transport",
+                origin = TransactionOrigin.MANUAL,
+                bankId = null,
+                date = LocalDate.of(2026, 11, 24),
+            ),
+        )
+        return TransactionsUiState(
+            items = items,
+            feed = TransactionFeedFormatter.build(items, today = LocalDate.of(2026, 11, 25)),
+            totalCount = items.size,
+            loading = false,
+            filterOptions = TransactionFilterOptions(
+                banks = listOf(TransactionFilterOption("CIB", "CIB")),
+                profiles = listOf(
+                    TransactionFilterOption("profile-cib", "CIB 4017"),
+                    TransactionFilterOption("profile-hsbc", "HSBC 8801"),
+                ),
+                categories = listOf(
+                    TransactionFilterOption("cat-shopping", "Shopping"),
+                    TransactionFilterOption("cat-dining", "Dining"),
+                ),
+            ),
+            filter = TransactionFilter(profile = ProfileFilter.All),
+            pendingReviewCount = 2,
+        )
+    }
+
+    private fun item(
+        merchant: String?,
+        category: Category = Category.SHOPPING,
+        profileName: String?,
+        categoryName: String?,
+        origin: TransactionOrigin = TransactionOrigin.SMS,
+        bankId: String? = "CIB",
+        date: LocalDate,
+    ): TransactionListItem = TransactionListItem(
+        transaction = Transaction(
+            id = UUID.randomUUID(),
+            rawSmsId = if (origin == TransactionOrigin.SMS) 1L else null,
+            bankId = bankId,
+            occurredAt = date.atTime(9, 2).atZone(TransactionFilter.BANK_LOCAL_ZONE).toInstant(),
+            occurredOn = date,
+            occurredTime = LocalTime.of(11, 2),
+            timePrecision = TimePrecision.EXACT,
+            receivedAt = Instant.parse("2026-11-25T09:05:00Z"),
+            amountMinor = 8721,
+            currency = "EGP",
+            direction = Direction.DEBIT,
+            merchant = merchant,
+            merchantNormalized = merchant?.uppercase(),
+            category = category,
+            channel = Channel.CARD,
+            instrumentType = InstrumentType.CREDIT_CARD,
+            instrumentLast4 = "4017",
+            reference = null,
+            parseStatus = ParseStatus.PARSED,
+            confidence = 0.9,
+            parserMode = ParserMode.RULES,
+            parserVersion = "rules-1",
+            llmProvider = null,
+            llmModel = null,
+            promptVersion = null,
+            serverId = null,
+            origin = origin,
+            notes = null,
+            createdAt = Instant.parse("2026-11-25T09:05:00Z"),
+            updatedAt = Instant.parse("2026-11-25T09:05:00Z"),
+        ),
+        sender = bankId,
+        syncState = OutboxState.SYNCED,
+        syncAttemptCount = 0,
+        syncLastError = null,
+        syncNextAttemptAt = null,
+        profileName = profileName,
+        categoryName = categoryName,
+    )
+}

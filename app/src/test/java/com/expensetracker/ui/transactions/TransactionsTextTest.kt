@@ -10,6 +10,7 @@ import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionOrigin
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -185,16 +186,68 @@ class TransactionsTextTest {
         assertEquals("Account", TransactionsText.instrumentTypeLabel(InstrumentType.ACCOUNT))
     }
 
+    @Test
+    fun joinedNamesAndOriginShapeTheRowDetail() {
+        assertEquals(
+            "Shopping · CIB 4017 · SMS",
+            TransactionsText.feedDetail(item(profileName = "CIB 4017")),
+        )
+        assertEquals(
+            "Groceries · Cash · Manual",
+            TransactionsText.feedDetail(
+                item(
+                    profileName = "Cash",
+                    categoryName = "Groceries",
+                    origin = TransactionOrigin.MANUAL,
+                ),
+            ),
+        )
+        assertEquals("Unassigned", TransactionsText.profileLabel(null))
+        assertEquals("Unassigned", TransactionsText.profileLabel("  "))
+        assertEquals("Cash", TransactionsText.profileLabel("Cash"))
+    }
+
+    @Test
+    fun originLabelsAreExplicit() {
+        assertEquals("SMS", TransactionsText.originLabel(TransactionOrigin.SMS))
+        assertEquals("Manual", TransactionsText.originLabel(TransactionOrigin.MANUAL))
+    }
+
+    @Test
+    fun reviewBannerCopyIsOneLineAndCountAware() {
+        assertEquals("", TransactionsText.reviewBannerLabel(0))
+        assertEquals("1 message needs review", TransactionsText.reviewBannerLabel(1))
+        assertEquals("3 messages need review", TransactionsText.reviewBannerLabel(3))
+    }
+
+    @Test
+    fun filterChipLabelsNameTheirSection() {
+        assertEquals("Profile: Unassigned", TransactionsText.profileChipLabel(null))
+        assertEquals("Profile: CIB 4017", TransactionsText.profileChipLabel("CIB 4017"))
+        assertEquals("Category: Shopping", TransactionsText.categoryChipLabel("Shopping"))
+        assertEquals("Category", TransactionsText.categoryChipLabel(null))
+        assertEquals("Bank: CIB", TransactionsText.bankChipLabel("CIB"))
+        assertEquals(
+            "Invoice period: 21 Oct - 20 Nov",
+            TransactionsText.invoiceChipLabel("21 Oct - 20 Nov"),
+        )
+    }
+
     private fun item(
         transaction: Transaction = baseTransaction(),
         syncState: OutboxState? = OutboxState.PENDING,
+        profileName: String? = null,
+        categoryName: String? = null,
+        origin: TransactionOrigin = TransactionOrigin.SMS,
     ): TransactionListItem = TransactionListItem(
-        transaction = transaction,
+        transaction = transaction.copy(origin = origin),
         sender = "CIB",
         syncState = syncState,
         syncAttemptCount = 0,
         syncLastError = null,
         syncNextAttemptAt = null,
+        profileName = profileName,
+        categoryName = categoryName,
     )
 
     private fun baseTransaction(): Transaction = Transaction(

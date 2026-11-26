@@ -12,6 +12,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,10 +25,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.expensetracker.R
+import com.expensetracker.notifications.NotificationDestination
+import com.expensetracker.notifications.NotificationTarget
 import com.expensetracker.ui.budgets.BudgetsScreen
 import com.expensetracker.ui.budgets.BudgetsViewModel
 import com.expensetracker.ui.components.PlaceholderScreen
 import com.expensetracker.ui.dashboard.DashboardScreen
+import com.expensetracker.ui.review.ReviewDetailViewModel
+import com.expensetracker.ui.review.ReviewQueueViewModel
 import com.expensetracker.ui.settings.SettingsDestination
 import com.expensetracker.ui.settings.SettingsHubScreen
 import com.expensetracker.ui.settings.SettingsScreen
@@ -78,22 +83,52 @@ private val SettingsRouteSaver: Saver<SettingsRoute, String> = Saver(
 )
 
 /**
+ * What the shell hands the Transactions surface: the one-shot review deep link
+ * and a reset counter that increments when the user re-selects the current tab.
+ */
+data class TransactionsEntryPoint(
+    val reviewItemId: String? = null,
+    val resetSignal: Int = 0,
+)
+
+/**
  * The app shell. Keeps the four top-level surfaces under one Scaffold and owns
  * the dock selection plus the Settings back stack, so no navigation library is
  * required. Each destination keeps its own saved state, and Back unwinds the
  * Settings stack before leaving the selected tab.
+ *
+ * Review notification taps arrive as [notificationTarget] and are routed to the
+ * Transactions review detail by the surface that owns that back stack. Other
+ * destinations (budget, invoice, new card) are T14/T16 hooks: the shell already
+ * has the target, but no surface claims it yet.
  */
 @Composable
 fun AppRoot(
     settingsViewModel: SettingsViewModel,
     transactionsViewModel: TransactionsViewModel,
     budgetsViewModel: BudgetsViewModel,
+    reviewQueueViewModel: ReviewQueueViewModel,
+    reviewDetailViewModel: ReviewDetailViewModel,
+    notificationTarget: NotificationTarget? = null,
+    onNotificationTargetConsumed: () -> Unit = {},
 ) {
+    val reviewItemId = notificationTarget
+        ?.takeIf { target ->
+            target.destination == NotificationDestination.REVIEW ||
+                target.destination == NotificationDestination.REVIEW_FAILURE
+        }
+        ?.entityId
+
     AppShell(
-        transactionsContent = { modifier, onOpenSettings ->
+        transactionsContent = { modifier, entryPoint, onOpenSettings ->
             TransactionsScreen(
                 viewModel = transactionsViewModel,
+                reviewQueueViewModel = reviewQueueViewModel,
+                reviewDetailViewModel = reviewDetailViewModel,
                 modifier = modifier,
+                initialReviewItemId = entryPoint.reviewItemId,
+                onInitialReviewConsumed = onNotificationTargetConsumed,
+                resetSignal = entryPoint.resetSignal,
                 onOpenSettings = onOpenSettings,
             )
         },
@@ -110,6 +145,7 @@ fun AppRoot(
                 onBack = onBack,
             )
         },
+        notificationReviewItemId = reviewItemId,
     )
 }
 
@@ -120,7 +156,11 @@ fun AppRoot(
  */
 @Composable
 internal fun AppShell(
-    transactionsContent: @Composable (Modifier, onOpenSettings: () -> Unit) -> Unit,
+    transactionsContent: @Composable (
+        Modifier,
+        TransactionsEntryPoint,
+        onOpenSettings: () -> Unit,
+    ) -> Unit,
     parserContent: @Composable (Modifier, onBack: () -> Unit) -> Unit,
     budgetsContent: @Composable (Modifier) -> Unit = { modifier ->
         // Shell tests and previews without a Budgets ViewModel still get the
@@ -132,22 +172,35 @@ internal fun AppShell(
             modifier = modifier,
         )
     },
+    notificationReviewItemId: String? = null,
     startDestination: AppDestination = AppDestination.TRANSACTIONS,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(startDestination.ordinal) }
     var settingsRoute by rememberSaveable(stateSaver = SettingsRouteSaver) {
         mutableStateOf<SettingsRoute>(SettingsRoute.Root)
     }
+    var transactionsResetSignal by rememberSaveable { mutableIntStateOf(0) }
     val destinations = AppDestination.entries
     val current = destinations[selectedIndex.coerceIn(0, destinations.lastIndex)]
     val hasSettingsSubpage =
         current == AppDestination.SETTINGS && settingsRoute is SettingsRoute.Subpage
 
+    // A review notification must land on the Transactions tab even when the
+    // user was elsewhere; the surface then opens its detail route.
+    LaunchedEffect(notificationReviewItemId) {
+        if (notificationReviewItemId != null) {
+            selectedIndex = AppDestination.TRANSACTIONS.ordinal
+        }
+    }
+
     fun select(destination: AppDestination) {
         if (destination == current) {
             // Re-selecting the current destination returns it to its root.
-            if (destination == AppDestination.SETTINGS) {
-                settingsRoute = SettingsRoute.Root
+            when (destination) {
+                AppDestination.SETTINGS -> settingsRoute = SettingsRoute.Root
+                // The feed itself is the root; this pops review queue/detail.
+                AppDestination.TRANSACTIONS -> transactionsResetSignal += 1
+                else -> Unit
             }
         } else {
             selectedIndex = destination.ordinal
@@ -206,7 +259,13 @@ internal fun AppShell(
             when (current) {
                 AppDestination.DASHBOARD -> DashboardScreen(contentModifier)
 
-                AppDestination.TRANSACTIONS -> transactionsContent(contentModifier) {
+                AppDestination.TRANSACTIONS -> transactionsContent(
+                    contentModifier,
+                    TransactionsEntryPoint(
+                        reviewItemId = notificationReviewItemId,
+                        resetSignal = transactionsResetSignal,
+                    ),
+                ) {
                     select(AppDestination.SETTINGS)
                 }
 

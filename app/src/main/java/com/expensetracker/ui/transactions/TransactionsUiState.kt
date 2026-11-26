@@ -1,7 +1,9 @@
 package com.expensetracker.ui.transactions
 
+import com.expensetracker.data.repository.TransactionFilterOptions
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
+import com.expensetracker.domain.model.InvoicePeriod
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
 
@@ -23,10 +25,18 @@ data class TransactionsUiState(
     val totalCount: Int = 0,
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
-    val bankIds: List<String> = emptyList(),
+    /** Live filter choices from repositories; never hard-coded. */
+    val filterOptions: TransactionFilterOptions = TransactionFilterOptions(),
     val filter: TransactionFilter = TransactionFilter.ALL,
     val preset: DateRangePreset = DateRangePreset.ALL_TIME,
     val customRange: DateRange = DateRange(null, null),
+    /** Pending review items; drives the Needs Review banner. */
+    val pendingReviewCount: Int = 0,
+    /**
+     * T14 hook. The billing module will populate invoice windows once a credit
+     * profile has closing/due days; until then the sheet hides the section.
+     */
+    val availableInvoicePeriods: List<InvoicePeriod> = emptyList(),
     val syncBusy: Boolean = false,
     val savingEdit: Boolean = false,
     val notice: TransactionsNotice? = null,
@@ -34,6 +44,7 @@ data class TransactionsUiState(
     /** Total matching rows not yet in [items]. */
     val hasMore: Boolean get() = items.size < totalCount
 
-    val isFiltered: Boolean
-        get() = filter.bankId != null || filter.hasDateRange
+    val isFiltered: Boolean get() = filter.isActive
+
+    val showReviewBanner: Boolean get() = pendingReviewCount > 0
 }

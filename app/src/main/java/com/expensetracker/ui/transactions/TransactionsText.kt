@@ -7,6 +7,7 @@ import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionOrigin
 import com.expensetracker.domain.parse.CurrencyCodes
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -40,11 +41,14 @@ object TransactionsText {
     const val EMPTY_TITLE = "No transactions yet"
     const val EMPTY_MESSAGE = "CIB and HSBC messages appear here automatically."
     const val EMPTY_FILTERED_TITLE = "No matching transactions"
-    const val EMPTY_FILTERED_MESSAGE = "Try a different bank or date range."
+    const val EMPTY_FILTERED_MESSAGE = "Try a different profile, category, bank, or date range."
     const val OPEN_SETTINGS = "Open settings"
 
     const val FILTERS_TITLE = "Filters"
     const val ALL_BANKS = "All banks"
+    const val ALL_PROFILES = "All profiles"
+    const val ALL_CATEGORIES = "All categories"
+    const val UNASSIGNED = "Unassigned"
     const val ALL_TIME = "All time"
     const val THIS_MONTH = "This month"
     const val LAST_30_DAYS = "Last 30 days"
@@ -55,13 +59,23 @@ object TransactionsText {
     const val CLEAR_SHORT = "Clear"
     const val DONE = "Done"
     const val BANK_SECTION = "Bank"
+    const val PROFILE_SECTION = "Profile"
+    const val CATEGORY_SECTION = "Category"
     const val PERIOD_SECTION = "Period"
+    const val INVOICE_SECTION = "Invoice period"
+    const val INVOICE_SECTION_SUPPORTING = "Available after a credit profile has billing days."
     const val FILTER_ACTION = "Filters"
     const val FILTER_ACTION_ACTIVE = "Filters, active"
     const val SYNC_NOW = "Sync now"
     const val EDIT_TRANSACTION = "Edit transaction"
     const val REMOVE_BANK_FILTER = "Remove bank filter"
+    const val REMOVE_PROFILE_FILTER = "Remove profile filter"
+    const val REMOVE_CATEGORY_FILTER = "Remove category filter"
     const val REMOVE_DATE_FILTER = "Remove date filter"
+    const val REMOVE_INVOICE_FILTER = "Remove invoice period filter"
+    const val REVIEW_BANNER_ACTION = "Open the review queue"
+    const val ORIGIN_SMS = "SMS"
+    const val ORIGIN_MANUAL = "Manual"
 
     private val DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.US)
     private val DATE_ONLY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
@@ -70,12 +84,26 @@ object TransactionsText {
 
     fun merchantOrCategory(item: TransactionListItem): String =
         item.transaction.merchant?.takeIf { it.isNotBlank() }
+            ?: categoryLabel(item)
+
+    /** Joined category name when available, else the parser-enum vocabulary. */
+    fun categoryLabel(item: TransactionListItem): String =
+        item.categoryName?.takeIf { it.isNotBlank() }
             ?: categoryLabel(item.transaction.category)
 
     fun categoryLabel(category: Category): String = category.name
         .split('_')
         .joinToString(" ") { word -> word.lowercase(Locale.US) }
         .replaceFirstChar { it.uppercase(Locale.US) }
+
+    /** "Unassigned" is a real label, never a blank cell. */
+    fun profileLabel(name: String?): String =
+        name?.takeIf { it.isNotBlank() } ?: UNASSIGNED
+
+    fun originLabel(origin: TransactionOrigin): String = when (origin) {
+        TransactionOrigin.SMS -> ORIGIN_SMS
+        TransactionOrigin.MANUAL -> ORIGIN_MANUAL
+    }
 
     fun directionLabel(direction: Direction): String = when (direction) {
         Direction.DEBIT -> "Debit"
@@ -187,9 +215,28 @@ object TransactionsText {
         return if (precision == TimePrecision.EXACT) formatted else "~$formatted"
     }
 
-    /** Supporting line on a feed row: "Category · Instrument". */
-    fun feedDetail(item: TransactionListItem): String =
-        "${categoryLabel(item.transaction.category)} · ${instrument(item)}"
+    /** Supporting line on a feed row: "Category · Profile · Origin". */
+    fun feedDetail(item: TransactionListItem): String = listOf(
+        categoryLabel(item),
+        profileLabel(item.profileName),
+        originLabel(item.transaction.origin),
+    ).joinToString(" · ")
+
+    /** One-line review banner copy, singular/plural. */
+    fun reviewBannerLabel(count: Int): String = when {
+        count <= 0 -> ""
+        count == 1 -> "1 message needs review"
+        else -> "$count messages need review"
+    }
+
+    fun profileChipLabel(name: String?): String = "Profile: ${profileLabel(name)}"
+
+    fun categoryChipLabel(name: String?): String =
+        if (name.isNullOrBlank()) CATEGORY_SECTION else "$CATEGORY_SECTION: $name"
+
+    fun bankChipLabel(bankId: String): String = "$BANK_SECTION: $bankId"
+
+    fun invoiceChipLabel(label: String): String = "$INVOICE_SECTION: $label"
 
     /** Date group header: Today, Yesterday, or "25 November 2026". */
     fun headerLabel(date: LocalDate, today: LocalDate): String = when (date) {

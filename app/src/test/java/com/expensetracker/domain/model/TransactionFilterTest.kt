@@ -12,9 +12,10 @@ class TransactionFilterTest {
 
     @Test
     fun emptyFilterMatchesEverything() {
-        assertTrue(TransactionFilter.ALL.matches("CIB", on25))
-        assertTrue(TransactionFilter.ALL.matches("HSBC", on25))
+        assertTrue(TransactionFilter.ALL.matches("CIB", null, null, on25))
+        assertTrue(TransactionFilter.ALL.matches("HSBC", "profile-1", "cat-1", on25))
         assertFalse(TransactionFilter.ALL.hasDateRange)
+        assertFalse(TransactionFilter.ALL.isActive)
     }
 
     @Test
@@ -25,12 +26,103 @@ class TransactionFilterTest {
             toInclusive = on25,
         )
 
-        assertTrue(filter.matches("CIB", LocalDate.of(2026, 11, 1)))
-        assertTrue(filter.matches("CIB", on25))
-        assertFalse(filter.matches("CIB", LocalDate.of(2026, 10, 31)))
-        assertFalse(filter.matches("CIB", LocalDate.of(2026, 11, 26)))
-        assertFalse(filter.matches("HSBC", on25))
+        assertTrue(filter.matches("CIB", null, null, LocalDate.of(2026, 11, 1)))
+        assertTrue(filter.matches("CIB", null, null, on25))
+        assertFalse(filter.matches("CIB", null, null, LocalDate.of(2026, 10, 31)))
+        assertFalse(filter.matches("CIB", null, null, LocalDate.of(2026, 11, 26)))
+        assertFalse(filter.matches("HSBC", null, null, on25))
         assertTrue(filter.hasDateRange)
+        assertTrue(filter.isActive)
+    }
+
+    @Test
+    fun profileSelectionCoversAllSelectedAndUnassigned() {
+        val all = TransactionFilter.ALL
+        assertTrue(all.matches("CIB", null, null, on25))
+        assertTrue(all.matches("CIB", "profile-1", null, on25))
+
+        val selected = all.withProfile(ProfileFilter.Selected("profile-1"))
+        assertTrue(selected.matches("CIB", "profile-1", null, on25))
+        assertFalse(selected.matches("CIB", "profile-2", null, on25))
+        assertFalse(selected.matches("CIB", null, null, on25))
+        assertEquals(ProfileFilter.Selected("profile-1"), selected.profile)
+
+        val unassigned = all.withProfile(ProfileFilter.Unassigned)
+        assertTrue(unassigned.matches("CIB", null, null, on25))
+        assertFalse(unassigned.matches("CIB", "profile-1", null, on25))
+        assertTrue(unassigned.isActive)
+    }
+
+    @Test
+    fun categorySelectionIsIndependentOfBankAndProfile() {
+        val filter = TransactionFilter(
+            bankId = "CIB",
+            profile = ProfileFilter.Selected("profile-1"),
+            categoryId = "cat-dining",
+        )
+
+        assertTrue(filter.matches("CIB", "profile-1", "cat-dining", on25))
+        assertFalse(filter.matches("CIB", "profile-1", "cat-shopping", on25))
+        assertFalse(filter.matches("HSBC", "profile-1", "cat-dining", on25))
+        assertFalse(filter.matches("CIB", "profile-2", "cat-dining", on25))
+    }
+
+    @Test
+    fun switchingProfileDropsTheInvoiceWindow() {
+        val filter = TransactionFilter.ALL
+            .withProfile(ProfileFilter.Selected("profile-1"))
+            .withInvoicePeriod(
+                InvoicePeriod(
+                    profileId = "profile-1",
+                    label = "21 Oct - 20 Nov",
+                    from = LocalDate.of(2026, 10, 21),
+                    toInclusive = LocalDate.of(2026, 11, 20),
+                ),
+            )
+
+        assertTrue(filter.matches("CIB", "profile-1", null, LocalDate.of(2026, 11, 10)))
+        assertFalse(filter.matches("CIB", "profile-1", null, LocalDate.of(2026, 11, 21)))
+        assertEquals(LocalDate.of(2026, 10, 21), filter.effectiveFrom)
+        assertEquals(LocalDate.of(2026, 11, 20), filter.effectiveToInclusive)
+
+        val switched = filter.withProfile(ProfileFilter.Selected("profile-2"))
+        assertEquals(null, switched.invoicePeriod)
+        assertFalse(switched.hasDateRange)
+        assertTrue(switched.matches("CIB", "profile-2", null, on25))
+    }
+
+    @Test
+    fun explicitDateRangeSupersedesTheInvoiceWindow() {
+        val filter = TransactionFilter.ALL
+            .withInvoicePeriod(
+                InvoicePeriod(
+                    profileId = "profile-1",
+                    label = "21 Oct - 20 Nov",
+                    from = LocalDate.of(2026, 10, 21),
+                    toInclusive = LocalDate.of(2026, 11, 20),
+                ),
+            )
+            .withDateRange(from = null, toInclusive = null)
+
+        assertEquals(null, filter.invoicePeriod)
+        assertFalse(filter.hasDateRange)
+    }
+
+    @Test
+    fun completingAnInvoiceWindowWithAnotherProfileKeepsBothSelections() {
+        val filter = TransactionFilter(
+            profile = ProfileFilter.Selected("profile-1"),
+            invoicePeriod = InvoicePeriod(
+                profileId = "profile-1",
+                label = "21 Oct - 20 Nov",
+                from = LocalDate.of(2026, 10, 21),
+                toInclusive = LocalDate.of(2026, 11, 20),
+            ),
+        )
+
+        assertTrue(filter.isActive)
+        assertTrue(filter.matches("CIB", "profile-1", null, LocalDate.of(2026, 11, 1)))
+        assertFalse(filter.matches("CIB", "profile-1", null, LocalDate.of(2026, 11, 21)))
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionOrigin
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -143,7 +144,34 @@ class TransactionFeedFormatterTest {
         val display = TransactionFeedFormatter.display(item())
 
         assertEquals("Flash Technolog", display.merchant)
-        assertEquals("Shopping · Credit card ****4017", display.detail)
+        assertEquals("Shopping · Unassigned · SMS", display.detail)
+    }
+
+    @Test
+    fun detailUsesJoinedProfileAndCategoryNames() {
+        val display = TransactionFeedFormatter.display(
+            item(profileName = "CIB 4017", categoryName = "Groceries"),
+        )
+
+        assertEquals("Groceries · CIB 4017 · SMS", display.detail)
+    }
+
+    @Test
+    fun manualRowsRenderOriginWithoutABankOrProfile() {
+        val display = TransactionFeedFormatter.display(
+            item(
+                origin = TransactionOrigin.MANUAL,
+                bankId = null,
+                profileName = "Cash",
+                categoryName = "Dining",
+                merchant = null,
+                category = Category.DINING,
+            ),
+        )
+
+        assertEquals("Dining", display.merchant)
+        assertEquals("Dining · Cash · Manual", display.detail)
+        assertTrue(display.detail.contains(TransactionsText.ORIGIN_MANUAL))
     }
 
     @Test
@@ -153,7 +181,7 @@ class TransactionFeedFormatterTest {
         )
 
         assertEquals("Transfer", display.merchant)
-        assertEquals("Transfer · Credit card ****4017", display.detail)
+        assertEquals("Transfer · Unassigned · SMS", display.detail)
     }
 
     @Test
@@ -171,11 +199,15 @@ class TransactionFeedFormatterTest {
         parseStatus: ParseStatus = ParseStatus.PARSED,
         confidence: Double = 0.75,
         timePrecision: TimePrecision = TimePrecision.EXACT,
+        origin: TransactionOrigin = TransactionOrigin.SMS,
+        bankId: String? = "CIB",
+        profileName: String? = null,
+        categoryName: String? = null,
     ): TransactionListItem = TransactionListItem(
         transaction = Transaction(
             id = UUID.randomUUID(),
-            rawSmsId = 1L,
-            bankId = "CIB",
+            rawSmsId = if (origin == TransactionOrigin.SMS) 1L else null,
+            bankId = bankId,
             occurredAt = date.atTime(9, 2).toInstant(java.time.ZoneOffset.UTC),
             occurredOn = date,
             occurredTime = LocalTime.of(11, 2),
@@ -199,13 +231,16 @@ class TransactionFeedFormatterTest {
             llmModel = null,
             promptVersion = null,
             serverId = null,
+            origin = origin,
             createdAt = Instant.parse("2026-11-25T09:05:00Z"),
             updatedAt = Instant.parse("2026-11-25T09:05:00Z"),
         ),
-        sender = "CIB",
+        sender = bankId,
         syncState = syncState,
         syncAttemptCount = 0,
         syncLastError = null,
         syncNextAttemptAt = null,
+        profileName = profileName,
+        categoryName = categoryName,
     )
 }
