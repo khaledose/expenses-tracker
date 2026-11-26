@@ -41,6 +41,7 @@ class SyncOutboxWriterTest {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             syncOutboxWriter = writer,
         )
         categories = CategoryRepository(database.categoryDao(), writer)

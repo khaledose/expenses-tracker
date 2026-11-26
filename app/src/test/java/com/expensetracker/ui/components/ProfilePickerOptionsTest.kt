@@ -20,6 +20,11 @@ class ProfilePickerOptionsTest {
         last4: String? = null,
     ) = Profile(
         id = id,
+        groupId = if (type == ProfileType.CASH) {
+            "profile-group-cash"
+        } else {
+            "profile-group-bank-CIB"
+        },
         type = type,
         name = name,
         bankId = if (type == ProfileType.CASH) null else "CIB",

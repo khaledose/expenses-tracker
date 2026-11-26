@@ -26,6 +26,7 @@ class ProfilePickerTest {
 
     private val cash = Profile(
         id = "cash",
+        groupId = "profile-group-cash",
         type = ProfileType.CASH,
         name = "Cash",
         bankId = null,
@@ -40,6 +41,7 @@ class ProfilePickerTest {
 
     private val card = Profile(
         id = "card",
+        groupId = "profile-group-bank-CIB",
         type = ProfileType.CREDIT,
         name = "CIB 4017",
         bankId = "CIB",

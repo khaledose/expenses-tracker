@@ -2,12 +2,17 @@ package com.expensetracker.data.repository
 
 import androidx.room.withTransaction
 import com.expensetracker.data.local.BankDao
+import com.expensetracker.data.local.BankEntity
 import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.local.ProfileDao
+import com.expensetracker.data.local.ProfileGroupDao
+import com.expensetracker.data.local.ProfileGroupEntity
+import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.toDomain
 import com.expensetracker.data.local.toEntity
 import com.expensetracker.data.sync.SyncOutboxWriter
 import com.expensetracker.domain.model.Profile
+import com.expensetracker.domain.model.ProfileGroupType
 import com.expensetracker.domain.model.ProfileType
 import java.time.Instant
 import java.util.UUID
@@ -23,17 +28,22 @@ data class ProfileResolution(
 /**
  * Profile resolution and lifecycle operations.
  *
- * `findOrCreate` is the frozen seam used by ingestion: it matches a live
- * profile by case-insensitive bank id + exact last4, and only creates one when
- * none exists. The lookup and insert run in one DB transaction, so concurrent
- * workers cannot create two live profiles for the same card even though the
- * `(bankId, last4)` index is intentionally non-unique (soft-deleted rows must
- * not block re-creation).
+ * `findOrCreate(groupId, ...)` is the group-aware contract: it matches a live
+ * wallet by exact last4 inside one group and only creates one when none
+ * exists. Lookup and insert run in one DB transaction, so concurrent workers
+ * cannot create two live wallets for the same card even though the index is
+ * intentionally non-unique (soft-deleted rows must not block re-creation).
+ *
+ * `findOrCreateDetailed(bankId, ...)` is the bank-based compatibility seam
+ * used by ingestion until T03 switches it to the sender-route resolver. It
+ * resolves (and, for a bank inserted outside [BankRepository], lazily creates)
+ * the bank's BANK group before delegating to the same group-aware path.
  */
 class ProfileRepository(
     private val database: ExpensesDatabase,
     private val profileDao: ProfileDao,
     private val bankDao: BankDao,
+    private val profileGroupDao: ProfileGroupDao,
     private val syncOutboxWriter: SyncOutboxWriter,
 ) {
 
@@ -44,6 +54,9 @@ class ProfileRepository(
 
     suspend fun listProfilesForBank(bankId: String): List<Profile> =
         profileDao.listActiveForBank(bankId).map { it.toDomain() }
+
+    suspend fun listProfilesForGroup(groupId: String): List<Profile> =
+        profileDao.listActiveForGroup(groupId).map { it.toDomain() }
 
     suspend fun findById(id: String): Profile? = profileDao.findActive(id)?.toDomain()
 
@@ -57,23 +70,53 @@ class ProfileRepository(
     }
 
     /**
-     * Returns the live profile for [bankId] + [last4], creating an
+     * Returns the live wallet for [groupId] + [last4], creating an
      * auto-created, needs-setup row when missing.
      *
-     * Returns null for the Unassigned case (no bank or no last4), and when the
-     * bank is not known locally; creating a bank is T05's responsibility.
+     * Returns null for the Unassigned case (no group or no last4) and when the
+     * group is missing or tombstoned.
      */
     suspend fun findOrCreate(
+        groupId: String?,
+        inferredType: ProfileType,
+        last4: String?,
+        now: Instant = Instant.now(),
+    ): Profile? = findOrCreateInGroupDetailed(groupId, inferredType, last4, now).profile
+
+    /**
+     * Same as [findOrCreate] but reports whether the wallet was created, so
+     * ingestion can emit a "new card detected" event without a second query.
+     */
+    suspend fun findOrCreateInGroupDetailed(
+        groupId: String?,
+        inferredType: ProfileType,
+        last4: String?,
+        now: Instant = Instant.now(),
+    ): ProfileResolution {
+        val trimmedLast4 = last4?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ProfileResolution(profile = null, created = false)
+        val requestedGroupId = groupId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ProfileResolution(profile = null, created = false)
+
+        return database.withTransaction {
+            val group = profileGroupDao.findActive(requestedGroupId)
+                ?: return@withTransaction ProfileResolution(profile = null, created = false)
+            resolveInGroup(group, inferredType, trimmedLast4, now)
+        }
+    }
+
+    /**
+     * Bank-based compatibility seam for ingestion and the legacy Banks screen.
+     * The bank's BANK group is created atomically when it is missing, which
+     * keeps banks inserted directly through [BankDao] usable in tests.
+     */
+    suspend fun findOrCreateForBank(
         bankId: String?,
         inferredType: ProfileType,
         last4: String?,
         now: Instant = Instant.now(),
     ): Profile? = findOrCreateDetailed(bankId, inferredType, last4, now).profile
 
-    /**
-     * Same as [findOrCreate] but reports whether the profile was created, so
-     * ingestion can emit a "new card detected" event without a second query.
-     */
     suspend fun findOrCreateDetailed(
         bankId: String?,
         inferredType: ProfileType,
@@ -88,29 +131,61 @@ class ProfileRepository(
         return database.withTransaction {
             val bank = bankDao.findByIdIgnoreCase(requestedBankId)
                 ?: return@withTransaction ProfileResolution(profile = null, created = false)
-            val existing = profileDao.findActiveByBankAndLast4(bank.id, trimmedLast4)
-            if (existing != null) {
-                ProfileResolution(profile = existing.toDomain(), created = false)
-            } else {
-                val created = Profile(
-                    id = UUID.randomUUID().toString(),
-                    type = inferredType,
-                    name = "${bank.name} $trimmedLast4",
-                    bankId = bank.id,
-                    last4 = trimmedLast4,
-                    closingDay = null,
-                    dueDay = null,
-                    autoCreated = true,
-                    needsSetup = true,
-                    createdAt = now,
-                    updatedAt = now,
-                    deletedAt = null,
-                )
-                profileDao.insert(created.toEntity())
-                syncOutboxWriter.enqueueProfile(created.id, now)
-                ProfileResolution(profile = created, created = true)
-            }
+            val group = ensureBankGroup(bank, now)
+            resolveInGroup(group, inferredType, trimmedLast4, now)
         }
+    }
+
+    private suspend fun resolveInGroup(
+        group: ProfileGroupEntity,
+        inferredType: ProfileType,
+        last4: String,
+        now: Instant,
+    ): ProfileResolution {
+        val existing = profileDao.findActiveByGroupAndLast4(group.id, last4)
+        if (existing != null) {
+            return ProfileResolution(profile = existing.toDomain(), created = false)
+        }
+        val bankId = group.bankId
+            ?.let { bankDao.findByIdIgnoreCase(it) }
+            ?.takeIf { it.deletedAt == null }
+            ?.id
+        val created = Profile(
+            id = UUID.randomUUID().toString(),
+            groupId = group.id,
+            type = inferredType,
+            name = "${group.name} $last4",
+            bankId = bankId,
+            last4 = last4,
+            closingDay = null,
+            dueDay = null,
+            autoCreated = true,
+            needsSetup = true,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null,
+        )
+        profileDao.insert(created.toEntity())
+        syncOutboxWriter.enqueueProfile(created.id, now)
+        return ProfileResolution(profile = created, created = true)
+    }
+
+    private suspend fun ensureBankGroup(bank: BankEntity, now: Instant): ProfileGroupEntity {
+        profileGroupDao.findActiveByBankId(bank.id)?.let { return it }
+        val group = ProfileGroupEntity(
+            id = SeedData.bankProfileGroupId(bank.id),
+            type = ProfileGroupType.BANK,
+            name = bank.name,
+            bankId = bank.id,
+            autoCreated = bank.autoCreated,
+            needsSetup = bank.needsSetup,
+            createdAt = now,
+            updatedAt = now,
+        )
+        profileGroupDao.insertIgnore(group)
+        return profileGroupDao.findActiveByBankId(bank.id)
+            ?: profileGroupDao.findById(group.id)
+            ?: error("Could not ensure the BANK group for ${bank.id}")
     }
 
     /** Saves the profile and re-queues its sync row (a no-op if unchanged). */

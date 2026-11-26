@@ -4,9 +4,12 @@ import com.expensetracker.data.local.BankDao
 import com.expensetracker.data.local.BudgetDao
 import com.expensetracker.data.local.CategoryDao
 import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.MerchantDao
 import com.expensetracker.data.local.NotificationEventDao
 import com.expensetracker.data.local.OutboxDao
 import com.expensetracker.data.local.ProfileDao
+import com.expensetracker.data.local.ProfileGroupDao
+import com.expensetracker.data.local.ProfileSenderOverrideDao
 import com.expensetracker.data.local.RawSmsDao
 import com.expensetracker.data.local.RejectedMessageDao
 import com.expensetracker.data.local.ReviewDao
@@ -44,7 +47,8 @@ object RepositoryModule {
     fun provideBankRepository(
         database: ExpensesDatabase,
         bankDao: BankDao,
-    ): BankRepository = BankRepository(database, bankDao)
+        profileGroupDao: ProfileGroupDao,
+    ): BankRepository = BankRepository(database, bankDao, profileGroupDao)
 
     @Provides
     @Singleton
@@ -52,11 +56,13 @@ object RepositoryModule {
         database: ExpensesDatabase,
         profileDao: ProfileDao,
         bankDao: BankDao,
+        profileGroupDao: ProfileGroupDao,
         syncOutboxWriter: SyncOutboxWriter,
     ): ProfileRepository = ProfileRepository(
         database = database,
         profileDao = profileDao,
         bankDao = bankDao,
+        profileGroupDao = profileGroupDao,
         syncOutboxWriter = syncOutboxWriter,
     )
 
@@ -65,11 +71,43 @@ object RepositoryModule {
     fun provideProfileManagementService(
         profileDao: ProfileDao,
         bankDao: BankDao,
+        profileGroupDao: ProfileGroupDao,
         profileRepository: ProfileRepository,
     ): ProfileManagementService = ProfileManagementService(
         profileDao = profileDao,
         bankDao = bankDao,
+        profileGroupDao = profileGroupDao,
         profileRepository = profileRepository,
+    )
+
+    @Provides
+    @Singleton
+    fun provideProfileGroupRepository(profileGroupDao: ProfileGroupDao): ProfileGroupRepository =
+        ProfileGroupRepository(profileGroupDao)
+
+    @Provides
+    @Singleton
+    fun provideProfileSenderOverrideRepository(
+        overrideDao: ProfileSenderOverrideDao,
+    ): ProfileSenderOverrideRepository = ProfileSenderOverrideRepository(overrideDao)
+
+    @Provides
+    @Singleton
+    fun provideMerchantRepository(merchantDao: MerchantDao): MerchantRepository =
+        MerchantRepository(merchantDao)
+
+    @Provides
+    @Singleton
+    fun provideSenderRouteResolver(
+        bankDao: BankDao,
+        profileDao: ProfileDao,
+        profileGroupDao: ProfileGroupDao,
+        overrideDao: ProfileSenderOverrideDao,
+    ): SenderRouteResolver = SenderRouteResolver(
+        bankDao = bankDao,
+        profileDao = profileDao,
+        profileGroupDao = profileGroupDao,
+        overrideDao = overrideDao,
     )
 
     @Provides

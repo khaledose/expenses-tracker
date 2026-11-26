@@ -42,6 +42,7 @@ class InvoiceFilterSqlTest {
         database.profileDao().insert(
             ProfileEntity(
                 id = creditProfileId,
+                groupId = "profile-group-bank-CIB",
                 type = ProfileType.CREDIT,
                 name = "CIB Credit",
                 bankId = "CIB",

@@ -102,6 +102,7 @@ internal fun syncProfile(
     deletedAt: Instant? = null,
 ): Profile = Profile(
     id = id,
+    groupId = if (bankId == null) "profile-group-cash" else "profile-group-bank-$bankId",
     type = type,
     name = name,
     bankId = bankId,

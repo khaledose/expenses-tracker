@@ -8,12 +8,14 @@ import com.expensetracker.domain.model.ProfileType
 import java.time.Instant
 
 /**
- * Cards/accounts/wallets plus the built-in Cash profile.
+ * Cards/accounts/wallets plus the built-in Cash wallet. Every row belongs to a
+ * [ProfileGroupEntity] through the non-null [groupId].
  *
- * `(bankId, last4)` is deliberately a non-unique index: uniqueness for live
- * rows is enforced by [com.expensetracker.data.repository.ProfileRepository]
- * inside a transaction so a soft-deleted row cannot block re-creating the same
- * card. `deletedAt` is a sync tombstone.
+ * `(groupId, last4)` is the live uniqueness contract, enforced by
+ * [com.expensetracker.data.repository.ProfileRepository] inside a transaction
+ * so a soft-deleted row cannot block re-creating the same card. The
+ * `(bankId, last4)` index is kept for compatibility and bank-scoped lookups.
+ * `deletedAt` is a sync tombstone.
  */
 @Entity(
     tableName = "profiles",
@@ -24,14 +26,22 @@ import java.time.Instant
             childColumns = ["bankId"],
             onDelete = ForeignKey.SET_NULL,
         ),
+        ForeignKey(
+            entity = ProfileGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["groupId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
     ],
     indices = [
         Index(value = ["bankId", "last4"]),
+        Index(value = ["groupId", "last4"]),
     ],
 )
 data class ProfileEntity(
     @PrimaryKey
     val id: String,
+    val groupId: String,
     val type: ProfileType,
     val name: String,
     val bankId: String?,

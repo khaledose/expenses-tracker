@@ -203,7 +203,7 @@ class ReviewApprovalService @Inject constructor(
     ): com.expensetracker.domain.model.Profile? {
         val trimmedLast4 = last4?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return if (autoCreateEnabled) {
-            profileRepository.findOrCreate(
+            profileRepository.findOrCreateForBank(
                 bankId = bankId,
                 inferredType = instrumentType.toProfileType(),
                 last4 = trimmedLast4,

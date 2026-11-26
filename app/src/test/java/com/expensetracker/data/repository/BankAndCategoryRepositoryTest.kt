@@ -34,7 +34,7 @@ class BankAndCategoryRepositoryTest {
     @Before
     fun setUp() {
         database = seededInMemoryDatabase()
-        banks = BankRepository(database, database.bankDao())
+        banks = BankRepository(database, database.bankDao(), database.profileGroupDao())
         categories = CategoryRepository(
             database.categoryDao(),
             DefaultSyncOutboxWriter(
@@ -99,6 +99,61 @@ class BankAndCategoryRepositoryTest {
             banks.sendersFor(first.id).map { it.sender },
         )
         assertEquals(3, banks.count())
+
+        val group = requireNotNull(database.profileGroupDao().findActiveByBankId(first.id))
+        assertEquals(SeedData.bankProfileGroupId(first.id), group.id)
+        assertEquals(com.expensetracker.domain.model.ProfileGroupType.BANK, group.type)
+        assertEquals(first.id, group.bankId)
+        assertTrue(group.autoCreated)
+        assertTrue(group.needsSetup)
+    }
+
+    @Test
+    fun seededBanksHaveOneBankGroupEach() = runBlocking {
+        val groups = database.profileGroupDao().listActive()
+        assertEquals(
+            setOf(SeedData.CASH_PROFILE_GROUP_ID)
+                + SeedData.banks.map { SeedData.bankProfileGroupId(it.id) },
+            groups.map { it.id }.toSet(),
+        )
+        assertEquals(
+            2,
+            groups.count { it.type == com.expensetracker.domain.model.ProfileGroupType.BANK },
+        )
+    }
+
+    @Test
+    fun groupSenderGetsAnInternalBankAndLinksItAtomically() = runBlocking {
+        val groupId = "profile-group-mobile-wallet"
+        database.profileGroupDao().insert(
+            com.expensetracker.data.local.ProfileGroupEntity(
+                id = groupId,
+                type = com.expensetracker.domain.model.ProfileGroupType.MOBILE_WALLET,
+                name = "Mobile wallet",
+                bankId = null,
+                autoCreated = false,
+                needsSetup = false,
+                createdAt = TEST_NOW,
+                updatedAt = TEST_NOW,
+            ),
+        )
+
+        val bank = requireNotNull(banks.ensureInternalBankForGroup(groupId, "VODA CASH", TEST_NOW))
+        assertEquals("auto-voda-cash", bank.id)
+        assertTrue(bank.autoCreated)
+        assertEquals(
+            listOf("VODA CASH"),
+            banks.sendersFor(bank.id).map { it.sender },
+        )
+        assertEquals(bank.id, database.profileGroupDao().findActive(groupId)?.bankId)
+
+        val again = requireNotNull(
+            banks.ensureInternalBankForGroup(groupId, "VODA CASH", TEST_NOW.plusSeconds(5)),
+        )
+        assertEquals(bank.id, again.id)
+        assertEquals(1, database.bankDao().sendersFor(bank.id).size)
+        // A group-owned internal bank does not spawn a second BANK group.
+        assertNull(database.profileGroupDao().findActive(SeedData.bankProfileGroupId(bank.id)))
     }
 
     @Test

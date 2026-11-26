@@ -35,6 +35,7 @@ class ProfileRepositoryTest {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             syncOutboxWriter = DefaultSyncOutboxWriter(
                 database = database,
                 outboxDao = database.outboxDao(),
@@ -57,7 +58,7 @@ class ProfileRepositoryTest {
         assertFalse(cash.needsSetup)
 
         val other = requireNotNull(
-            profiles.findOrCreate("CIB", ProfileType.CREDIT, "1111", TEST_NOW),
+            profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "1111", TEST_NOW),
         )
         assertEquals(0, profiles.merge(cash.id, other.id, TEST_NOW))
         assertEquals(0, profiles.deleteToUnassigned(cash.id, TEST_NOW))
@@ -67,23 +68,24 @@ class ProfileRepositoryTest {
     @Test
     fun findOrCreateCreatesAutoProfileAndIsIdempotent() = runBlocking {
         val created = requireNotNull(
-            profiles.findOrCreate("CIB", ProfileType.CREDIT, "4017", TEST_NOW),
+            profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW),
         )
         assertEquals(ProfileType.CREDIT, created.type)
         assertEquals("CIB", created.bankId)
+        assertEquals(SeedData.bankProfileGroupId("CIB"), created.groupId)
         assertEquals("4017", created.last4)
         assertTrue(created.autoCreated)
         assertTrue(created.needsSetup)
         assertEquals("Commercial International Bank (CIB) 4017", created.name)
 
         val again = requireNotNull(
-            profiles.findOrCreate("CIB", ProfileType.DEBIT, "4017", TEST_NOW.plusSeconds(5)),
+            profiles.findOrCreateForBank("CIB", ProfileType.DEBIT, "4017", TEST_NOW.plusSeconds(5)),
         )
         assertEquals("existing profile wins over a new inferred type", created.id, again.id)
         assertEquals(ProfileType.CREDIT, again.type)
 
         val caseInsensitive = requireNotNull(
-            profiles.findOrCreate("cib", ProfileType.CREDIT, "4017", TEST_NOW),
+            profiles.findOrCreateForBank("cib", ProfileType.CREDIT, "4017", TEST_NOW),
         )
         assertEquals(created.id, caseInsensitive.id)
         assertEquals(2, profiles.count())
@@ -108,23 +110,23 @@ class ProfileRepositoryTest {
 
     @Test
     fun findOrCreateReturnsUnassignedForMissingBankOrLast4() = runBlocking {
-        assertNull(profiles.findOrCreate(null, ProfileType.UNSPECIFIED, "4017", TEST_NOW))
-        assertNull(profiles.findOrCreate("CIB", ProfileType.UNSPECIFIED, null, TEST_NOW))
-        assertNull(profiles.findOrCreate("CIB", ProfileType.UNSPECIFIED, "  ", TEST_NOW))
-        assertNull(profiles.findOrCreate("UNKNOWN", ProfileType.UNSPECIFIED, "4017", TEST_NOW))
+        assertNull(profiles.findOrCreateForBank(null, ProfileType.UNSPECIFIED, "4017", TEST_NOW))
+        assertNull(profiles.findOrCreateForBank("CIB", ProfileType.UNSPECIFIED, null, TEST_NOW))
+        assertNull(profiles.findOrCreateForBank("CIB", ProfileType.UNSPECIFIED, "  ", TEST_NOW))
+        assertNull(profiles.findOrCreateForBank("UNKNOWN", ProfileType.UNSPECIFIED, "4017", TEST_NOW))
     }
 
     @Test
     fun distinctCardsCreateDistinctProfiles() = runBlocking {
-        val first = requireNotNull(profiles.findOrCreate("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
-        val second = requireNotNull(profiles.findOrCreate("CIB", ProfileType.CREDIT, "9999", TEST_NOW))
+        val first = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
+        val second = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "9999", TEST_NOW))
         assertNotEquals(first.id, second.id)
         assertEquals(3, profiles.count())
     }
 
     @Test
     fun setAndClearNeedsSetupUpdatesTimestamp() = runBlocking {
-        val profile = requireNotNull(profiles.findOrCreate("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
+        val profile = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
         assertTrue(profiles.clearNeedsSetup(profile.id, TEST_NOW.plusSeconds(10)))
         val cleared = requireNotNull(profiles.findById(profile.id))
         assertFalse(cleared.needsSetup)
@@ -136,8 +138,8 @@ class ProfileRepositoryTest {
 
     @Test
     fun mergeMovesTransactionsAndSoftDeletesTheSource() = runBlocking {
-        val source = requireNotNull(profiles.findOrCreate("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
-        val target = requireNotNull(profiles.findOrCreate("CIB", ProfileType.DEBIT, "5555", TEST_NOW))
+        val source = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
+        val target = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.DEBIT, "5555", TEST_NOW))
         val moved = testTransaction(profileId = source.id)
         val untouched = testTransaction(profileId = target.id)
         database.transactionDao().insert(moved)
@@ -154,7 +156,7 @@ class ProfileRepositoryTest {
 
     @Test
     fun deleteToUnassignedNullsTransactionsAndSoftDeletesProfile() = runBlocking {
-        val profile = requireNotNull(profiles.findOrCreate("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
+        val profile = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
         val transaction = testTransaction(profileId = profile.id)
         database.transactionDao().insert(transaction)
 
@@ -166,12 +168,73 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun groupAwareFindOrCreateScopesTheSameLast4PerGroup() = runBlocking {
+        val cibGroup = SeedData.bankProfileGroupId("CIB")
+        val hsbcGroup = SeedData.bankProfileGroupId("HSBC")
+
+        val cib = requireNotNull(
+            profiles.findOrCreate(cibGroup, ProfileType.CREDIT, "4017", TEST_NOW),
+        )
+        val hsbc = requireNotNull(
+            profiles.findOrCreate(hsbcGroup, ProfileType.DEBIT, "4017", TEST_NOW),
+        )
+
+        assertEquals(cibGroup, cib.groupId)
+        assertEquals(hsbcGroup, hsbc.groupId)
+        assertEquals("CIB", cib.bankId)
+        assertEquals("HSBC", hsbc.bankId)
+        assertNotEquals(cib.id, hsbc.id)
+
+        val again = requireNotNull(
+            profiles.findOrCreate(cibGroup, ProfileType.DEBIT, "4017", TEST_NOW),
+        )
+        assertEquals("the same group + last4 reuses the wallet", cib.id, again.id)
+        assertEquals(3, profiles.count())
+        assertEquals(listOf(cib.id), profiles.listProfilesForGroup(cibGroup).map { it.id })
+        assertEquals(1, database.profileDao().countActiveByGroupAndLast4(cibGroup, "4017"))
+    }
+
+    @Test
+    fun groupAwareFindOrCreateReturnsUnassignedForMissingGroupOrLast4() = runBlocking {
+        val cibGroup = SeedData.bankProfileGroupId("CIB")
+        assertNull(profiles.findOrCreate(null, ProfileType.CREDIT, "4017", TEST_NOW))
+        assertNull(profiles.findOrCreate("  ", ProfileType.CREDIT, "4017", TEST_NOW))
+        assertNull(profiles.findOrCreate("profile-group-missing", ProfileType.CREDIT, "4017", TEST_NOW))
+        assertNull(profiles.findOrCreate(cibGroup, ProfileType.CREDIT, null, TEST_NOW))
+        assertNull(profiles.findOrCreate(cibGroup, ProfileType.CREDIT, "  ", TEST_NOW))
+        assertEquals(1, profiles.count())
+    }
+
+    @Test
+    fun bankCompatibilitySeamCreatesAMissingBankGroupAtomically() = runBlocking {
+        database.bankDao().insert(
+            com.expensetracker.data.local.BankEntity(
+                id = "CUSTOM",
+                name = "Custom Bank",
+                autoCreated = false,
+                needsSetup = false,
+                createdAt = TEST_NOW,
+                updatedAt = TEST_NOW,
+            ),
+        )
+
+        val profile = requireNotNull(
+            profiles.findOrCreateForBank("CUSTOM", ProfileType.DEBIT, "1234", TEST_NOW),
+        )
+
+        val group = requireNotNull(database.profileGroupDao().findActive(profile.groupId))
+        assertEquals("profile-group-bank-CUSTOM", group.id)
+        assertEquals(com.expensetracker.domain.model.ProfileGroupType.BANK, group.type)
+        assertEquals("CUSTOM", group.bankId)
+    }
+
+    @Test
     fun softDeletedCardCanBeCreatedAgain() = runBlocking {
-        val original = requireNotNull(profiles.findOrCreate("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
+        val original = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
         profiles.deleteToUnassigned(original.id, TEST_NOW.plusSeconds(5))
 
         val replacement = requireNotNull(
-            profiles.findOrCreate("CIB", ProfileType.DEBIT, "4017", TEST_NOW.plusSeconds(10)),
+            profiles.findOrCreateForBank("CIB", ProfileType.DEBIT, "4017", TEST_NOW.plusSeconds(10)),
         )
         assertNotEquals(original.id, replacement.id)
         assertEquals(ProfileType.DEBIT, replacement.type)

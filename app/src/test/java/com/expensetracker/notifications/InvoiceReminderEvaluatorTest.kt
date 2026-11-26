@@ -200,6 +200,7 @@ class InvoiceReminderEvaluatorTest {
         database.profileDao().insert(
             ProfileEntity(
                 id = id,
+                groupId = "profile-group-cash",
                 type = type,
                 name = name,
                 bankId = null,

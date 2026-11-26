@@ -28,7 +28,7 @@ class BankResolverTest {
     @Before
     fun setUp() {
         database = seededInMemoryDatabase()
-        banks = BankRepository(database, database.bankDao())
+        banks = BankRepository(database, database.bankDao(), database.profileGroupDao())
         resolver = BankResolver(banks, bankConfigRepository())
     }
 

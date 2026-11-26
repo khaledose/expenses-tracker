@@ -35,6 +35,25 @@ object SeedData {
 
     const val CASH_PROFILE_ID: String = "profile-cash"
     const val CASH_PROFILE_NAME: String = "Cash"
+    const val CASH_PROFILE_GROUP_ID: String = "profile-group-cash"
+    const val CASH_PROFILE_GROUP_NAME: String = "Cash"
+    const val OTHER_PROFILE_GROUP_ID: String = "profile-group-other"
+    const val OTHER_PROFILE_GROUP_NAME: String = "Other"
+
+    /** Stable BANK group id for a seeded, auto-created, or migrated bank. */
+    fun bankProfileGroupId(bankId: String): String = "profile-group-bank-$bankId"
+
+    /**
+     * Deterministic, opaque group id for an orphan wallet created by the
+     * v3 -> v4 migration or by a later management flow. The profile id is
+     * hashed so the group id never leaks a card suffix.
+     */
+    fun orphanProfileGroupId(profileId: String): String =
+        "profile-group-" + stableHash("orphan|${profileId.trim().lowercase(Locale.ROOT)}")
+
+    /** Deterministic merchant id derived from the normalized merchant name. */
+    fun merchantId(normalizedName: String): String =
+        "merchant-" + stableHash("merchant|${normalizedName.trim().uppercase(Locale.ROOT)}")
 
     const val DEFAULT_CATEGORY_ICON: String = "category"
     // Ink-green primary from DESIGN.md; never the default Material purple.
@@ -82,12 +101,16 @@ object SeedData {
             append('|')
             append(last4?.trim() ?: "none")
         }
+        return "profile-auto-" + stableHash(material)
+    }
+
+    /** First 16 bytes of SHA-256 as lowercase hex; stable across runs. */
+    private fun stableHash(material: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(material.toByteArray(Charsets.UTF_8))
-        val hex = digest.take(16).joinToString("") { byte ->
+        return digest.take(16).joinToString("") { byte ->
             String.format(Locale.ROOT, "%02x", byte.toInt() and 0xff)
         }
-        return "profile-auto-$hex"
     }
 
     private fun sanitize(value: String): String =

@@ -41,6 +41,7 @@ class InvoiceRepositoryTest {
         database.profileDao().insert(
             ProfileEntity(
                 id = "credit-1",
+                groupId = "profile-group-bank-CIB",
                 type = ProfileType.CREDIT,
                 name = "CIB Credit",
                 bankId = "CIB",
@@ -56,6 +57,7 @@ class InvoiceRepositoryTest {
         database.profileDao().insert(
             ProfileEntity(
                 id = "deleted-credit",
+                groupId = "profile-group-bank-CIB",
                 type = ProfileType.CREDIT,
                 name = "Old card",
                 bankId = "CIB",
@@ -87,6 +89,7 @@ class InvoiceRepositoryTest {
         database.profileDao().insert(
             ProfileEntity(
                 id = "credit-2",
+                groupId = "profile-group-bank-HSBC",
                 type = ProfileType.CREDIT,
                 name = "HSBC Credit",
                 bankId = "HSBC",

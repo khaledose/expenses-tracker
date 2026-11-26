@@ -27,6 +27,8 @@ data class Transaction(
     val direction: Direction,
     val merchant: String?,
     val merchantNormalized: String?,
+    /** Nullable until the merchant mapping is resolved or created. */
+    val merchantId: String? = null,
     /** Parser/LLM vocabulary; maps to [categoryId] through `systemKey`. */
     val category: Category,
     /** Nullable until the seeded category row is resolved. */
@@ -68,6 +70,7 @@ data class TransactionDraft(
     val direction: Direction,
     val merchant: String? = null,
     val merchantNormalized: String? = null,
+    val merchantId: String? = null,
     val category: Category = Category.OTHER,
     val categoryId: String? = null,
     val channel: Channel,
@@ -101,6 +104,7 @@ data class TransactionDraft(
         direction = direction,
         merchant = merchant,
         merchantNormalized = merchantNormalized,
+        merchantId = merchantId,
         category = category,
         categoryId = categoryId,
         channel = channel,

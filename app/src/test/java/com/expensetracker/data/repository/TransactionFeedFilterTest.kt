@@ -76,6 +76,7 @@ class TransactionFeedFilterTest {
         database.profileDao().insert(
             ProfileEntity(
                 id = cibProfileId,
+                groupId = "profile-group-bank-CIB",
                 type = ProfileType.CREDIT,
                 name = "CIB 4017",
                 bankId = "CIB",
@@ -91,6 +92,7 @@ class TransactionFeedFilterTest {
         database.profileDao().insert(
             ProfileEntity(
                 id = hsbcProfileId,
+                groupId = "profile-group-bank-HSBC",
                 type = ProfileType.DEBIT,
                 name = "HSBC 8801",
                 bankId = "HSBC",

@@ -49,12 +49,14 @@ class ProfileManagementServiceTest {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             syncOutboxWriter = writer,
         )
-        banks = BankRepository(database, database.bankDao())
+        banks = BankRepository(database, database.bankDao(), database.profileGroupDao())
         profileService = ProfileManagementService(
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             profileRepository = profiles,
         )
         bankService = BankManagementService(
@@ -167,7 +169,7 @@ class ProfileManagementServiceTest {
     @Test
     fun updateClearsNeedsSetupOnlyWhenReadinessRulesPass() = runBlocking {
         val created = requireNotNull(
-            profiles.findOrCreate("CIB", ProfileType.UNSPECIFIED, "4017", TEST_NOW),
+            profiles.findOrCreateForBank("CIB", ProfileType.UNSPECIFIED, "4017", TEST_NOW),
         )
         assertTrue(created.needsSetup)
 
@@ -386,7 +388,7 @@ class ProfileManagementServiceTest {
     fun bankDeleteIsBlockedByLiveProfilesAndReleasesSendersOnceEmpty() = runBlocking {
         val bank = banks.ensureAutoCreatedBank("VODA", TEST_NOW)
         val profile = requireNotNull(
-            profiles.findOrCreate(bank.id, ProfileType.WALLET, "1111", TEST_NOW),
+            profiles.findOrCreateForBank(bank.id, ProfileType.WALLET, "1111", TEST_NOW),
         )
 
         val blocked = bankService.delete(bank.id, TEST_NOW.plusSeconds(10))
