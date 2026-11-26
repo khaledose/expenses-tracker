@@ -421,3 +421,34 @@ ememberSaveable state inside AppShell: an index for
   entries resolved by the existing Compose BOM 2026.06.01, so no version changes.
   The manifest artifact supplies the empty ComponentActivity used by
   createAndroidComposeRule and avoids Hilt in shell tests.
+
+## v5 T10 - category management
+
+- **Delete/reassign is one SQLite transaction.** `CategoryManagementService`
+  validates the destination and budget choice, re-queues the source category's
+  transactions, re-parents them in one `UPDATE`, moves or deletes the single
+  budget, tombstones the category, and enqueues the tombstone. A transaction
+  can never be left pointing at a removed category, and the early-return errors
+  write nothing. `OTHER` is rejected because it is the parser/LLM fallback.
+- **Seeded identity lives in `systemKey`, never in the display fields.** Name,
+  icon, and color are editable; `updateDetails` copies them onto the stored row
+  while preserving `id`, `systemKey`, and `createdAt`, so parser/LLM resolution
+  keeps working after a rename or recolor.
+- **Legacy default-color repair is conservative.** Databases seeded before v5
+  used Material purple `#6750A4`; v5 seeds `#006B57`. The repair runs from the
+  Room open callback (and idempotently from the Categories ViewModel) and only
+  updates rows where `systemKey IS NOT NULL`, `deletedAt IS NULL`,
+  `color = '#6750A4'`, and `updatedAt = createdAt`. The timestamp guard means a
+  row the user edited is never overwritten; after the repair the row no longer
+  matches, so repeated opens are no-ops. It does not bump the schema version
+  because no table or index changes.
+- **Budget disposition is a user choice.** A removed category can move its
+  budget to the destination or delete it. Moving onto a category that already
+  has a budget is rejected (`DESTINATION_BUDGET_EXISTS`) instead of creating two
+  budgets for one category; the dialog tells the user to delete it instead.
+- **Category appearance is persisted data, not a theme role.** Icon keys and
+  six hex swatches (ink green, sage, amber, clay, deep teal, slate) are stored on
+  the row and rendered as a filled swatch with a white glyph. The authored
+  palette lives in `CategoryVisuals`; the old Material purple is absent from the
+  choices. Edits may keep a legacy/synced value that is outside the palette, but
+  a new choice must come from it.

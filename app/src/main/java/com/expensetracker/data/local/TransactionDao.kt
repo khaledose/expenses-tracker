@@ -25,6 +25,12 @@ data class TransactionWithSyncRow(
     val syncNextAttemptAt: Instant?,
 )
 
+/** Transactions currently assigned to one category, for the category list. */
+data class CategoryUsageRow(
+    val categoryId: String,
+    val count: Int,
+)
+
 /**
  * Budget spend aggregate for one category and one period window.
  *
@@ -163,4 +169,40 @@ interface TransactionDao {
     /** Transaction ids currently assigned to a category; used for reassign re-queue. */
     @Query("SELECT id FROM transactions WHERE categoryId = :categoryId")
     suspend fun idsForCategory(categoryId: String): List<String>
+
+    /**
+     * Category removal: re-parent every transaction in one statement. The
+     * parser `category` enum column is deliberately untouched; it remains the
+     * parser/LLM vocabulary and never depended on the user-facing row.
+     */
+    @Query(
+        "UPDATE transactions SET categoryId = :destinationId, updatedAt = :updatedAt " +
+            "WHERE categoryId = :categoryId",
+    )
+    suspend fun reassignCategory(
+        categoryId: String,
+        destinationId: String,
+        updatedAt: Instant,
+    ): Int
+
+    /** Usage count per category for the Categories list. */
+    @Query(
+        "SELECT categoryId, COUNT(*) AS count FROM transactions " +
+            "WHERE categoryId IS NOT NULL GROUP BY categoryId",
+    )
+    fun observeCategoryUsage(): Flow<List<CategoryUsageRow>>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :categoryId")
+    suspend fun countForCategory(categoryId: String): Int
+
+    /**
+     * Safety check used by delete/reassign tests and validation: no transaction
+     * may point at a category that is missing or tombstoned.
+     */
+    @Query(
+        "SELECT COUNT(*) FROM transactions WHERE categoryId IS NOT NULL " +
+            "AND categoryId NOT IN " +
+            "(SELECT id FROM categories WHERE deletedAt IS NULL)",
+    )
+    suspend fun countOrphanCategoryReferences(): Int
 }

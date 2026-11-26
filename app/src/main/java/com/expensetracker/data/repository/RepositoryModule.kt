@@ -70,6 +70,27 @@ object RepositoryModule {
 
     @Provides
     @Singleton
+    fun provideCategoryManagementService(
+        database: ExpensesDatabase,
+        categoryDao: CategoryDao,
+        transactionDao: TransactionDao,
+        budgetDao: BudgetDao,
+        syncOutboxWriter: SyncOutboxWriter,
+    ): CategoryManagementService = CategoryManagementService(
+        database = database,
+        categoryDao = categoryDao,
+        transactionDao = transactionDao,
+        budgetDao = budgetDao,
+        syncOutboxWriter = syncOutboxWriter,
+    )
+
+    @Provides
+    @Singleton
+    fun provideCategoryUsageStore(transactionDao: TransactionDao): CategoryUsageStore =
+        RoomCategoryUsageStore(transactionDao)
+
+    @Provides
+    @Singleton
     fun provideReviewRepository(reviewDao: ReviewDao): ReviewRepository =
         ReviewRepository(reviewDao)
 

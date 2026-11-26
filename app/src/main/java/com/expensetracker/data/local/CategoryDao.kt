@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -35,4 +36,33 @@ interface CategoryDao {
 
     @Query("SELECT COUNT(*) FROM categories WHERE deletedAt IS NULL")
     suspend fun count(): Int
+
+    /** Tombstone for sync; the row stays so the server learns about the delete. */
+    @Query(
+        "UPDATE categories SET deletedAt = :deletedAt, updatedAt = :updatedAt " +
+            "WHERE id = :id AND deletedAt IS NULL",
+    )
+    suspend fun softDelete(id: String, deletedAt: Instant, updatedAt: Instant): Int
+
+    /**
+     * One-time legacy cleanup candidate set: seeded rows that still carry the
+     * old Material purple and have never been edited (`updatedAt == createdAt`).
+     * The timestamp guard is what protects a user-chosen color.
+     */
+    @Query(
+        "SELECT * FROM categories WHERE systemKey IS NOT NULL AND deletedAt IS NULL " +
+            "AND color = :legacyColor AND updatedAt = createdAt",
+    )
+    suspend fun listUntouchedSeededWithColor(legacyColor: String): List<CategoryEntity>
+
+    @Query(
+        "UPDATE categories SET color = :newColor, updatedAt = :updatedAt " +
+            "WHERE systemKey IS NOT NULL AND deletedAt IS NULL " +
+            "AND color = :legacyColor AND updatedAt = createdAt",
+    )
+    suspend fun updateUntouchedSeededColor(
+        legacyColor: String,
+        newColor: String,
+        updatedAt: Instant,
+    ): Int
 }
