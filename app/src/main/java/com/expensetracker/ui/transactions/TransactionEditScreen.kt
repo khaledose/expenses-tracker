@@ -303,8 +303,9 @@ internal fun TransactionEditScreen(
 
 /**
  * Full-screen manual-entry form. Same scaffold and pickers as the edit form,
- * but starting from empty values with Cash preselected. Validation failures
- * stay inline and never close the screen.
+ * but starting from empty values with a live Cash wallet preselected when one
+ * exists. With no Cash wallet the draft stays Unassigned; it never creates one.
+ * Validation failures stay inline and never close the screen.
  */
 @Composable
 internal fun TransactionCreateScreen(

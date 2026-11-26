@@ -1,7 +1,6 @@
 package com.expensetracker.data.repository
 
 import com.expensetracker.data.local.ExpensesDatabase
-import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.seededInMemoryDatabase
 import com.expensetracker.data.local.testTransaction
@@ -24,7 +23,8 @@ import org.robolectric.annotation.Config
 /**
  * Integration coverage for the two-level Profiles services over a real
  * in-memory Room database: global senders, internal banks, type rules,
- * overrides, last-4 scoping, merge/delete rules, and Cash protection.
+ * overrides, last-4 scoping, single-sender enforcement, merge/delete rules,
+ * and Cash groups with zero wallets.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -101,9 +101,17 @@ class ProfileGroupManagementServiceTest {
     )
 
     @Test
-    fun createsGroupAndInternalBankForItsFirstSender() = runBlocking {
+    fun createsGroupWithNoSenderOrOneSenderAndInternalBank() = runBlocking {
+        val empty = groupService.create(
+            draft(type = ProfileGroupType.OTHER, name = "Brokerage"),
+            TEST_NOW,
+        ) as ProfileGroupWriteResult.Saved
+        assertEquals("Brokerage", empty.group.name)
+        assertTrue(empty.senders.isEmpty())
+        assertNull(empty.group.bankId)
+
         val result = groupService.create(
-            draft(name = "  Vodafone Cash  ", senders = listOf("VODA", "vf-cash")),
+            draft(name = "  Vodafone Cash  ", senders = listOf("VODA")),
             TEST_NOW,
         )
         val saved = result as ProfileGroupWriteResult.Saved
@@ -112,17 +120,31 @@ class ProfileGroupManagementServiceTest {
         assertFalse(saved.group.autoCreated)
         assertFalse(saved.group.needsSetup)
         val bankId = requireNotNull(saved.group.bankId)
-        assertEquals(
-            listOf("VODA", "vf-cash"),
-            saved.senders.map { it.sender }.sorted(),
-        )
+        assertEquals(listOf("VODA"), saved.senders.map { it.sender })
         assertEquals("Vodafone Cash", banks.findById(bankId)?.name)
         assertEquals(bankId, banks.findSender("VODA")?.bankId)
-        assertEquals(bankId, banks.findSender("VF-CASH")?.bankId)
     }
 
     @Test
-    fun editsNameAndSenderBindingsAndRenamesTheLinkedBank() = runBlocking {
+    fun rejectsTwoSendersBeforeWriting() = runBlocking {
+        val groupsBefore = database.profileGroupDao().count()
+        val result = groupService.create(
+            draft(name = "Vodafone Cash", senders = listOf("VODA", "VF-PAY")),
+            TEST_NOW,
+        )
+        val invalid = result as ProfileGroupWriteResult.Invalid
+        assertEquals(
+            listOf(ProfileGroupValidationError.TOO_MANY_SENDERS),
+            invalid.errors,
+        )
+        assertEquals("VF-PAY", invalid.sender)
+        assertEquals(groupsBefore, database.profileGroupDao().count())
+        assertNull(banks.findSender("VODA"))
+        assertNull(banks.findSender("VF-PAY"))
+    }
+
+    @Test
+    fun editsNameAndReplacesTheSingleSenderAndRenamesTheLinkedBank() = runBlocking {
         val created = (groupService.create(
             draft(name = "Vodafone Cash", senders = listOf("VODA")),
             TEST_NOW,
@@ -133,24 +155,53 @@ class ProfileGroupManagementServiceTest {
             draft(
                 type = ProfileGroupType.MOBILE_WALLET,
                 name = "Vodafone Wallet",
-                senders = listOf("VODA", "VF-PAY"),
+                senders = listOf("VF-PAY"),
             ),
             TEST_NOW.plusSeconds(10),
         ) as ProfileGroupWriteResult.Saved
 
         assertEquals("Vodafone Wallet", updated.group.name)
         assertEquals(created.bankId, updated.group.bankId)
-        assertEquals(listOf("VF-PAY", "VODA"), updated.senders.map { it.sender }.sorted())
+        assertEquals(listOf("VF-PAY"), updated.senders.map { it.sender })
         assertEquals("Vodafone Wallet", banks.findById(requireNotNull(created.bankId))?.name)
+        assertNull(banks.findSender("VODA"))
+        assertNotNull(banks.findSender("VF-PAY"))
 
         val removed = groupService.update(
             created.id,
-            draft(name = "Vodafone Wallet", senders = listOf("VF-PAY")),
+            draft(name = "Vodafone Wallet", senders = emptyList()),
             TEST_NOW.plusSeconds(20),
         ) as ProfileGroupWriteResult.Saved
-        assertEquals(listOf("VF-PAY"), removed.senders.map { it.sender })
+        assertTrue(removed.senders.isEmpty())
+        assertNull(banks.findSender("VF-PAY"))
+    }
+
+    @Test
+    fun nextSaveReplacesALegacyMultiSenderBindingWithOne() = runBlocking {
+        val created = (groupService.create(
+            draft(name = "Vodafone Cash", senders = listOf("VODA")),
+            TEST_NOW,
+        ) as ProfileGroupWriteResult.Saved).group
+        val bankId = requireNotNull(created.bankId)
+        // Simulates a pre-v7 development database that still holds two rows.
+        database.bankDao().insertSender(
+            com.expensetracker.data.local.BankSenderEntity(
+                bankId = bankId,
+                sender = "VODA-LEGACY",
+                normalizedSender = "VODA-LEGACY",
+            ),
+        )
+        assertEquals(2, banks.sendersFor(bankId).size)
+
+        val saved = groupService.update(
+            created.id,
+            draft(name = "Vodafone Cash", senders = listOf("VODA-LEGACY")),
+            TEST_NOW.plusSeconds(10),
+        ) as ProfileGroupWriteResult.Saved
+
+        assertEquals(listOf("VODA-LEGACY"), saved.senders.map { it.sender })
+        assertEquals(1, banks.sendersFor(bankId).size)
         assertNull(banks.findSender("VODA"))
-        assertNotNull(banks.findSender("VF-PAY"))
     }
 
     @Test
@@ -195,10 +246,12 @@ class ProfileGroupManagementServiceTest {
     }
 
     @Test
-    fun cashIsTypeLockedCannotOwnSendersAndCannotBeDeleted() = runBlocking {
-        val cash = requireNotNull(profiles.findCash())
+    fun cashGroupIsTypeLockedCannotOwnSendersAndCannotBeDeleted() = runBlocking {
+        val cashGroup = requireNotNull(database.profileGroupDao().findCash())
+        assertNull("Cash starts with no wallet", profiles.findCash())
+
         val renamed = groupService.update(
-            cash.groupId,
+            cashGroup.id,
             draft(type = ProfileGroupType.BANK, name = "Pocket money"),
             TEST_NOW.plusSeconds(10),
         ) as ProfileGroupWriteResult.Saved
@@ -207,7 +260,7 @@ class ProfileGroupManagementServiceTest {
         assertNull(renamed.group.bankId)
 
         val withSender = groupService.update(
-            cash.groupId,
+            cashGroup.id,
             draft(type = ProfileGroupType.CASH, name = "Cash", senders = listOf("VODA")),
             TEST_NOW.plusSeconds(20),
         )
@@ -218,9 +271,9 @@ class ProfileGroupManagementServiceTest {
 
         assertEquals(
             ProfileGroupDeleteResult.Protected,
-            groupService.delete(cash.groupId, TEST_NOW.plusSeconds(30)),
+            groupService.delete(cashGroup.id, TEST_NOW.plusSeconds(30)),
         )
-        assertNotNull(profiles.findCash())
+        assertNotNull(database.profileGroupDao().findCash())
     }
 
     @Test
@@ -377,9 +430,9 @@ class ProfileGroupManagementServiceTest {
     }
 
     @Test
-    fun cashGroupSupportsMultipleWalletsAndProtectsTheSeed() = runBlocking {
+    fun cashGroupSupportsMultipleWalletsAndEveryWalletIsDeletable() = runBlocking {
         val cashGroup = requireNotNull(database.profileGroupDao().findCash())
-        val extra = (profileService.create(
+        val first = (profileService.create(
             walletDraft(
                 groupId = cashGroup.id,
                 type = ProfileType.CASH,
@@ -387,12 +440,27 @@ class ProfileGroupManagementServiceTest {
             ),
             TEST_NOW,
         ) as ProfileWriteResult.Saved).profile
-        assertEquals(ProfileType.CASH, extra.type)
+        val second = (profileService.create(
+            walletDraft(
+                groupId = cashGroup.id,
+                type = ProfileType.CASH,
+                name = "Second cash",
+            ),
+            TEST_NOW.plusSeconds(5),
+        ) as ProfileWriteResult.Saved).profile
+        assertEquals(ProfileType.CASH, first.type)
+        assertEquals(ProfileType.CASH, second.type)
+        assertEquals(2, profiles.listProfilesForGroup(cashGroup.id).size)
 
-        assertEquals(0, profileService.deleteToUnassigned(SeedData.CASH_PROFILE_ID, TEST_NOW))
-        assertNotNull(profiles.findById(SeedData.CASH_PROFILE_ID))
-        assertEquals(0, profileService.deleteToUnassigned(extra.id, TEST_NOW.plusSeconds(10)))
-        assertNull(profiles.findById(extra.id))
+        assertEquals(0, profileService.deleteToUnassigned(first.id, TEST_NOW.plusSeconds(10)))
+        assertNull(profiles.findById(first.id))
+        assertEquals(
+            0,
+            profileService.deleteToUnassigned(second.id, TEST_NOW.plusSeconds(20)),
+        )
+        assertNull(profiles.findById(second.id))
+        assertTrue(profiles.listProfilesForGroup(cashGroup.id).isEmpty())
+        assertNotNull(database.profileGroupDao().findActive(cashGroup.id))
     }
 
     @Test

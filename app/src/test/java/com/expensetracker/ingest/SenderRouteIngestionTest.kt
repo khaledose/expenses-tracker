@@ -148,7 +148,7 @@ class SenderRouteIngestionTest {
         assertEquals("wallet-override", stored.profileId)
         assertEquals("1234", stored.instrumentLast4)
         // The parsed last-4 never creates or reassigns another wallet.
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
         assertTrue(profiles.listProfilesForGroup(cibGroupId).isEmpty())
     }
 
@@ -169,7 +169,7 @@ class SenderRouteIngestionTest {
         assertTrue(processor.process(rawId) is SmsProcessResult.Persisted)
         val stored = requireNotNull(repository.findTransactionForRawSms(rawId))
         assertEquals("wallet-cib-4017", stored.profileId)
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
         assertEquals(OutboxState.PENDING, requireNotNull(repository.findOutbox(stored.id)).state)
     }
 
@@ -189,7 +189,7 @@ class SenderRouteIngestionTest {
         assertEquals(ProfileType.CREDIT, profile.type)
         assertTrue(profile.autoCreated)
         assertTrue(profile.needsSetup)
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
         assertEquals(1, events.events.size)
     }
 
@@ -203,7 +203,7 @@ class SenderRouteIngestionTest {
         val stored = requireNotNull(repository.findTransactionForRawSms(rawId))
         assertEquals("4017", stored.instrumentLast4)
         assertNull(stored.profileId)
-        assertEquals(1, profiles.count()) // Cash only
+        assertEquals(0, profiles.count()) // No wallet is created
         assertTrue(profiles.listProfilesForGroup(cibGroupId).isEmpty())
     }
 
@@ -224,7 +224,7 @@ class SenderRouteIngestionTest {
         val stored = requireNotNull(repository.findTransactionForRawSms(rawId))
         assertNull(stored.instrumentLast4)
         assertEquals("wallet-cib-account", stored.profileId)
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
     }
 
     @Test
@@ -238,7 +238,7 @@ class SenderRouteIngestionTest {
         assertEquals(ProfileType.UNSPECIFIED, profile.type)
         assertNull(profile.last4)
         assertEquals(cibGroupId, profile.groupId)
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
     }
 
     @Test
@@ -250,7 +250,7 @@ class SenderRouteIngestionTest {
         assertTrue(processor.process(rawId) is SmsProcessResult.Persisted)
         val stored = requireNotNull(repository.findTransactionForRawSms(rawId))
         assertNull(stored.profileId)
-        assertEquals(1, profiles.count())
+        assertEquals(0, profiles.count())
     }
 
     @Test
@@ -277,7 +277,7 @@ class SenderRouteIngestionTest {
         assertTrue(processor.process(rawId) is SmsProcessResult.Persisted)
         val stored = requireNotNull(repository.findTransactionForRawSms(rawId))
         assertNull(stored.profileId)
-        assertEquals(3, profiles.count())
+        assertEquals(2, profiles.count())
         assertTrue(profiles.listProfilesForGroup(cibGroupId).none { it.name == "Account" })
     }
 
@@ -353,7 +353,7 @@ class SenderRouteIngestionTest {
         assertEquals(cibGroupId, profile.groupId)
         assertEquals("4017", profile.last4)
         assertTrue(profile.id != "wallet-deleted-override")
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
     }
 
     @Test

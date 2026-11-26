@@ -9,9 +9,12 @@ import com.expensetracker.domain.model.Category
  * operation idempotent, so it is safe to run on every fresh install and to
  * re-run from tests. It never overwrites user edits.
  *
- * [seed] writes the current (v4) shape and is used on fresh installs and after
- * a data reset. [seedV2] is the frozen v1 -> v2 migration seed: it must not
- * touch `profile_groups`, because that table does not exist until v4.
+ * [seed] writes the current (v5) shape and is used on fresh installs and after
+ * a data reset. It creates the Cash group but no Cash wallet: Cash starts with
+ * zero wallets and the user adds one when they need it. [seedV2] is the frozen
+ * v1 -> v2 migration seed: it must not touch `profile_groups`, because that
+ * table does not exist until v4, so it still inserts the historical Cash
+ * wallet.
  */
 object DatabaseSeeder {
 
@@ -35,7 +38,6 @@ object DatabaseSeeder {
         seedCategories(db, nowMillis)
         seedBanks(db, nowMillis)
         seedProfileGroups(db, nowMillis)
-        seedCashProfile(db, nowMillis)
     }
 
     /** Frozen v2 lookup seed used by [MIGRATION_1_2]; never writes v4 tables. */
@@ -121,25 +123,11 @@ object DatabaseSeeder {
         }
     }
 
-    private fun seedCashProfile(db: SupportSQLiteDatabase, nowMillis: Long) {
-        db.execSQL(
-            """
-            INSERT OR IGNORE INTO profiles
-                (id, groupId, type, name, bankId, last4, closingDate, dueDate,
-                 autoCreated, needsSetup, createdAt, updatedAt, deletedAt)
-            VALUES (?, ?, 'CASH', ?, NULL, NULL, NULL, NULL, 0, 0, ?, ?, NULL)
-            """.trimIndent(),
-            arrayOf<Any?>(
-                SeedData.CASH_PROFILE_ID,
-                SeedData.CASH_PROFILE_GROUP_ID,
-                SeedData.CASH_PROFILE_NAME,
-                nowMillis,
-                nowMillis,
-            ),
-        )
-    }
-
-    /** v2 profiles had no `groupId`; used only while upgrading a v1 file. */
+    /**
+     * Historical v1 -> v2 seed only. The current fresh-install seed never
+     * inserts a Cash wallet, but a file upgraded through v2 keeps this row and
+     * must see identical ids and flags. v2 profiles had no `groupId`.
+     */
     private fun seedCashProfileV2(db: SupportSQLiteDatabase, nowMillis: Long) {
         db.execSQL(
             """

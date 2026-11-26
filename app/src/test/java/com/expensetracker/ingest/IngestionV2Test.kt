@@ -144,7 +144,7 @@ class IngestionV2Test {
         assertEquals(bank.id, profile.bankId)
         assertTrue(profile.autoCreated)
         assertTrue(profile.needsSetup)
-        assertEquals(2, profiles.count()) // Cash + the new card
+        assertEquals(1, profiles.count()) // The new card only
 
         assertEquals(1, events.events.size)
         val event = events.events.single()
@@ -215,7 +215,7 @@ class IngestionV2Test {
         assertNotNull(firstProfile)
         assertNotNull(secondProfile)
         assertNotEquals(firstProfile, secondProfile)
-        assertEquals(3, profiles.count()) // Cash + two cards
+        assertEquals(2, profiles.count()) // Two cards
     }
 
     @Test
@@ -240,7 +240,7 @@ class IngestionV2Test {
         assertEquals("4017", firstTx.instrumentLast4)
         assertEquals(firstTx.profileId, secondTx.profileId)
         assertEquals(ProfileType.CREDIT, profiles.findById(firstTx.profileId!!)!!.type)
-        assertEquals(2, profiles.count()) // Cash + CIB 4017
+        assertEquals(1, profiles.count()) // CIB 4017
         assertEquals(1, events.events.size)
     }
 
@@ -263,7 +263,7 @@ class IngestionV2Test {
             SeedData.bankProfileGroupId(requireNotNull(banks.findBySender("INSTA BANK")).id),
             profile.groupId,
         )
-        assertEquals(2, profiles.count()) // Cash + the group's Account wallet
+        assertEquals(1, profiles.count()) // The group's Account wallet
     }
 
     @Test
@@ -297,7 +297,7 @@ class IngestionV2Test {
         assertTrue(processor.process(first) is SmsProcessResult.AlreadyProcessed)
 
         assertEquals(3, banks.count())
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
         assertEquals(1, repository.rawSmsCount())
         assertEquals(1, repository.transactionCount())
     }

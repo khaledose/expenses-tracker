@@ -7,6 +7,7 @@ import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
+import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.TransactionOrigin
 import java.time.Instant
@@ -37,6 +38,29 @@ internal fun seededInMemoryDatabase(
     }
     return database
 }
+
+/**
+ * Explicit Cash wallet for tests that need one. Fresh installs deliberately
+ * seed the Cash group with zero wallets, so tests must opt in.
+ */
+internal fun testCashProfile(
+    id: String = "profile-cash-test",
+    name: String = "Cash",
+    now: Instant = TEST_NOW,
+): ProfileEntity = ProfileEntity(
+    id = id,
+    groupId = SeedData.CASH_PROFILE_GROUP_ID,
+    type = ProfileType.CASH,
+    name = name,
+    bankId = null,
+    last4 = null,
+    closingDate = null,
+    dueDate = null,
+    autoCreated = false,
+    needsSetup = false,
+    createdAt = now,
+    updatedAt = now,
+)
 
 internal fun rawSmsEntity(
     fingerprint: String = UUID.randomUUID().toString(),

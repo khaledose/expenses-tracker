@@ -4,6 +4,7 @@ import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.local.ProfileEntity
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.seededInMemoryDatabase
+import com.expensetracker.data.local.testCashProfile
 import com.expensetracker.domain.model.ProfileType
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -39,6 +40,9 @@ class InvoiceRepositoryTest {
 
     @Test
     fun mapsActiveProfilesAndBillingDaysWithoutTheSmsIdentifiers() = runBlocking {
+        // Fresh installs seed no Cash wallet, so add one to cover a live
+        // profile without billing dates.
+        database.profileDao().insert(testCashProfile())
         database.profileDao().insert(
             ProfileEntity(
                 id = "credit-1",
@@ -81,7 +85,7 @@ class InvoiceRepositoryTest {
         assertTrue(credit.isCredit)
         assertTrue(credit.hasBillingDates)
         assertFalse(profiles.any { it.id == "deleted-credit" })
-        // The Cash seed is active and has no billing dates.
+        // The explicit Cash wallet is active and has no billing dates.
         assertTrue(profiles.any { it.name == "Cash" && !it.hasBillingDates })
     }
 

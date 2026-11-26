@@ -1,13 +1,13 @@
 package com.expensetracker.data.repository
 
 import com.expensetracker.data.local.ExpensesDatabase
-import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.seededInMemoryDatabase
 import com.expensetracker.data.local.testTransaction
 import com.expensetracker.data.sync.DefaultSyncOutboxWriter
 import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxState
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileType
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
@@ -272,13 +272,13 @@ class ProfileManagementServiceTest {
         val replacement = (changed as ProfileWriteResult.Saved).profile
         assertEquals(second.id, replacement.id)
         assertEquals("5555", replacement.last4)
-        assertEquals("No merge is suggested or performed", 3, profiles.count())
+        assertEquals("No merge is suggested or performed", 2, profiles.count())
         assertNotNull(profiles.findById(first.id))
     }
 
     @Test
-    fun cashCanOnlyBeRenamedAndCannotBeMergedOrDeleted() = runBlocking {
-        val cash = requireNotNull(profiles.findCash())
+    fun cashWalletsCanOnlyBeRenamedAndCannotBeMerged() = runBlocking {
+        val cash = createCashWallet()
         val other = (profileService.create(draft(last4 = "4017"), TEST_NOW) as
             ProfileWriteResult.Saved).profile
 
@@ -296,7 +296,6 @@ class ProfileManagementServiceTest {
 
         assertEquals(0, profileService.merge(cash.id, other.id, TEST_NOW))
         assertEquals(0, profileService.merge(other.id, cash.id, TEST_NOW))
-        assertEquals(0, profileService.deleteToUnassigned(cash.id, TEST_NOW))
         assertNotNull(profiles.findById(cash.id))
         assertEquals(other.id, profiles.findById(other.id)?.id)
     }
@@ -458,7 +457,7 @@ class ProfileManagementServiceTest {
 
     @Test
     fun walletTypeMustFitItsProfileGroup() = runBlocking {
-        val cashGroup = requireNotNull(profiles.findCash()).groupId
+        val cashGroup = requireNotNull(database.profileGroupDao().findCash()).id
         val cashDebit = profileService.create(
             draft(type = ProfileType.DEBIT, groupId = cashGroup, bankId = null, last4 = "1111"),
             TEST_NOW,
@@ -655,7 +654,7 @@ class ProfileManagementServiceTest {
                 .contains(ProfileValidationError.OVERRIDE_IS_GLOBAL_SENDER),
         )
 
-        val cashGroup = requireNotNull(profiles.findCash()).groupId
+        val cashGroup = requireNotNull(database.profileGroupDao().findCash()).id
         val cashOverride = profileService.create(
             draft(
                 type = ProfileType.CASH,
@@ -674,9 +673,9 @@ class ProfileManagementServiceTest {
     }
 
     @Test
-    fun cashGroupSupportsExtraWalletsButKeepsOneAndProtectsSeed() = runBlocking {
-        val cashGroup = requireNotNull(profiles.findCash()).groupId
-        val extra = (profileService.create(
+    fun cashGroupSupportsMultipleWalletsAndTheLastWalletIsDeletable() = runBlocking {
+        val cashGroup = requireNotNull(database.profileGroupDao().findCash()).id
+        val first = (profileService.create(
             draft(
                 type = ProfileType.CASH,
                 name = "Pocket cash",
@@ -686,26 +685,58 @@ class ProfileManagementServiceTest {
             ),
             TEST_NOW,
         ) as ProfileWriteResult.Saved).profile
+        val second = (profileService.create(
+            draft(
+                type = ProfileType.CASH,
+                name = "Second cash",
+                groupId = cashGroup,
+                bankId = null,
+                last4 = null,
+            ),
+            TEST_NOW.plusSeconds(5),
+        ) as ProfileWriteResult.Saved).profile
+        assertEquals(ProfileType.CASH, first.type)
+        assertEquals(ProfileType.CASH, second.type)
+        assertEquals(2, profiles.listProfilesForGroup(cashGroup).size)
+
+        val transaction = testTransaction(profileId = first.id)
+        database.transactionDao().insert(transaction)
+        assertEquals(
+            "A Cash wallet moves its transactions to Unassigned",
+            1,
+            profileService.deleteToUnassigned(first.id, TEST_NOW.plusSeconds(10)),
+        )
+        assertNull(profiles.findById(first.id))
+        assertNull(database.transactionDao().findById(transaction.id)?.profileId)
 
         assertEquals(
-            "The seeded Cash wallet cannot be deleted",
+            "The last Cash wallet is deletable; the group stays",
             0,
-            profileService.deleteToUnassigned(SeedData.CASH_PROFILE_ID, TEST_NOW.plusSeconds(10)),
+            profileService.deleteToUnassigned(second.id, TEST_NOW.plusSeconds(20)),
         )
-        assertNotNull(profiles.findById(SeedData.CASH_PROFILE_ID))
-
-        assertEquals(
-            "An extra Cash wallet can be removed while one remains",
-            0,
-            profileService.deleteToUnassigned(extra.id, TEST_NOW.plusSeconds(20)),
-        )
-        assertNull(profiles.findById(extra.id))
-        assertNotNull(profiles.findById(SeedData.CASH_PROFILE_ID))
+        assertNull(profiles.findById(second.id))
+        assertTrue(profiles.listProfilesForGroup(cashGroup).isEmpty())
+        assertNotNull(database.profileGroupDao().findActive(cashGroup))
     }
 
     @Test
     fun seededBankCountIsUnchangedByReadOnlyChecks() = runBlocking {
         assertEquals(2, banks.count())
-        assertEquals(SeedData.CASH_PROFILE_ID, profiles.findCash()?.id)
+        assertNull("Cash starts with a group but no wallet", profiles.findCash())
+        assertNotNull(database.profileGroupDao().findCash())
+    }
+
+    private suspend fun createCashWallet(): Profile {
+        val cashGroup = requireNotNull(database.profileGroupDao().findCash()).id
+        return (profileService.create(
+            draft(
+                type = ProfileType.CASH,
+                name = "Cash",
+                groupId = cashGroup,
+                bankId = null,
+                last4 = null,
+            ),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
     }
 }
