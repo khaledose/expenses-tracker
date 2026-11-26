@@ -35,6 +35,8 @@ class ProcessSmsWorker @AssistedInject constructor(
                 is SmsProcessResult.AlreadyProcessed,
                 is SmsProcessResult.RawSmsMissing,
                 is SmsProcessResult.ParseFailed,
+                is SmsProcessResult.QueuedForReview,
+                is SmsProcessResult.SkippedRejected,
                 -> Result.success()
             }
         } catch (cancellation: CancellationException) {
