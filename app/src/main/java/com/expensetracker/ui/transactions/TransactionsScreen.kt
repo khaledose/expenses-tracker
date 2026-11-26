@@ -180,7 +180,11 @@ internal fun TransactionsContent(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("screen_transactions"),
+    ) {
         TransactionsTopBar(
             state = state,
             actions = actions,

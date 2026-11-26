@@ -405,3 +405,19 @@ contract change to the sync payload.
   importer is unchanged.
 
 
+
+## v5 T07 - app shell state and Compose UI test dependencies
+
+- **State-based shell, no Navigation Compose.** The dock selection and the Settings
+  back stack are 
+ememberSaveable state inside AppShell: an index for
+  AppDestination and a sealed SettingsRoute (Root / Subpage). A custom
+  Saver restores the subpage by enum name, and a SaveableStateHolder keyed by
+  destination keeps per-tab UI state. This matches the existing architecture,
+  keeps system Back working through BackHandler, and adds no dependency.
+- **Compose UI test artifacts.** ndroidx.compose.ui:ui-test-junit4
+  (ndroidTestImplementation) and ndroidx.compose.ui:ui-test-manifest
+  (debugImplementation) were missing despite T00. Both are versionless catalog
+  entries resolved by the existing Compose BOM 2026.06.01, so no version changes.
+  The manifest artifact supplies the empty ComponentActivity used by
+  createAndroidComposeRule and avoids Hilt in shell tests.

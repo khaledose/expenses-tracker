@@ -70,6 +70,7 @@ import com.expensetracker.data.sync.SyncEndpointParser
 import com.expensetracker.data.sync.SyncEndpointResult
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.domain.model.StructuredOutputMode
+import com.expensetracker.ui.components.AppBackButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 
@@ -101,6 +102,8 @@ data class SettingsActions(
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     modifier: Modifier = Modifier,
+    title: String = SettingsText.SCREEN_TITLE,
+    onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -159,6 +162,8 @@ fun SettingsScreen(
         actions = actions,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
+        title = title,
+        onBack = onBack,
     )
 }
 
@@ -168,11 +173,20 @@ internal fun SettingsContent(
     actions: SettingsActions,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
+    title: String = SettingsText.SCREEN_TITLE,
+    onBack: (() -> Unit)? = null,
 ) {
     // The app-level Scaffold already owns system-bar and bottom-dock insets, so
     // this page only supplies its own top app bar.
     Column(modifier = modifier.fillMaxSize()) {
-        AppTopAppBar(title = SettingsText.SCREEN_TITLE)
+        AppTopAppBar(
+            title = title,
+            navigationIcon = {
+                if (onBack != null) {
+                    AppBackButton(onBack = onBack)
+                }
+            },
+        )
 
         Box(
             modifier = Modifier
