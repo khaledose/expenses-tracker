@@ -69,7 +69,49 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
 )
 
 fun TransactionDraft.toEntity(rawSmsId: Long): TransactionEntity =
-    withRawSmsId(rawSmsId).toEntity()
+    toEntityWithRawSmsId(rawSmsId)
+
+/**
+ * Manual rows have no raw SMS link. Kept as a separate overload so ingestion
+ * code cannot accidentally pass a null id where provenance is expected.
+ */
+fun TransactionDraft.toEntity(): TransactionEntity = toEntityWithRawSmsId(null)
+
+private fun TransactionDraft.toEntityWithRawSmsId(rawSmsId: Long?): TransactionEntity =
+    TransactionEntity(
+        id = id.toString(),
+        rawSmsId = rawSmsId,
+        bankId = bankId,
+        profileId = profileId,
+        occurredAt = occurredAt,
+        occurredOn = occurredOn,
+        occurredTime = occurredTime,
+        timePrecision = timePrecision,
+        receivedAt = receivedAt,
+        amountMinor = amountMinor,
+        currency = currency,
+        direction = direction,
+        merchant = merchant,
+        merchantNormalized = merchantNormalized,
+        category = category,
+        categoryId = categoryId,
+        channel = channel,
+        instrumentType = instrumentType,
+        instrumentLast4 = instrumentLast4,
+        reference = reference,
+        parseStatus = parseStatus,
+        confidence = confidence,
+        parserMode = parserMode,
+        parserVersion = parserVersion,
+        llmProvider = llmProvider,
+        llmModel = llmModel,
+        promptVersion = promptVersion,
+        serverId = null,
+        origin = origin,
+        notes = notes,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
 
 fun TransactionEntity.toDomain(): Transaction = Transaction(
     id = UUID.fromString(id),

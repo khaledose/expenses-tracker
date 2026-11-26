@@ -36,6 +36,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +101,17 @@ fun TransactionsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<TransactionListItem?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
+
+    // The ViewModel increments this only after the row and outbox row commit.
+    // Closing on the signal keeps the form open with inline errors when a
+    // validation or storage failure leaves the draft unsaved.
+    LaunchedEffect(state.createCompletedSignal) {
+        if (creating && state.createCompletedSignal > 0L) {
+            creating = false
+        }
+    }
 
     val notice = state.notice
     LaunchedEffect(notice?.id) {
@@ -140,6 +151,7 @@ fun TransactionsScreen(
                     actions = actions,
                     snackbarHostState = snackbarHostState,
                     onEdit = { editing = it },
+                    onAdd = { creating = true },
                     onOpenFilters = { showFilters = true },
                     onOpenReviewQueue = openReviewQueue,
                     onOpenSettings = onOpenSettings,
@@ -174,12 +186,22 @@ fun TransactionsScreen(
         editing?.let { item ->
             TransactionEditScreen(
                 item = item,
+                options = state.editorOptions,
                 saving = state.savingEdit,
                 onDismiss = { editing = null },
                 onSave = { edit ->
                     actions.saveEdit(item.transaction.id, edit)
                     editing = null
                 },
+            )
+        }
+
+        if (creating) {
+            TransactionCreateScreen(
+                options = state.editorOptions,
+                saving = state.savingCreate,
+                onDismiss = { creating = false },
+                onSave = viewModel::saveManual,
             )
         }
     }
@@ -191,6 +213,7 @@ internal fun TransactionsContent(
     actions: TransactionsActions,
     snackbarHostState: SnackbarHostState,
     onEdit: (TransactionListItem) -> Unit,
+    onAdd: () -> Unit = {},
     onOpenFilters: () -> Unit = {},
     onOpenReviewQueue: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -244,6 +267,7 @@ internal fun TransactionsContent(
             state = state,
             actions = actions,
             onOpenFilters = onOpenFilters,
+            onAdd = onAdd,
         )
 
         NeedsReviewBanner(
@@ -355,6 +379,7 @@ private fun TransactionsTopBar(
     state: TransactionsUiState,
     actions: TransactionsActions,
     onOpenFilters: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     AppTopAppBar(
         title = TransactionsText.TITLE,
@@ -396,6 +421,15 @@ private fun TransactionsTopBar(
                         contentDescription = TransactionsText.SYNC_NOW,
                     )
                 }
+            }
+            IconButton(
+                onClick = onAdd,
+                modifier = Modifier.testTag("transactions_add"),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = TransactionsText.ADD_TRANSACTION,
+                )
             }
         },
     )

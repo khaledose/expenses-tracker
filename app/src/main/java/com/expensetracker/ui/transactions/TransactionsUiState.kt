@@ -1,5 +1,6 @@
 package com.expensetracker.ui.transactions
 
+import com.expensetracker.data.repository.TransactionEditorOptions
 import com.expensetracker.data.repository.TransactionFilterOptions
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
@@ -27,6 +28,8 @@ data class TransactionsUiState(
     val loadingMore: Boolean = false,
     /** Live filter choices from repositories; never hard-coded. */
     val filterOptions: TransactionFilterOptions = TransactionFilterOptions(),
+    /** Live profile/category choices for the editor pickers. */
+    val editorOptions: TransactionEditorOptions = TransactionEditorOptions(),
     val filter: TransactionFilter = TransactionFilter.ALL,
     val preset: DateRangePreset = DateRangePreset.ALL_TIME,
     val customRange: DateRange = DateRange(null, null),
@@ -39,6 +42,9 @@ data class TransactionsUiState(
     val availableInvoicePeriods: List<InvoicePeriod> = emptyList(),
     val syncBusy: Boolean = false,
     val savingEdit: Boolean = false,
+    val savingCreate: Boolean = false,
+    /** Increments once a manual row is durably stored; closes the create form. */
+    val createCompletedSignal: Long = 0L,
     val notice: TransactionsNotice? = null,
 ) {
     /** Total matching rows not yet in [items]. */

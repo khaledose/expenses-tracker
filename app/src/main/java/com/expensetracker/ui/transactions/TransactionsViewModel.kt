@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.expensetracker.data.repository.ReviewQueueStore
 import com.expensetracker.data.repository.TransactionEditor
+import com.expensetracker.data.repository.TransactionEditorOptionsStore
 import com.expensetracker.data.repository.TransactionFeedStore
 import com.expensetracker.data.repository.TransactionFilterOptionsStore
 import com.expensetracker.data.sync.SyncScheduler
@@ -11,6 +12,7 @@ import com.expensetracker.di.IoDispatcher
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.InvoicePeriod
+import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TransactionDateRanges
 import com.expensetracker.domain.model.TransactionEdit
@@ -47,8 +49,10 @@ import kotlinx.coroutines.withContext
 class TransactionsViewModel @Inject constructor(
     private val feedStore: TransactionFeedStore,
     private val filterOptionsStore: TransactionFilterOptionsStore,
+    private val editorOptionsStore: TransactionEditorOptionsStore,
     private val reviewQueueStore: ReviewQueueStore,
     private val editor: TransactionEditor,
+    private val manualAlerts: ManualTransactionAlertHook,
     private val syncScheduler: SyncScheduler,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -113,6 +117,16 @@ class TransactionsViewModel @Inject constructor(
                 .catch { /* The sheet degrades to All-only options. */ }
                 .collect { options ->
                     _uiState.update { it.copy(filterOptions = options) }
+                }
+        }
+        viewModelScope.launch {
+            // Editor pickers are live too: a profile/category created while
+            // the screen is open must be selectable on the next save.
+            editorOptionsStore.observeOptions()
+                .flowOn(ioDispatcher)
+                .catch { /* Keep the last good options; validation stays honest. */ }
+                .collect { options ->
+                    _uiState.update { it.copy(editorOptions = options) }
                 }
         }
         viewModelScope.launch {
@@ -211,6 +225,51 @@ class TransactionsViewModel @Inject constructor(
                 publishNotice("Could not queue a sync.", isError = true)
             } finally {
                 _uiState.update { it.copy(syncBusy = false) }
+            }
+        }
+    }
+
+    /**
+     * Persists a validated manual row, then runs best-effort post-save hooks.
+     * The transaction and outbox row are committed together before anything
+     * else: a notification or scheduling failure can never lose the entry.
+     */
+    fun saveManual(manual: ManualTransaction) {
+        if (_uiState.value.savingCreate) return
+        _uiState.update { it.copy(savingCreate = true) }
+        viewModelScope.launch {
+            try {
+                val created = withContext(ioDispatcher) {
+                    editor.createManualTransaction(manual)
+                }
+                _uiState.update {
+                    it.copy(createCompletedSignal = it.createCompletedSignal + 1)
+                }
+                publishNotice("Transaction added and queued for sync.")
+
+                // T13 hook. The row is already durable; notification failures
+                // must never turn a successful save into an error.
+                try {
+                    withContext(ioDispatcher) { manualAlerts.onTransactionCreated(created) }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // Deliberately ignored: the daily budget pass still runs.
+                }
+
+                try {
+                    withContext(ioDispatcher) { syncScheduler.scheduleNow() }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // The outbox row is PENDING; the periodic worker retries it.
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                publishNotice("Could not add the transaction.", isError = true)
+            } finally {
+                _uiState.update { it.copy(savingCreate = false) }
             }
         }
     }

@@ -12,6 +12,7 @@ import com.expensetracker.data.local.toEntity
 import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.OutboxState
+import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.Transaction
@@ -220,6 +221,32 @@ class TransactionRepository(
     }
 
     override fun observeBankIds(): Flow<List<String>> = transactionDao.observeBankIds()
+
+    /**
+     * Creates one manual transaction and its PENDING outbox row in a single
+     * database transaction. The row has no raw SMS, no bank, origin MANUAL, and
+     * full confidence because a human supplied it.
+     */
+    override suspend fun createManualTransaction(
+        manual: ManualTransaction,
+        now: Instant,
+    ): Transaction = database.withTransaction {
+        val draft = manual.toDraft(now)
+        val entity = draft.toEntity()
+        transactionDao.insert(entity)
+        outboxDao.insert(
+            OutboxEntity(
+                entityType = OutboxEntityType.TRANSACTION,
+                entityId = draft.id.toString(),
+                state = OutboxState.PENDING,
+                attemptCount = 0,
+                lastError = null,
+                nextAttemptAt = null,
+                createdAt = now,
+            ),
+        )
+        entity.toDomain()
+    }
 
     /**
      * Applies a user correction and re-queues the outbox row in one database

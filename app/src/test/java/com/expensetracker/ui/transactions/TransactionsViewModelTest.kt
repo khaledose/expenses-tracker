@@ -4,6 +4,8 @@ import com.expensetracker.data.repository.ReviewDetail
 import com.expensetracker.data.repository.ReviewQueueEntry
 import com.expensetracker.data.repository.ReviewQueueStore
 import com.expensetracker.data.repository.TransactionEditor
+import com.expensetracker.data.repository.TransactionEditorOptions
+import com.expensetracker.data.repository.TransactionEditorOptionsStore
 import com.expensetracker.data.repository.TransactionFeedStore
 import com.expensetracker.data.repository.TransactionFilterOption
 import com.expensetracker.data.repository.TransactionFilterOptions
@@ -16,6 +18,7 @@ import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
 import com.expensetracker.domain.model.InvoicePeriod
+import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
@@ -54,24 +57,30 @@ class TransactionsViewModelTest {
 
     private lateinit var feedStore: FakeTransactionFeedStore
     private lateinit var filterOptionsStore: FakeFilterOptionsStore
+    private lateinit var editorOptionsStore: FakeEditorOptionsStore
     private lateinit var reviewQueueStore: FakeReviewQueueStore
     private lateinit var editor: FakeTransactionEditor
+    private lateinit var manualAlerts: FakeManualAlertHook
     private lateinit var syncScheduler: FakeSyncScheduler
 
     @Before
     fun setUp() {
         feedStore = FakeTransactionFeedStore()
         filterOptionsStore = FakeFilterOptionsStore()
+        editorOptionsStore = FakeEditorOptionsStore()
         reviewQueueStore = FakeReviewQueueStore()
         editor = FakeTransactionEditor()
+        manualAlerts = FakeManualAlertHook()
         syncScheduler = FakeSyncScheduler()
     }
 
     private fun createViewModel(): TransactionsViewModel = TransactionsViewModel(
         feedStore = feedStore,
         filterOptionsStore = filterOptionsStore,
+        editorOptionsStore = editorOptionsStore,
         reviewQueueStore = reviewQueueStore,
         editor = editor,
+        manualAlerts = manualAlerts,
         syncScheduler = syncScheduler,
         ioDispatcher = mainDispatcherRule.testDispatcher,
     )
@@ -411,6 +420,73 @@ class TransactionsViewModelTest {
         }
 
     @Test
+    fun saveManualPersistsThenRunsAlertAndSyncHooks() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            val manual = manual()
+
+            viewModel.saveManual(manual)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(1, editor.createCalls)
+            assertEquals(manual, editor.lastManual)
+            assertEquals(1, manualAlerts.calls)
+            assertEquals(editor.created.id, manualAlerts.lastTransaction?.id)
+            assertEquals(1, syncScheduler.scheduleNowCalls)
+            assertEquals(1L, state.createCompletedSignal)
+            assertFalse(state.savingCreate)
+            assertEquals("Transaction added and queued for sync.", state.notice?.message)
+        }
+
+    @Test
+    fun budgetAlertFailureDoesNotFailTheSave() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            manualAlerts.failure = IllegalStateException("notifications disabled")
+            val viewModel = loadedViewModel()
+
+            viewModel.saveManual(manual())
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(1L, state.createCompletedSignal)
+            assertTrue(state.notice?.isError == false)
+            assertEquals(1, syncScheduler.scheduleNowCalls)
+            assertFalse(state.savingCreate)
+        }
+
+    @Test
+    fun saveManualStorageFailureKeepsTheFormOpen() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            editor.createFailure = IllegalStateException("disk full")
+            val viewModel = loadedViewModel()
+
+            viewModel.saveManual(manual())
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(0L, state.createCompletedSignal)
+            assertTrue(state.notice?.isError == true)
+            assertEquals(0, manualAlerts.calls)
+            assertEquals(0, syncScheduler.scheduleNowCalls)
+            assertFalse(state.savingCreate)
+        }
+
+    @Test
+    fun editorOptionsAreCollectedFromTheStore() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            editorOptionsStore.options.value = TransactionEditorOptions(
+                profiles = listOf(profile("cash-id", "Cash")),
+                categories = listOf(categoryRecord("cat-food", "Food")),
+            )
+
+            val state = loadedViewModel().uiState.value
+
+            assertEquals("cash-id", state.editorOptions.cashProfileId)
+            assertEquals("Food", state.editorOptions.categories.single().name)
+        }
+
+    @Test
     fun syncNowDelegatesToScheduler() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             val viewModel = loadedViewModel()
@@ -455,6 +531,45 @@ class TransactionsViewModelTest {
             )
             assertEquals("Flash Technolog", (state.feed[1] as TransactionFeedEntry.Row).display.merchant)
         }
+
+    private fun manual(): ManualTransaction = ManualTransaction(
+        amountMinor = 45000,
+        currency = "EGP",
+        direction = Direction.DEBIT,
+        occurredOn = LocalDate.of(2026, 11, 26),
+        occurredTime = LocalTime.of(13, 45),
+        merchant = "Local market",
+        category = Category.GROCERIES,
+        categoryId = "cat-food",
+        profileId = "cash-id",
+        notes = "Weekly shop",
+    )
+
+    private fun profile(id: String, name: String): com.expensetracker.domain.model.Profile =
+        com.expensetracker.domain.model.Profile(
+            id = id,
+            type = com.expensetracker.domain.model.ProfileType.CASH,
+            name = name,
+            bankId = null,
+            last4 = null,
+            closingDay = null,
+            dueDay = null,
+            autoCreated = false,
+            needsSetup = false,
+            createdAt = Instant.parse("2026-11-25T09:05:00Z"),
+            updatedAt = Instant.parse("2026-11-25T09:05:00Z"),
+        )
+
+    private fun categoryRecord(id: String, name: String): com.expensetracker.domain.model.CategoryRecord =
+        com.expensetracker.domain.model.CategoryRecord(
+            id = id,
+            systemKey = Category.GROCERIES.name,
+            name = name,
+            icon = "basket",
+            color = "#4CAF50",
+            createdAt = Instant.parse("2026-11-25T09:05:00Z"),
+            updatedAt = Instant.parse("2026-11-25T09:05:00Z"),
+        )
 
     private fun edit(): TransactionEdit = TransactionEdit(
         amountMinor = 8721,
@@ -560,6 +675,12 @@ private class FakeFilterOptionsStore : TransactionFilterOptionsStore {
     override fun observeOptions(): Flow<TransactionFilterOptions> = options
 }
 
+private class FakeEditorOptionsStore : TransactionEditorOptionsStore {
+    val options = MutableStateFlow(TransactionEditorOptions())
+
+    override fun observeOptions(): Flow<TransactionEditorOptions> = options
+}
+
 private class FakeReviewQueueStore : ReviewQueueStore {
     val count = MutableStateFlow(0)
 
@@ -576,6 +697,54 @@ private class FakeTransactionEditor : TransactionEditor {
     var lastId: UUID? = null
     var lastEdit: TransactionEdit? = null
 
+    var createCalls: Int = 0
+    var lastManual: ManualTransaction? = null
+    var createFailure: Exception? = null
+    val created: Transaction = Transaction(
+        id = UUID.fromString("00000000-0000-0000-0000-000000000042"),
+        rawSmsId = null,
+        bankId = null,
+        profileId = "cash-id",
+        occurredAt = Instant.parse("2026-11-26T11:45:00Z"),
+        occurredOn = LocalDate.of(2026, 11, 26),
+        occurredTime = LocalTime.of(13, 45),
+        timePrecision = TimePrecision.EXACT,
+        receivedAt = Instant.parse("2026-11-26T11:45:00Z"),
+        amountMinor = 45000,
+        currency = "EGP",
+        direction = Direction.DEBIT,
+        merchant = "Local market",
+        merchantNormalized = "LOCAL MARKET",
+        category = Category.GROCERIES,
+        categoryId = "cat-food",
+        channel = Channel.CARD,
+        instrumentType = InstrumentType.ACCOUNT,
+        instrumentLast4 = null,
+        reference = null,
+        parseStatus = ParseStatus.PARSED,
+        confidence = 1.0,
+        parserMode = ParserMode.RULES,
+        parserVersion = ManualTransaction.PARSER_VERSION,
+        llmProvider = null,
+        llmModel = null,
+        promptVersion = null,
+        serverId = null,
+        origin = com.expensetracker.domain.model.TransactionOrigin.MANUAL,
+        notes = "Weekly shop",
+        createdAt = Instant.parse("2026-11-26T11:45:00Z"),
+        updatedAt = Instant.parse("2026-11-26T11:45:00Z"),
+    )
+
+    override suspend fun createManualTransaction(
+        manual: ManualTransaction,
+        now: Instant,
+    ): Transaction {
+        createCalls += 1
+        lastManual = manual
+        createFailure?.let { throw it }
+        return created
+    }
+
     override suspend fun updateTransaction(
         id: UUID,
         edit: TransactionEdit,
@@ -585,6 +754,18 @@ private class FakeTransactionEditor : TransactionEditor {
         lastId = id
         lastEdit = edit
         return result
+    }
+}
+
+private class FakeManualAlertHook : ManualTransactionAlertHook {
+    var calls: Int = 0
+    var lastTransaction: Transaction? = null
+    var failure: Exception? = null
+
+    override suspend fun onTransactionCreated(transaction: Transaction) {
+        calls += 1
+        lastTransaction = transaction
+        failure?.let { throw it }
     }
 }
 
