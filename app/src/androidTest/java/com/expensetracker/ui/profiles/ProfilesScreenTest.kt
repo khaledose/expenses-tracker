@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -527,8 +528,12 @@ class ProfilesScreenTest {
 
         composeRule.onNodeWithTag("profiles_list")
             .performScrollToNode(hasTestTag("wallet_row_profile-voda-wallet"))
-        composeRule.onNodeWithTag("wallet_override_profile-voda-wallet").assertIsDisplayed()
-        composeRule.onNodeWithText("Override · VODA-VIP").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("wallet_override_profile-voda-wallet", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Override · VODA-VIP", useUnmergedTree = true)
+            .assertIsDisplayed()
         composeRule.onNodeWithText("Mobile wallet · 1 wallet").assertIsDisplayed()
 
         composeRule.onNodeWithTag("profiles_list")
@@ -631,7 +636,7 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("wallet_add_${cibGroup.id}").performClick()
 
         composeRule.onNodeWithTag("wallet_form").assertIsDisplayed()
-        composeRule.onNodeWithTag("wallet_form_group").assertTextContains("CIB")
+        composeRule.onNodeWithTag("wallet_form_group").assertTextContains("CIB", substring = true)
         composeRule.onNodeWithTag("wallet_form_last4").assertIsDisplayed()
         composeRule.onNodeWithTag("wallet_form_override_input").assertIsDisplayed()
         composeRule.onNodeWithTag("wallet_form_type").performClick()

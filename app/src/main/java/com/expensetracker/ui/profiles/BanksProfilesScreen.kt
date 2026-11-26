@@ -189,12 +189,25 @@ internal fun ProfilesContent(
     )
 
     state.groupForm?.let { form ->
-        GroupEditorDialog(
-            form = form,
-            saving = state.saving,
-            onDismiss = actions.onDismissGroup,
-            actions = actions,
-        )
+        val picker = state.senderPicker
+        if (picker != null) {
+            SenderPickerDialog(
+                state = picker,
+                onClose = actions.onCloseSenderPicker,
+                onQuery = actions.onSenderQuery,
+                onToggle = actions.onToggleSenderChannel,
+                onAdd = actions.onAddSelectedSenders,
+                onRequestPermission = onRequestInboxPermission,
+                onRetry = actions.onRetrySenderChannels,
+            )
+        } else {
+            GroupEditorDialog(
+                form = form,
+                saving = state.saving,
+                onDismiss = actions.onDismissGroup,
+                actions = actions,
+            )
+        }
     }
 
     state.walletForm?.let { form ->
