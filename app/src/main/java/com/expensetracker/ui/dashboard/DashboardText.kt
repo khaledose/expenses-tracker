@@ -42,7 +42,7 @@ object DashboardText {
     const val TOTAL_SPEND = "Total spend"
     const val INCOME = "Income"
     const val INCOME_SUPPORT = "Credits, never subtracted from spend"
-    const val D8_NOTE = "Debits only · transfers and cash withdrawals are excluded"
+    const val D8_NOTE: String = DashboardUiState.D8_NOTE
 
     const val BUDGETS = "Budgets"
     const val BUDGETS_OPEN = "Open Budgets"
@@ -59,14 +59,14 @@ object DashboardText {
     const val OTHER = "Other"
     const val OTHER_CATEGORIES = "Other categories"
 
-    const val EMPTY_TITLE = "No spending in this period"
+    const val EMPTY_TITLE: String = DashboardUiState.EMPTY_TITLE
     const val EMPTY_WITH_DATA_MESSAGE =
         "There is spending outside this period. Show all time to see it."
     const val EMPTY_NO_DATA_TITLE = "No spending yet"
     const val EMPTY_NO_DATA_MESSAGE =
         "Debit card spending appears here after an SMS import or manual entry. " +
             "Transfers and cash withdrawals never count."
-    const val SHOW_ALL_TIME = "Show all time"
+    const val SHOW_ALL_TIME: String = DashboardUiState.SHOW_ALL_TIME
 
     const val LOAD_ERROR_TITLE = "Dashboard unavailable"
     const val RETRY = "Retry"
