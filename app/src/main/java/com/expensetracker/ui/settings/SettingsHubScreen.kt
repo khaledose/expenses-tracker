@@ -82,7 +82,7 @@ enum class SettingsDestination(
     ),
     DATA_MANAGEMENT(
         label = "Data management",
-        supporting = "Local backup, import, and deletion.",
+        supporting = "Delete local transactions, profiles, categories, and settings.",
         itemTag = "settings_item_data_management",
         screenTag = "screen_data_management",
     ),
