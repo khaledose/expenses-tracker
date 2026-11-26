@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         createLookupTables(db)
-        DatabaseSeeder.seed(db, System.currentTimeMillis())
+        DatabaseSeeder.seedV2(db, System.currentTimeMillis())
         rebuildTransactions(db)
         backfillTransactions(db)
     }
@@ -72,6 +72,390 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
         rewriteLegacyProfileIds(db)
     }
 }
+
+/**
+ * v3 -> v4: add the two-level profile hierarchy and merchant mappings.
+ *
+ * 1. Create `profile_groups`, `profile_sender_overrides`, and `merchants`.
+ * 2. Seed the single Cash group.
+ * 3. Create one BANK group per existing bank, linked to that bank.
+ * 4. Create a MOBILE_WALLET/OTHER group per orphan wallet (no live bank).
+ * 5. Rebuild `profiles` with the non-null `groupId` and assign every row.
+ * 6. Backfill one merchant per `merchantNormalized` and stamp `merchantId`.
+ *
+ * `bank_senders` is unchanged: it remains the global sender table for a
+ * group's internal bank. There is no destructive fallback.
+ */
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val now = System.currentTimeMillis()
+        createProfileGroups(db)
+        createProfileSenderOverrides(db)
+        createMerchants(db)
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `merchantId` TEXT")
+
+        seedCashGroup(db, now)
+        seedBankGroups(db, now)
+        seedOrphanGroups(db, now)
+        rebuildProfilesWithGroups(db, now)
+        backfillMerchants(db, now)
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_merchantId` " +
+            "ON `transactions` (`merchantId`)")
+    }
+}
+
+private fun createProfileGroups(db: SupportSQLiteDatabase) {
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `profile_groups` (
+            `id` TEXT NOT NULL,
+            `type` TEXT NOT NULL,
+            `name` TEXT NOT NULL,
+            `bankId` TEXT,
+            `autoCreated` INTEGER NOT NULL,
+            `needsSetup` INTEGER NOT NULL,
+            `createdAt` INTEGER NOT NULL,
+            `updatedAt` INTEGER NOT NULL,
+            `deletedAt` INTEGER,
+            PRIMARY KEY(`id`),
+            FOREIGN KEY(`bankId`) REFERENCES `banks`(`id`)
+                ON UPDATE NO ACTION ON DELETE SET NULL
+        )
+        """.trimIndent(),
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_profile_groups_type` ON `profile_groups` (`type`)")
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_profile_groups_bankId` ON `profile_groups` (`bankId`)",
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_profile_groups_deletedAt` " +
+            "ON `profile_groups` (`deletedAt`)",
+    )
+}
+
+private fun createProfileSenderOverrides(db: SupportSQLiteDatabase) {
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `profile_sender_overrides` (
+            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+            `profileId` TEXT NOT NULL,
+            `sender` TEXT NOT NULL,
+            `normalizedSender` TEXT NOT NULL
+        )
+        """.trimIndent(),
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_profile_sender_overrides_profileId` " +
+            "ON `profile_sender_overrides` (`profileId`)",
+    )
+    db.execSQL(
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_profile_sender_overrides_normalizedSender` " +
+            "ON `profile_sender_overrides` (`normalizedSender`)",
+    )
+}
+
+private fun createMerchants(db: SupportSQLiteDatabase) {
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `merchants` (
+            `id` TEXT NOT NULL,
+            `name` TEXT NOT NULL,
+            `normalizedName` TEXT NOT NULL,
+            `alias` TEXT,
+            `categoryId` TEXT NOT NULL,
+            `createdAt` INTEGER NOT NULL,
+            `updatedAt` INTEGER NOT NULL,
+            `deletedAt` INTEGER,
+            PRIMARY KEY(`id`)
+        )
+        """.trimIndent(),
+    )
+    db.execSQL(
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_merchants_normalizedName` " +
+            "ON `merchants` (`normalizedName`)",
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_merchants_categoryId` ON `merchants` (`categoryId`)")
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_merchants_deletedAt` ON `merchants` (`deletedAt`)",
+    )
+}
+
+private fun seedCashGroup(db: SupportSQLiteDatabase, now: Long) {
+    db.execSQL(
+        """
+        INSERT OR IGNORE INTO `profile_groups`
+            (`id`, `type`, `name`, `bankId`, `autoCreated`, `needsSetup`,
+             `createdAt`, `updatedAt`, `deletedAt`)
+        VALUES (?, 'CASH', ?, NULL, 0, 0, ?, ?, NULL)
+        """.trimIndent(),
+        arrayOf<Any?>(SeedData.CASH_PROFILE_GROUP_ID, SeedData.CASH_PROFILE_GROUP_NAME, now, now),
+    )
+}
+
+private fun seedBankGroups(db: SupportSQLiteDatabase, now: Long) {
+    val banks = ArrayList<Array<Any?>>()
+    db.query(
+        "SELECT `id`, `name`, `autoCreated`, `needsSetup` FROM `banks` ORDER BY `id` ASC",
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            banks += arrayOf<Any?>(
+                SeedData.bankProfileGroupId(cursor.getString(0)),
+                cursor.getString(1),
+                cursor.getString(0),
+                cursor.getInt(2),
+                cursor.getInt(3),
+                now,
+                now,
+            )
+        }
+    }
+    banks.forEach { args ->
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `profile_groups`
+                (`id`, `type`, `name`, `bankId`, `autoCreated`, `needsSetup`,
+                 `createdAt`, `updatedAt`, `deletedAt`)
+            VALUES (?, 'BANK', ?, ?, ?, ?, ?, ?, NULL)
+            """.trimIndent(),
+            args,
+        )
+    }
+}
+
+/**
+ * A wallet whose bank is missing or tombstoned gets its own group so it cannot
+ * share the deleted/global sender bindings. WALLET maps to MOBILE_WALLET;
+ * everything else (prepaid, unspecified, stale cards) maps to OTHER.
+ */
+private fun seedOrphanGroups(db: SupportSQLiteDatabase, now: Long) {
+    val orphans = ArrayList<OrphanWallet>()
+    db.query(
+        """
+        SELECT p.`id`, p.`type`, p.`name`, p.`autoCreated`, p.`needsSetup`
+        FROM `profiles` p
+        WHERE p.`type` != 'CASH'
+          AND (
+                p.`bankId` IS NULL
+                OR NOT EXISTS (
+                    SELECT 1 FROM `banks` b
+                    WHERE b.`id` COLLATE NOCASE = p.`bankId`
+                      AND b.`deletedAt` IS NULL
+                )
+              )
+        ORDER BY p.`id` ASC
+        """.trimIndent(),
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            orphans += OrphanWallet(
+                profileId = cursor.getString(0),
+                type = if (cursor.getString(1) == "WALLET") "MOBILE_WALLET" else "OTHER",
+                name = cursor.getString(2),
+                autoCreated = cursor.getInt(3),
+                needsSetup = cursor.getInt(4),
+            )
+        }
+    }
+    orphans.forEach { orphan ->
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `profile_groups`
+                (`id`, `type`, `name`, `bankId`, `autoCreated`, `needsSetup`,
+                 `createdAt`, `updatedAt`, `deletedAt`)
+            VALUES (?, ?, ?, NULL, ?, ?, ?, ?, NULL)
+            """.trimIndent(),
+            arrayOf<Any?>(
+                SeedData.orphanProfileGroupId(orphan.profileId),
+                orphan.type,
+                orphan.name,
+                orphan.autoCreated,
+                orphan.needsSetup,
+                now,
+                now,
+            ),
+        )
+    }
+}
+
+private data class OrphanWallet(
+    val profileId: String,
+    val type: String,
+    val name: String,
+    val autoCreated: Int,
+    val needsSetup: Int,
+)
+
+private fun rebuildProfilesWithGroups(db: SupportSQLiteDatabase, now: Long) {
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `profile_group_assignment` (
+            `profileId` TEXT NOT NULL PRIMARY KEY,
+            `groupId` TEXT NOT NULL
+        )
+        """.trimIndent(),
+    )
+
+    // Cash wallets all map to the seeded Cash group.
+    db.execSQL(
+        """
+        INSERT OR REPLACE INTO `profile_group_assignment` (`profileId`, `groupId`)
+        SELECT `id`, ? FROM `profiles` WHERE `type` = 'CASH'
+        """.trimIndent(),
+        arrayOf<Any?>(SeedData.CASH_PROFILE_GROUP_ID),
+    )
+    // Bank-backed wallets map to the group owned by their live bank.
+    db.execSQL(
+        """
+        INSERT OR REPLACE INTO `profile_group_assignment` (`profileId`, `groupId`)
+        SELECT p.`id`, ? || b.`id`
+        FROM `profiles` p
+        INNER JOIN `banks` b
+            ON b.`id` COLLATE NOCASE = p.`bankId`
+           AND b.`deletedAt` IS NULL
+        WHERE p.`type` != 'CASH'
+        """.trimIndent(),
+        arrayOf<Any?>("profile-group-bank-"),
+    )
+    // Every remaining non-cash wallet got its own orphan group above.
+    val orphanIds = ArrayList<String>()
+    db.query(
+        """
+        SELECT p.`id` FROM `profiles` p
+        LEFT JOIN `profile_group_assignment` a ON a.`profileId` = p.`id`
+        WHERE p.`type` != 'CASH' AND a.`profileId` IS NULL
+        """.trimIndent(),
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            orphanIds += cursor.getString(0)
+        }
+    }
+    orphanIds.forEach { profileId ->
+        db.execSQL(
+            "INSERT OR REPLACE INTO `profile_group_assignment` (`profileId`, `groupId`) VALUES (?, ?)",
+            arrayOf<Any?>(profileId, SeedData.orphanProfileGroupId(profileId)),
+        )
+    }
+
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `profiles_new` (
+            `id` TEXT NOT NULL,
+            `groupId` TEXT NOT NULL,
+            `type` TEXT NOT NULL,
+            `name` TEXT NOT NULL,
+            `bankId` TEXT,
+            `last4` TEXT,
+            `closingDay` INTEGER,
+            `dueDay` INTEGER,
+            `autoCreated` INTEGER NOT NULL,
+            `needsSetup` INTEGER NOT NULL,
+            `createdAt` INTEGER NOT NULL,
+            `updatedAt` INTEGER NOT NULL,
+            `deletedAt` INTEGER,
+            PRIMARY KEY(`id`),
+            FOREIGN KEY(`bankId`) REFERENCES `banks`(`id`)
+                ON UPDATE NO ACTION ON DELETE SET NULL,
+            FOREIGN KEY(`groupId`) REFERENCES `profile_groups`(`id`)
+                ON UPDATE NO ACTION ON DELETE RESTRICT
+        )
+        """.trimIndent(),
+    )
+    db.execSQL(
+        """
+        INSERT INTO `profiles_new` (
+            `id`, `groupId`, `type`, `name`, `bankId`, `last4`, `closingDay`,
+            `dueDay`, `autoCreated`, `needsSetup`, `createdAt`, `updatedAt`, `deletedAt`
+        )
+        SELECT
+            p.`id`, a.`groupId`, p.`type`, p.`name`, p.`bankId`, p.`last4`,
+            p.`closingDay`, p.`dueDay`, p.`autoCreated`, p.`needsSetup`,
+            p.`createdAt`, p.`updatedAt`, p.`deletedAt`
+        FROM `profiles` p
+        INNER JOIN `profile_group_assignment` a ON a.`profileId` = p.`id`
+        """.trimIndent(),
+    )
+
+    db.execSQL("DROP TABLE `profiles`")
+    db.execSQL("ALTER TABLE `profiles_new` RENAME TO `profiles`")
+    db.execSQL("DROP TABLE `profile_group_assignment`")
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_profiles_bankId_last4` " +
+            "ON `profiles` (`bankId`, `last4`)",
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_profiles_groupId_last4` " +
+            "ON `profiles` (`groupId`, `last4`)",
+    )
+}
+
+private data class MerchantBackfill(
+    val normalizedName: String,
+    val categoryId: String?,
+)
+
+private fun backfillMerchants(db: SupportSQLiteDatabase, now: Long) {
+    val rows = ArrayList<MerchantBackfill>()
+    db.query(
+        """
+        SELECT `merchantNormalized` FROM `transactions`
+        WHERE `merchantNormalized` IS NOT NULL
+          AND TRIM(`merchantNormalized`) != ''
+        GROUP BY `merchantNormalized`
+        ORDER BY `merchantNormalized` ASC
+        """.trimIndent(),
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            val normalized = cursor.getString(0)
+            rows += MerchantBackfill(
+                normalizedName = normalized,
+                categoryId = latestCategoryId(db, normalized),
+            )
+        }
+    }
+    rows.forEach { row ->
+        val name = latestMerchantSpelling(db, row.normalizedName) ?: row.normalizedName
+        val merchantId = SeedData.merchantId(row.normalizedName)
+        val categoryId = row.categoryId ?: SeedData.categoryId(com.expensetracker.domain.model.Category.OTHER)
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `merchants`
+                (`id`, `name`, `normalizedName`, `alias`, `categoryId`,
+                 `createdAt`, `updatedAt`, `deletedAt`)
+            VALUES (?, ?, ?, NULL, ?, ?, ?, NULL)
+            """.trimIndent(),
+            arrayOf<Any?>(merchantId, name, row.normalizedName, categoryId, now, now),
+        )
+        db.execSQL(
+            "UPDATE `transactions` SET `merchantId` = ? WHERE `merchantNormalized` = ?",
+            arrayOf<Any?>(merchantId, row.normalizedName),
+        )
+    }
+}
+
+private fun latestMerchantSpelling(db: SupportSQLiteDatabase, normalizedName: String): String? =
+    db.query(
+        """
+        SELECT `merchant` FROM `transactions`
+        WHERE `merchantNormalized` = ?
+          AND `merchant` IS NOT NULL
+          AND TRIM(`merchant`) != ''
+        ORDER BY `occurredAt` DESC, `createdAt` DESC, `id` DESC
+        LIMIT 1
+        """.trimIndent(),
+        arrayOf<Any?>(normalizedName),
+    ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+
+private fun latestCategoryId(db: SupportSQLiteDatabase, normalizedName: String): String? =
+    db.query(
+        """
+        SELECT `categoryId` FROM `transactions`
+        WHERE `merchantNormalized` = ?
+          AND `categoryId` IS NOT NULL
+        ORDER BY `occurredAt` DESC, `createdAt` DESC, `id` DESC
+        LIMIT 1
+        """.trimIndent(),
+        arrayOf<Any?>(normalizedName),
+    ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
 
 /**
  * v1 -> v2 backfilled profile ids embedded the card suffix

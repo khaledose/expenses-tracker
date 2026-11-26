@@ -159,6 +159,7 @@ class ProfilesScreenshotTest {
         )
         val cash = Profile(
             id = SeedData.CASH_PROFILE_ID,
+            groupId = SeedData.CASH_PROFILE_GROUP_ID,
             type = ProfileType.CASH,
             name = "Cash",
             bankId = null,
@@ -172,6 +173,7 @@ class ProfilesScreenshotTest {
         )
         val autoCard = Profile(
             id = "profile-auto-4017",
+            groupId = SeedData.bankProfileGroupId(bank.id),
             type = ProfileType.CREDIT,
             name = "VODA 4017",
             bankId = bank.id,
@@ -185,6 +187,7 @@ class ProfilesScreenshotTest {
         )
         val wallet = Profile(
             id = "profile-wallet",
+            groupId = SeedData.bankProfileGroupId(bank.id),
             type = ProfileType.WALLET,
             name = "Vodafone wallet",
             bankId = bank.id,

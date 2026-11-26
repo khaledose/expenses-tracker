@@ -51,6 +51,26 @@ class SeedDataTest {
     }
 
     @Test
+    fun groupIdsAreStableAndDoNotLeakTheWalletIdentity() {
+        assertEquals("profile-group-cash", SeedData.CASH_PROFILE_GROUP_ID)
+        assertEquals("profile-group-bank-CIB", SeedData.bankProfileGroupId("CIB"))
+
+        val profileId = "profile-auto-cib-credit-card-4017"
+        val groupId = SeedData.orphanProfileGroupId(profileId)
+        assertEquals(groupId, SeedData.orphanProfileGroupId(profileId))
+        assertTrue(groupId.startsWith("profile-group-"))
+        assertFalse("group id must not embed the wallet id", groupId.contains("4017"))
+    }
+
+    @Test
+    fun merchantIdIsDeterministicAndCaseStable() {
+        val id = SeedData.merchantId("FLASH TECHNOLOG")
+        assertEquals(id, SeedData.merchantId("flash technolog"))
+        assertTrue(id.startsWith("merchant-"))
+        assertFalse("merchant id must not embed the raw name", id.contains("TECHNOLOG"))
+    }
+
+    @Test
     fun autoBankIdIsStableAndReadable() {
         assertEquals("auto-vodafone-cash", SeedData.autoBankId("VODAFONE CASH"))
         assertEquals(

@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -91,6 +92,24 @@ class DataResetTest {
                 updatedAt = Instant.parse("2026-11-01T00:00:00Z"),
             ),
         )
+        database.profileSenderOverrideDao().insert(
+            com.expensetracker.data.local.ProfileSenderOverrideEntity(
+                profileId = requireNotNull(database.profileDao().findCash()).id,
+                sender = "CASH-SENDER",
+                normalizedSender = "CASH-SENDER",
+            ),
+        )
+        database.merchantDao().insert(
+            com.expensetracker.data.local.MerchantEntity(
+                id = "merchant-reset",
+                name = "Flash Technolog",
+                normalizedName = "FLASH TECHNOLOG",
+                alias = null,
+                categoryId = "category-other",
+                createdAt = Instant.parse("2026-11-01T00:00:00Z"),
+                updatedAt = Instant.parse("2026-11-01T00:00:00Z"),
+            ),
+        )
         settingsRepository.setSyncBaseUrl("https://sync.example.test/v1")
         settingsRepository.setConfidenceThreshold(0.2)
         settingsRepository.setAutoCreateEnabled(false)
@@ -110,6 +129,17 @@ class DataResetTest {
         assertEquals(2, database.bankDao().count())
         assertEquals(1, database.profileDao().count())
         assertEquals("profile-cash", database.profileDao().listActive().single().id)
+        assertEquals(
+            com.expensetracker.data.local.SeedData.CASH_PROFILE_GROUP_ID,
+            database.profileDao().listActive().single().groupId,
+        )
+        assertEquals(0, database.profileSenderOverrideDao().count())
+        assertEquals(0, database.merchantDao().count())
+        assertEquals(3, database.profileGroupDao().count())
+        assertNotNull(
+            database.profileGroupDao()
+                .findActive(com.expensetracker.data.local.SeedData.CASH_PROFILE_GROUP_ID),
+        )
 
         val settings = settingsRepository.settings.first()
         assertEquals(ParserSettings.DEFAULT, settings)

@@ -73,11 +73,13 @@ class ProfilesViewModelTest {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             syncOutboxWriter = writer,
         )
         val profileService = ProfileManagementService(
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             profileRepository = profiles,
         )
         val bankService = BankManagementService(
@@ -88,7 +90,11 @@ class ProfilesViewModelTest {
         senderDirectory = FakeSmsSenderDirectory()
         readPermissionChecker = FakeReadSmsPermissionChecker()
         return ProfilesViewModel(
-            bankRepository = BankRepository(database, database.bankDao()),
+            bankRepository = BankRepository(
+                database,
+                database.bankDao(),
+                database.profileGroupDao(),
+            ),
             profileRepository = profiles,
             profileService = profileService,
             bankService = bankService,
@@ -103,7 +109,7 @@ class ProfilesViewModelTest {
     fun listShowsCashBanksAutoCreatedBadgesAndUnassignedSummary() = runTest {
         val vm = createViewModel()
         val profile = requireNotNull(
-            profiles.findOrCreate("CIB", ProfileType.CREDIT, "4017", TEST_NOW),
+            profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW),
         )
         database.transactionDao().insert(testTransaction(profileId = null))
 
@@ -236,10 +242,10 @@ class ProfilesViewModelTest {
     @Test
     fun bankEditorRejectsDuplicateSenderAndBlocksDeleteWithProfiles() = runTest {
         val vm = createViewModel()
-        val bank = BankRepository(database, database.bankDao())
+        val bank = BankRepository(database, database.bankDao(), database.profileGroupDao())
             .ensureAutoCreatedBank("VODA", TEST_NOW)
         requireNotNull(
-            profiles.findOrCreate(bank.id, ProfileType.WALLET, "1111", TEST_NOW),
+            profiles.findOrCreateForBank(bank.id, ProfileType.WALLET, "1111", TEST_NOW),
         )
 
         advanceUntilIdle()
@@ -259,13 +265,16 @@ class ProfilesViewModelTest {
         advanceUntilIdle()
         val generalError = requireNotNull(vm.uiState.value.bankForm).generalError
         assertTrue(generalError?.startsWith("This bank has 1 profile.") == true)
-        assertNotNull(BankRepository(database, database.bankDao()).findById(bank.id))
+        assertNotNull(
+            BankRepository(database, database.bankDao(), database.profileGroupDao())
+                .findById(bank.id),
+        )
     }
 
     @Test
     fun bankSaveClearsNeedsSetupAndKeepsSenderIdsNormalized() = runTest {
         val vm = createViewModel()
-        val bank = BankRepository(database, database.bankDao())
+        val bank = BankRepository(database, database.bankDao(), database.profileGroupDao())
             .ensureAutoCreatedBank("VODA", TEST_NOW)
 
         advanceUntilIdle()
@@ -278,14 +287,16 @@ class ProfilesViewModelTest {
 
         assertNull(vm.uiState.value.bankForm)
         val saved = requireNotNull(
-            BankRepository(database, database.bankDao()).findById(bank.id),
+            BankRepository(database, database.bankDao(), database.profileGroupDao())
+                .findById(bank.id),
         )
         assertEquals("Vodafone Cash", saved.name)
         assertFalse(saved.needsSetup)
         assertTrue(saved.autoCreated)
         assertEquals(
             listOf("VODA", "vf-cash"),
-            BankRepository(database, database.bankDao()).sendersFor(bank.id).map { it.sender },
+            BankRepository(database, database.bankDao(), database.profileGroupDao())
+                .sendersFor(bank.id).map { it.sender },
         )
     }
 
@@ -416,6 +427,7 @@ class ProfilesViewModelTest {
         ProfileManagementService(
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             profileRepository = profiles,
         )
 

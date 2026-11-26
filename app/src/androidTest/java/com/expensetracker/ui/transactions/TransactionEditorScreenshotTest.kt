@@ -111,6 +111,7 @@ class TransactionEditorScreenshotTest {
 
     private fun profile(id: String, type: ProfileType, name: String): Profile = Profile(
         id = id,
+        groupId = "profile-group-cash",
         type = type,
         name = name,
         bankId = null,

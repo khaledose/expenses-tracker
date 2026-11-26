@@ -11,6 +11,7 @@ import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.ParserType
+import com.expensetracker.domain.model.ProfileGroupType
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.domain.model.ReviewReason
 import com.expensetracker.domain.model.StructuredOutputMode
@@ -114,6 +115,13 @@ class Converters {
     @TypeConverter
     fun stringToStructuredOutputMode(value: String?): StructuredOutputMode? =
         value?.let(StructuredOutputMode::valueOf)
+
+    @TypeConverter
+    fun profileGroupTypeToString(value: ProfileGroupType?): String? = value?.name
+
+    @TypeConverter
+    fun stringToProfileGroupType(value: String?): ProfileGroupType? =
+        value?.let(ProfileGroupType::valueOf)
 
     @TypeConverter
     fun profileTypeToString(value: ProfileType?): String? = value?.name

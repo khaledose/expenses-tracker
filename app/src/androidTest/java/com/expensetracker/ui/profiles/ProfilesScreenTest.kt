@@ -60,6 +60,7 @@ class ProfilesScreenTest {
 
     private val cash = Profile(
         id = SeedData.CASH_PROFILE_ID,
+        groupId = SeedData.CASH_PROFILE_GROUP_ID,
         type = ProfileType.CASH,
         name = "Cash",
         bankId = null,
@@ -74,6 +75,7 @@ class ProfilesScreenTest {
 
     private val autoCard = Profile(
         id = "profile-auto-4017",
+        groupId = SeedData.bankProfileGroupId("CIB"),
         type = ProfileType.CREDIT,
         name = "CIB 4017",
         bankId = "CIB",
@@ -88,6 +90,7 @@ class ProfilesScreenTest {
 
     private val manualCard = Profile(
         id = "profile-manual-9999",
+        groupId = SeedData.bankProfileGroupId("CIB"),
         type = ProfileType.DEBIT,
         name = "Everyday card",
         bankId = "CIB",

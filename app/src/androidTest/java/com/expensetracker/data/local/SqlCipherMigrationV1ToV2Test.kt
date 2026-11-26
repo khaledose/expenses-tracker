@@ -52,7 +52,7 @@ class SqlCipherMigrationV1ToV2Test {
                 DATABASE_NAME,
             )
                 .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
             try {
@@ -81,6 +81,8 @@ class SqlCipherMigrationV1ToV2Test {
                 assertEquals("4017", profile.last4)
                 assertTrue(profile.autoCreated)
                 assertTrue(profile.needsSetup)
+                assertEquals(SeedData.bankProfileGroupId("CIB"), profile.groupId)
+                assertNotNull(database.profileGroupDao().findActive(profile.groupId))
 
                 // Lookup rows seeded by the migration.
                 assertEquals(

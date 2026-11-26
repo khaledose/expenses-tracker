@@ -38,6 +38,7 @@ import java.time.LocalTime
         Index(value = ["bankId"]),
         Index(value = ["profileId"]),
         Index(value = ["categoryId"]),
+        Index(value = ["merchantId"]),
         Index(value = ["occurredAt"]),
         Index(value = ["parseStatus"]),
     ],
@@ -60,6 +61,8 @@ data class TransactionEntity(
     val direction: Direction,
     val merchant: String?,
     val merchantNormalized: String?,
+    /** Nullable until the merchant mapping is resolved or created. */
+    val merchantId: String? = null,
     /** Parser/LLM vocabulary; [categoryId] links to the seeded category row. */
     val category: Category,
     val categoryId: String? = null,

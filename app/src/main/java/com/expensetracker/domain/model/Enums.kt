@@ -74,6 +74,18 @@ enum class ParserType {
 }
 
 /**
+ * Kind of top-level account a [ProfileGroup] represents. Cash is the single
+ * seeded group; a bank group owns its internal parser bank; mobile-wallet and
+ * other groups get an internal bank when their first sender is added.
+ */
+enum class ProfileGroupType {
+    CASH,
+    BANK,
+    MOBILE_WALLET,
+    OTHER,
+}
+
+/**
  * Kind of account or instrument a [Profile] represents. `CASH` is the seeded
  * built-in profile; `UNSPECIFIED` is the D7 fallback for bank accounts whose
  * real type is not known yet.

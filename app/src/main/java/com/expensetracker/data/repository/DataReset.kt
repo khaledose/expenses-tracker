@@ -35,7 +35,8 @@ interface DataReset {
  *
  * What is removed:
  * - every Room row (raw SMS, transactions, review items, rejected hashes,
- *   outbox, budgets, notification dedupe events, profiles, categories, banks);
+ *   outbox, budgets, notification dedupe events, profiles, profile groups,
+ *   profile sender overrides, merchants, categories, banks);
  * - every non-secret preference (parser, sync URL, toggles, thresholds);
  * - the API key and sync token. The database passphrase is deliberately kept:
  *   deleting it would make the encrypted file unreadable instead of empty;
@@ -44,8 +45,9 @@ interface DataReset {
  * - pending one-time sync work and the daily "run now" job.
  *
  * What is restored:
- * - the installed bank list, every seeded category, and the Cash profile, with
- *   the same stable ids the seeder uses on first launch;
+ * - the installed bank list, every seeded category, the Cash group + Cash
+ *   wallet, and one BANK group per installed bank, with the same stable ids
+ *   the seeder uses on first launch;
  * - the periodic sync safety net and the daily notification check, because
  *   their settings return to the enabled defaults.
  */
@@ -66,8 +68,9 @@ class DefaultDataReset @Inject constructor(
         syncScheduler.cancelAll()
         dailyNotificationScheduler.cancel()
 
-        // clearAllTables removes rows but keeps the schema and the SQLCipher
-        // key, so the app still opens normally after the reset.
+        // clearAllTables removes every row - including profile_groups,
+        // profile_sender_overrides, and merchants - but keeps the schema and
+        // the SQLCipher key, so the app still opens normally after the reset.
         database.clearAllTables()
         database.withTransaction {
             DatabaseSeeder.seed(database.openHelper.writableDatabase, now.toEpochMilli())

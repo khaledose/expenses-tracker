@@ -45,7 +45,7 @@ object DatabaseModule {
             ExpensesDatabase.DATABASE_NAME,
         )
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .addCallback(DatabaseSeeder.callback)
             .build()
     }
@@ -81,4 +81,15 @@ object DatabaseModule {
     @Provides
     fun provideNotificationEventDao(database: ExpensesDatabase): NotificationEventDao =
         database.notificationEventDao()
+
+    @Provides
+    fun provideProfileGroupDao(database: ExpensesDatabase): ProfileGroupDao =
+        database.profileGroupDao()
+
+    @Provides
+    fun provideProfileSenderOverrideDao(database: ExpensesDatabase): ProfileSenderOverrideDao =
+        database.profileSenderOverrideDao()
+
+    @Provides
+    fun provideMerchantDao(database: ExpensesDatabase): MerchantDao = database.merchantDao()
 }

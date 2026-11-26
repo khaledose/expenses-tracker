@@ -24,9 +24,24 @@ interface ProfileDao {
     suspend fun findActive(id: String): ProfileEntity?
 
     /**
-     * Live profile for a bank + last4. Bank comparison is case-insensitive;
-     * last4 is exact. Soft-deleted rows are ignored so a replaced card can be
-     * re-created.
+     * Live wallet for a group + last4. This is the group-aware uniqueness
+     * contract: last4 is exact and soft-deleted rows are ignored so a replaced
+     * card can be re-created.
+     */
+    @Query(
+        """
+        SELECT * FROM profiles
+        WHERE groupId = :groupId
+          AND last4 = :last4
+          AND deletedAt IS NULL
+        LIMIT 1
+        """,
+    )
+    suspend fun findActiveByGroupAndLast4(groupId: String, last4: String): ProfileEntity?
+
+    /**
+     * Live profile for a bank + last4. Kept for the bank-based compatibility
+     * seam. Bank comparison is case-insensitive; last4 is exact.
      */
     @Query(
         """
@@ -44,6 +59,12 @@ interface ProfileDao {
 
     @Query("SELECT * FROM profiles WHERE bankId = :bankId AND deletedAt IS NULL ORDER BY name ASC")
     suspend fun listActiveForBank(bankId: String): List<ProfileEntity>
+
+    @Query("SELECT * FROM profiles WHERE groupId = :groupId AND deletedAt IS NULL ORDER BY name ASC")
+    suspend fun listActiveForGroup(groupId: String): List<ProfileEntity>
+
+    @Query("SELECT COUNT(*) FROM profiles WHERE groupId = :groupId AND deletedAt IS NULL")
+    suspend fun countActiveForGroup(groupId: String): Int
 
     @Query("SELECT * FROM profiles WHERE deletedAt IS NULL ORDER BY name ASC, id ASC")
     fun observeActive(): Flow<List<ProfileEntity>>
@@ -85,6 +106,16 @@ interface ProfileDao {
         """,
     )
     suspend fun countActiveByBankAndLast4(bankId: String, last4: String): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM profiles
+        WHERE groupId = :groupId
+          AND last4 = :last4
+          AND deletedAt IS NULL
+        """,
+    )
+    suspend fun countActiveByGroupAndLast4(groupId: String, last4: String): Int
 
     @Query("SELECT COUNT(*) FROM profiles WHERE deletedAt IS NULL")
     suspend fun count(): Int

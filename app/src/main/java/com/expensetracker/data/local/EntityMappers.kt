@@ -4,9 +4,12 @@ import com.expensetracker.domain.model.Bank
 import com.expensetracker.domain.model.BankSender
 import com.expensetracker.domain.model.Budget
 import com.expensetracker.domain.model.CategoryRecord
+import com.expensetracker.domain.model.Merchant
 import com.expensetracker.domain.model.NotificationEvent
 import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.Profile
+import com.expensetracker.domain.model.ProfileGroup
+import com.expensetracker.domain.model.ProfileSenderOverride
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.RejectedMessage
 import com.expensetracker.domain.model.ReviewItem
@@ -48,6 +51,7 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     direction = direction,
     merchant = merchant,
     merchantNormalized = merchantNormalized,
+    merchantId = merchantId,
     category = category,
     categoryId = categoryId,
     channel = channel,
@@ -93,6 +97,7 @@ private fun TransactionDraft.toEntityWithRawSmsId(rawSmsId: Long?): TransactionE
         direction = direction,
         merchant = merchant,
         merchantNormalized = merchantNormalized,
+        merchantId = merchantId,
         category = category,
         categoryId = categoryId,
         channel = channel,
@@ -128,6 +133,7 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     direction = direction,
     merchant = merchant,
     merchantNormalized = merchantNormalized,
+    merchantId = merchantId,
     category = category,
     categoryId = categoryId,
     channel = channel,
@@ -204,8 +210,69 @@ fun BankSender.toEntity(): BankSenderEntity = BankSenderEntity(
     normalizedSender = normalizedSender,
 )
 
+fun ProfileGroupEntity.toDomain(): ProfileGroup = ProfileGroup(
+    id = id,
+    type = type,
+    name = name,
+    bankId = bankId,
+    autoCreated = autoCreated,
+    needsSetup = needsSetup,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun ProfileGroup.toEntity(): ProfileGroupEntity = ProfileGroupEntity(
+    id = id,
+    type = type,
+    name = name,
+    bankId = bankId,
+    autoCreated = autoCreated,
+    needsSetup = needsSetup,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun ProfileSenderOverrideEntity.toDomain(): ProfileSenderOverride = ProfileSenderOverride(
+    id = id,
+    profileId = profileId,
+    sender = sender,
+    normalizedSender = normalizedSender,
+)
+
+fun ProfileSenderOverride.toEntity(): ProfileSenderOverrideEntity = ProfileSenderOverrideEntity(
+    id = id,
+    profileId = profileId,
+    sender = sender,
+    normalizedSender = normalizedSender,
+)
+
+fun MerchantEntity.toDomain(): Merchant = Merchant(
+    id = id,
+    name = name,
+    normalizedName = normalizedName,
+    alias = alias,
+    categoryId = categoryId,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+fun Merchant.toEntity(): MerchantEntity = MerchantEntity(
+    id = id,
+    name = name,
+    normalizedName = normalizedName,
+    alias = alias,
+    categoryId = categoryId,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
 fun ProfileEntity.toDomain(): Profile = Profile(
     id = id,
+    groupId = groupId,
     type = type,
     name = name,
     bankId = bankId,
@@ -221,6 +288,7 @@ fun ProfileEntity.toDomain(): Profile = Profile(
 
 fun Profile.toEntity(): ProfileEntity = ProfileEntity(
     id = id,
+    groupId = groupId,
     type = type,
     name = name,
     bankId = bankId,

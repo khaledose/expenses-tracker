@@ -2,6 +2,8 @@ package com.expensetracker.data.sync
 
 import androidx.room.Room
 import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.ProfileGroupEntity
+import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.toEntity
 import com.expensetracker.data.repository.PersistResult
 import com.expensetracker.data.repository.TransactionRepository
@@ -11,6 +13,7 @@ import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.CategoryRecord
 import com.expensetracker.domain.model.Profile
+import com.expensetracker.domain.model.ProfileGroupType
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.testing.FakeSecretStore
@@ -64,6 +67,22 @@ class DefaultSyncEngineTest {
             outboxDao = database.outboxDao(),
             transactionDao = database.transactionDao(),
         )
+        // Profiles reference their group; this test builds an otherwise empty
+        // database, so only the Cash group the fixtures use is seeded.
+        runBlocking {
+            database.profileGroupDao().insert(
+                ProfileGroupEntity(
+                    id = SeedData.CASH_PROFILE_GROUP_ID,
+                    type = ProfileGroupType.CASH,
+                    name = SeedData.CASH_PROFILE_GROUP_NAME,
+                    bankId = null,
+                    autoCreated = false,
+                    needsSetup = false,
+                    createdAt = SYNC_TEST_NOW,
+                    updatedAt = SYNC_TEST_NOW,
+                ),
+            )
+        }
     }
 
     @After

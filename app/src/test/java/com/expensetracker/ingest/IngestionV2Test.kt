@@ -65,11 +65,12 @@ class IngestionV2Test {
             transactionDao = database.transactionDao(),
             outboxDao = database.outboxDao(),
         )
-        banks = BankRepository(database, database.bankDao())
+        banks = BankRepository(database, database.bankDao(), database.profileGroupDao())
         profiles = ProfileRepository(
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             syncOutboxWriter = NoOpSyncOutboxWriter,
         )
         categories = CategoryRepository(database.categoryDao(), NoOpSyncOutboxWriter)

@@ -40,7 +40,7 @@ internal object SmsTestSupport {
     )
 
     fun bankRepository(database: ExpensesDatabase): BankRepository =
-        BankRepository(database, database.bankDao())
+        BankRepository(database, database.bankDao(), database.profileGroupDao())
 
     fun settingsRepository(): SettingsRepository =
         SettingsRepository(InMemoryPreferencesDataStore())

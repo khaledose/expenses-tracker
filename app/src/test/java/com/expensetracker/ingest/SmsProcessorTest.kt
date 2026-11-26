@@ -224,6 +224,7 @@ class SmsProcessorTest {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            profileGroupDao = database.profileGroupDao(),
             syncOutboxWriter = NoOpSyncOutboxWriter,
         ),
         categoryRepository = com.expensetracker.data.repository.CategoryRepository(

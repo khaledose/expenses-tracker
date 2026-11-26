@@ -52,7 +52,7 @@ class SqlCipherMigrationV2ToV3Test {
                 DATABASE_NAME,
             )
                 .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-                .addMigrations(MIGRATION_2_3)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
             try {
@@ -67,7 +67,10 @@ class SqlCipherMigrationV2ToV3Test {
                     "profile id must not embed last4: $migratedProfileId",
                     migratedProfileId.contains("4017"),
                 )
-                assertNotNull(database.profileDao().findById(migratedProfileId))
+                val migratedProfile = requireNotNull(
+                    database.profileDao().findById(migratedProfileId),
+                )
+                assertEquals(SeedData.bankProfileGroupId("CIB"), migratedProfile.groupId)
                 assertNull(database.profileDao().findById(LEGACY_PROFILE_ID))
 
                 val outbox = database.outboxDao()
