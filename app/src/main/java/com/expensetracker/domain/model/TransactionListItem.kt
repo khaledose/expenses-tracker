@@ -23,4 +23,8 @@ data class TransactionListItem(
     val profileName: String? = null,
     /** Display name joined from `categories`; null falls back to the enum label. */
     val categoryName: String? = null,
+    /** Local merchant row name; null when no mapping is attached. */
+    val merchantName: String? = null,
+    /** Preferred merchant display name; wins over the raw transaction text. */
+    val merchantAlias: String? = null,
 )

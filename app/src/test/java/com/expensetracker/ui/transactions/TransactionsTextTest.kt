@@ -77,6 +77,26 @@ class TransactionsTextTest {
     }
 
     @Test
+    fun merchantAliasWinsOverTheRawSpelling() {
+        val withAlias = item(merchantAlias = "Flash", merchantName = "Flash Technolog")
+        assertEquals("Flash", TransactionsText.merchantOrCategory(withAlias))
+        assertEquals("Flash", TransactionsText.merchantDisplayName(withAlias))
+
+        val joinedOnly = item(
+            transaction = baseTransaction().copy(merchant = null),
+            merchantName = "Flash Technolog",
+        )
+        assertEquals("Flash Technolog", TransactionsText.merchantOrCategory(joinedOnly))
+
+        val blank = item(
+            transaction = baseTransaction().copy(merchant = null, category = Category.OTHER),
+            merchantAlias = "  ",
+            merchantName = "  ",
+        )
+        assertEquals("Other", TransactionsText.merchantOrCategory(blank))
+    }
+
+    @Test
     fun labelsCoverEveryStatus() {
         assertEquals("Pending", TransactionsText.syncLabel(OutboxState.PENDING))
         assertEquals("Synced", TransactionsText.syncLabel(OutboxState.SYNCED))
@@ -238,6 +258,8 @@ class TransactionsTextTest {
         syncState: OutboxState? = OutboxState.PENDING,
         profileName: String? = null,
         categoryName: String? = null,
+        merchantName: String? = null,
+        merchantAlias: String? = null,
         origin: TransactionOrigin = TransactionOrigin.SMS,
     ): TransactionListItem = TransactionListItem(
         transaction = transaction.copy(origin = origin),
@@ -248,6 +270,8 @@ class TransactionsTextTest {
         syncNextAttemptAt = null,
         profileName = profileName,
         categoryName = categoryName,
+        merchantName = merchantName,
+        merchantAlias = merchantAlias,
     )
 
     private fun baseTransaction(): Transaction = Transaction(

@@ -81,6 +81,7 @@ object TransactionsText {
     const val REVIEW_BANNER_ACTION = "Open the review queue"
     const val ORIGIN_SMS = "SMS"
     const val ORIGIN_MANUAL = "Manual"
+    const val KNOWN_MERCHANT_LABEL = "Known merchant category"
 
     private val DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.US)
     private val DATE_ONLY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
@@ -88,8 +89,21 @@ object TransactionsText {
     private val TIME_ONLY = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
     fun merchantOrCategory(item: TransactionListItem): String =
-        item.transaction.merchant?.takeIf { it.isNotBlank() }
-            ?: categoryLabel(item)
+        merchantDisplayName(item) ?: categoryLabel(item)
+
+    /**
+     * The merchant alias when one is set, otherwise the raw merchant stored on
+     * the transaction, otherwise the joined merchant name. Null when the row
+     * has no merchant at all.
+     */
+    fun merchantDisplayName(item: TransactionListItem): String? =
+        item.merchantAlias?.takeIf { it.isNotBlank() }
+            ?: item.transaction.merchant?.takeIf { it.isNotBlank() }
+            ?: item.merchantName?.takeIf { it.isNotBlank() }
+
+    /** Short helper under the merchant field for a known mapping. */
+    fun knownMerchantHint(categoryName: String): String =
+        "$KNOWN_MERCHANT_LABEL · $categoryName"
 
     /** Joined category name when available, else the parser-enum vocabulary. */
     fun categoryLabel(item: TransactionListItem): String =

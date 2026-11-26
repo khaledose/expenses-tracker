@@ -35,11 +35,13 @@ object RepositoryModule {
         rawSmsDao: RawSmsDao,
         transactionDao: TransactionDao,
         outboxDao: OutboxDao,
+        merchantDao: MerchantDao,
     ): TransactionRepository = TransactionRepository(
         database = database,
         rawSmsDao = rawSmsDao,
         transactionDao = transactionDao,
         outboxDao = outboxDao,
+        merchantDao = merchantDao,
     )
 
     @Provides
@@ -138,12 +140,14 @@ object RepositoryModule {
         database: ExpensesDatabase,
         categoryDao: CategoryDao,
         transactionDao: TransactionDao,
+        merchantDao: MerchantDao,
         budgetDao: BudgetDao,
         syncOutboxWriter: SyncOutboxWriter,
     ): CategoryManagementService = CategoryManagementService(
         database = database,
         categoryDao = categoryDao,
         transactionDao = transactionDao,
+        merchantDao = merchantDao,
         budgetDao = budgetDao,
         syncOutboxWriter = syncOutboxWriter,
     )
@@ -199,9 +203,11 @@ object RepositoryModule {
     fun provideTransactionEditorOptionsStore(
         profileDao: ProfileDao,
         categoryDao: CategoryDao,
+        merchantDao: MerchantDao,
     ): TransactionEditorOptionsStore = RoomTransactionEditorOptionsStore(
         profileDao = profileDao,
         categoryDao = categoryDao,
+        merchantDao = merchantDao,
     )
 
     @Provides

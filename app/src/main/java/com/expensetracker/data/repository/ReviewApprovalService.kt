@@ -119,7 +119,7 @@ class ReviewApprovalService @Inject constructor(
             }
 
             val snapshot = ReviewParsedDraft.decode(item.parsedJson)
-            val categoryId = categoryRepository.resolve(edit.category)?.id
+            val categoryId = edit.categoryId ?: categoryRepository.resolve(edit.category)?.id
             val profile = resolveProfile(
                 bankId = raw.bankId ?: snapshot?.bankId,
                 instrumentType = edit.instrumentType,
@@ -142,6 +142,7 @@ class ReviewApprovalService @Inject constructor(
                 rawSmsId = item.rawSmsId,
                 transaction = draft,
                 now = now,
+                categoryMode = MerchantCategoryMode.EXPLICIT,
             )) {
                 is RawTransactionPersistResult.Inserted -> {
                     reviewDao.deleteById(reviewItemId)

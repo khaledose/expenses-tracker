@@ -57,6 +57,7 @@ class CategoriesViewModelTest {
                 database = database,
                 categoryDao = database.categoryDao(),
                 transactionDao = database.transactionDao(),
+                merchantDao = database.merchantDao(),
                 budgetDao = database.budgetDao(),
                 syncOutboxWriter = writer,
             ),

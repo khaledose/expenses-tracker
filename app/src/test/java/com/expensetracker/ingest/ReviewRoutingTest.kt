@@ -107,7 +107,12 @@ class ReviewRoutingTest {
             settingsRepository = settings,
             syncScheduler = syncScheduler,
         )
-        queueStore = com.expensetracker.data.repository.RoomReviewQueueStore(reviews, repository)
+        queueStore = com.expensetracker.data.repository.RoomReviewQueueStore(
+            reviews,
+            repository,
+            com.expensetracker.data.repository.MerchantRepository(database.merchantDao()),
+            categories,
+        )
 
         val resolver = BankResolver(banks, SmsTestSupport.bankConfigRepository())
         ingestor = SmsIngestor(
@@ -307,6 +312,51 @@ class ReviewRoutingTest {
     }
 
     @Test
+    fun approveKeepsTheUsersCategoryAndDoesNotRewriteTheMerchantMapping() = runBlocking {
+        settings.setConfidenceThreshold(0.99)
+        val rawId = ingest("CIB", fixtureBody, fixtureReceivedAt)
+        assertTrue(processor().process(rawId) is SmsProcessResult.QueuedForReview)
+        val item = requireNotNull(reviews.findByRawSmsId(rawId))
+
+        database.merchantDao().insert(
+            com.expensetracker.data.local.MerchantEntity(
+                id = "merchant-corner",
+                name = "Corner Cafe",
+                normalizedName = "CORNER CAFE",
+                alias = "Cafe",
+                categoryId = SeedData.categoryId(Category.SHOPPING),
+                createdAt = Instant.parse("2026-11-01T00:00:00Z"),
+                updatedAt = Instant.parse("2026-11-01T00:00:00Z"),
+            ),
+        )
+        val edit = TransactionEdit(
+            amountMinor = 9900L,
+            currency = "EGP",
+            direction = Direction.DEBIT,
+            occurredOn = LocalDate.of(2026, 11, 25),
+            occurredTime = LocalTime.of(12, 30),
+            merchant = " corner   cafe ",
+            category = Category.DINING,
+            instrumentType = InstrumentType.CREDIT_CARD,
+            instrumentLast4 = "4017",
+            reference = null,
+        )
+
+        val result = approvalService.approve(item.id, edit, now = Instant.parse("2026-11-26T09:00:00Z"))
+
+        assertTrue(result is ReviewApprovalResult.Approved)
+        val stored = requireNotNull(repository.findTransactionForRawSms(rawId))
+        // An explicit review category wins for the row; the mapping is stable.
+        assertEquals(SeedData.categoryId(Category.DINING), stored.categoryId)
+        assertEquals("merchant-corner", stored.merchantId)
+        assertEquals("corner cafe", stored.merchant)
+        val mapping = requireNotNull(database.merchantDao().findById("merchant-corner"))
+        assertEquals(SeedData.categoryId(Category.SHOPPING), mapping.categoryId)
+        assertEquals("Cafe", mapping.alias)
+        assertEquals("Corner Cafe", mapping.name)
+    }
+
+    @Test
     fun doubleApproveAndSecondRejectAreIdempotent() = runBlocking {
         settings.setConfidenceThreshold(0.99)
         val rawId = ingest("CIB", fixtureBody, fixtureReceivedAt)
@@ -348,10 +398,23 @@ class ReviewRoutingTest {
         assertEquals(ReviewReason.LOW_CONFIDENCE, entry.reason)
         assertFalse(entry.toString().contains(fixtureBody))
 
+        database.merchantDao().insert(
+            com.expensetracker.data.local.MerchantEntity(
+                id = "merchant-flash",
+                name = "Flash Technolog",
+                normalizedName = "FLASH TECHNOLOG",
+                alias = null,
+                categoryId = SeedData.categoryId(Category.SHOPPING),
+                createdAt = Instant.parse("2026-11-01T00:00:00Z"),
+                updatedAt = Instant.parse("2026-11-01T00:00:00Z"),
+            ),
+        )
         val detail = requireNotNull(queueStore.loadDetail(item.id))
         assertEquals(fixtureBody, detail.body)
         assertEquals("CIB", detail.sender)
         assertNotNull(detail.parsed)
+        // The helper is read-only; approval still uses the explicit category.
+        assertEquals("Shopping", detail.merchantCategoryHints["FLASH TECHNOLOG"])
     }
 
     @Test

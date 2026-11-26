@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.expensetracker.data.local.BudgetDao
 import com.expensetracker.data.local.CategoryDao
 import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.MerchantDao
 import com.expensetracker.data.local.TransactionDao
 import com.expensetracker.data.sync.SyncOutboxWriter
 import com.expensetracker.domain.model.Category
@@ -23,8 +24,10 @@ import java.time.Instant
  * 2. re-queue every transaction still assigned to the source (the outbox rows
  *    are keyed by transaction id, so this must happen before the reassign);
  * 3. move those transactions to the destination in one statement;
- * 4. move the source budget to the destination, or delete it, as confirmed;
- * 5. tombstone the source category and enqueue its tombstone for sync.
+ * 4. move every merchant mapping to the destination, so a later automatic row
+ *    cannot resurrect the category that is being removed;
+ * 5. move the source budget to the destination, or delete it, as confirmed;
+ * 6. tombstone the source category and enqueue its tombstone for sync.
  *
  * Any failure returns before a write, and Room rolls the whole block back if a
  * statement throws.
@@ -33,6 +36,7 @@ class CategoryManagementService(
     private val database: ExpensesDatabase,
     private val categoryDao: CategoryDao,
     private val transactionDao: TransactionDao,
+    private val merchantDao: MerchantDao,
     private val budgetDao: BudgetDao,
     private val syncOutboxWriter: SyncOutboxWriter,
 ) {
@@ -75,6 +79,14 @@ class CategoryManagementService(
             categoryId = categoryId,
             destinationId = destinationId,
             updatedAt = now,
+        )
+        // Merchant mappings are local-only and are not synced, so this needs no
+        // outbox work. Moving them here keeps future automatic rows from
+        // pointing at the tombstoned category.
+        merchantDao.reassignCategory(
+            categoryId = categoryId,
+            destinationId = destinationId,
+            now = now,
         )
 
         var budgetMoved = false

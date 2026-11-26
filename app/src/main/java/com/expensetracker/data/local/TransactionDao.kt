@@ -26,6 +26,9 @@ data class TransactionWithSyncRow(
     /** Joined display names; null profileId means Unassigned. */
     val profileName: String? = null,
     val categoryName: String? = null,
+    /** Local merchant mapping (never synced); alias wins for display. */
+    val merchantName: String? = null,
+    val merchantAlias: String? = null,
 )
 
 /** Transactions currently assigned to one category, for the category list. */
@@ -130,12 +133,15 @@ interface TransactionDao {
                o.lastError AS syncLastError,
                o.nextAttemptAt AS syncNextAttemptAt,
                p.name AS profileName,
-               c.name AS categoryName
+               c.name AS categoryName,
+               m.name AS merchantName,
+               m.alias AS merchantAlias
         FROM transactions t
         LEFT JOIN raw_sms r ON r.id = t.rawSmsId
         LEFT JOIN outbox o ON o.entityType = 'TRANSACTION' AND o.entityId = t.id
         LEFT JOIN profiles p ON p.id = t.profileId
         LEFT JOIN categories c ON c.id = t.categoryId
+        LEFT JOIN merchants m ON m.id = t.merchantId
         WHERE (:bankId IS NULL OR t.bankId = :bankId)
           AND (:categoryId IS NULL OR t.categoryId = :categoryId)
           AND (
