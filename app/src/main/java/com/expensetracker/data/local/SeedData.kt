@@ -36,7 +36,8 @@ object SeedData {
     const val CASH_PROFILE_NAME: String = "Cash"
 
     const val DEFAULT_CATEGORY_ICON: String = "category"
-    const val DEFAULT_CATEGORY_COLOR: String = "#6750A4"
+    // Ink-green primary from DESIGN.md; never the default Material purple.
+    const val DEFAULT_CATEGORY_COLOR: String = "#006B57"
 
     /** Stable id for a seeded category; user categories use UUIDs instead. */
     fun categoryId(category: Category): String =
