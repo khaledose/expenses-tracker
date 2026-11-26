@@ -27,6 +27,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,7 +96,11 @@ internal fun SenderPickerDialog(
             Scaffold(
                 topBar = {
                     AppTopAppBar(
-                        title = ProfilesText.PICKER_TITLE,
+                        title = if (state.singleSelect) {
+                            ProfilesText.PICKER_OVERRIDE_TITLE
+                        } else {
+                            ProfilesText.PICKER_TITLE
+                        },
                         navigationIcon = { AppBackButton(onBack = onClose) },
                     )
                 },
@@ -198,6 +203,7 @@ internal fun SenderPickerDialog(
                                     SenderChannelRow(
                                         channel = channel,
                                         selected = channel.normalizedAddress in state.selected,
+                                        singleSelect = state.singleSelect,
                                         onToggle = onToggle,
                                     )
                                     HorizontalDivider(
@@ -267,6 +273,7 @@ internal fun SenderPickerDialog(
 private fun SenderChannelRow(
     channel: SenderChannelOption,
     selected: Boolean,
+    singleSelect: Boolean,
     onToggle: (String) -> Unit,
 ) {
     val enabled = channel.selectable
@@ -278,17 +285,25 @@ private fun SenderChannelRow(
             .clickable(
                 enabled = enabled,
                 onClickLabel = "Select sender ${channel.address}",
-                role = Role.Checkbox,
+                role = if (singleSelect) Role.RadioButton else Role.Checkbox,
             ) { onToggle(channel.normalizedAddress) }
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
-            checked = channel.alreadyOnThisBank || selected,
-            onCheckedChange = null,
-            enabled = enabled,
-        )
+        if (singleSelect) {
+            RadioButton(
+                selected = channel.alreadyAdded || selected,
+                onClick = null,
+                enabled = enabled,
+            )
+        } else {
+            Checkbox(
+                checked = channel.alreadyAdded || selected,
+                onCheckedChange = null,
+                enabled = enabled,
+            )
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -312,14 +327,14 @@ private fun SenderChannelRow(
                 overflow = TextOverflow.Ellipsis,
             )
             when {
-                channel.alreadyOnThisBank -> Text(
+                channel.alreadyAdded -> Text(
                     text = ProfilesText.PICKER_ALREADY_ADDED,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                channel.ownedByBankName != null -> Text(
-                    text = ProfilesText.pickerUsedBy(channel.ownedByBankName),
+                channel.ownedByName != null -> Text(
+                    text = ProfilesText.pickerUsedBy(channel.ownedByName),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary,
                 )

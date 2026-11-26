@@ -1,196 +1,206 @@
 package com.expensetracker.ui.profiles
 
-import com.expensetracker.domain.model.Bank
+import com.expensetracker.data.local.SeedData
+import com.expensetracker.data.repository.ProfileRules
 import com.expensetracker.domain.model.BankSender
 import com.expensetracker.domain.model.Profile
+import com.expensetracker.domain.model.ProfileGroup
+import com.expensetracker.domain.model.ProfileGroupType
+import com.expensetracker.domain.model.ProfileSenderOverride
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ui.components.maskedLast4
 import com.expensetracker.ui.components.profileTypeLabel
 import java.time.Instant
 
-/** A bank header row: name, sender IDs, profile count, and setup badges. */
-data class BankRowDisplay(
-    val bank: Bank,
-    val senders: List<String>,
-    val profileCount: Int,
-) {
-    val testTag: String get() = "bank_row_${bank.id}"
-}
-
-/** One flat profile row. [detail] already contains the masked last4. */
-data class ProfileRowDisplay(
+/** One wallet row under a profile group. */
+data class WalletRowDisplay(
     val profile: Profile,
     val detail: String,
+    val overrideSender: String?,
 ) {
-    val testTag: String get() = "profile_row_${profile.id}"
-}
+    val testTag: String get() = "wallet_row_${profile.id}"
 
-/** A section header plus its rows. Cash and "No bank" groups have no bank row. */
-data class ProfileGroupDisplay(
-    val key: String,
-    val title: String,
-    val bank: BankRowDisplay? = null,
-    val rows: List<ProfileRowDisplay> = emptyList(),
-)
+    val hasOverride: Boolean get() = overrideSender != null
+
+    val isProtectedCash: Boolean
+        get() = profile.type == ProfileType.CASH && profile.id == SeedData.CASH_PROFILE_ID
+}
 
 /**
- * Pure grouping for the Banks & profiles list.
- *
- * Order is Cash, every bank (including banks without profiles so their sender
- * IDs stay editable), then profiles that have no live bank. Unassigned is not a
- * profile and is rendered separately as a summary row.
+ * A top-level profile and its wallets. Cash is first, then banks, mobile
+ * wallets, and other accounts; each type is alphabetical.
  */
-object ProfileRows {
+data class ProfileGroupDisplay(
+    val group: ProfileGroup,
+    val senders: List<String>,
+    val wallets: List<WalletRowDisplay>,
+) {
+    val testTag: String get() = "profile_group_row_${group.id}"
+
+    val walletCount: Int get() = wallets.size
+
+    val typeLabel: String get() = ProfilesText.profileGroupTypeLabel(group.type)
+}
+
+/** Pure ordering/grouping for the Profiles list. */
+object ProfileGroups {
+
+    private val TYPE_ORDER = listOf(
+        ProfileGroupType.CASH,
+        ProfileGroupType.BANK,
+        ProfileGroupType.MOBILE_WALLET,
+        ProfileGroupType.OTHER,
+    )
 
     fun build(
-        banks: List<Bank>,
+        groups: List<ProfileGroup>,
         profiles: List<Profile>,
         senders: List<BankSender>,
+        overrides: List<ProfileSenderOverride>,
     ): List<ProfileGroupDisplay> {
         val sendersByBank = senders.groupBy { it.bankId }
-        val liveBankIds = banks.map { it.id }.toSet()
-        val nonCash = profiles.filter { it.type != ProfileType.CASH }
+        val overridesByProfile = overrides.associateBy { it.profileId }
+        val walletsByGroup = profiles.groupBy { it.groupId }
 
-        return buildList {
-            val cash = profiles.filter { it.type == ProfileType.CASH }
-            if (cash.isNotEmpty()) {
-                add(
-                    ProfileGroupDisplay(
-                        key = "cash",
-                        title = "Cash",
-                        rows = cash.sortedBy { it.name.lowercase() }
-                            .map { profileRow(it) },
-                    ),
-                )
-            }
-
-            banks.sortedBy { it.name.lowercase() }.forEach { bank ->
-                val rows = nonCash
-                    .filter { it.bankId == bank.id }
+        return groups
+            .sortedWith(
+                compareBy<ProfileGroup>(
+                    { TYPE_ORDER.indexOf(it.type).takeIf { index -> index >= 0 } ?: TYPE_ORDER.size },
+                    { it.name.lowercase() },
+                    { it.id },
+                ),
+            )
+            .map { group ->
+                val wallets = walletsByGroup[group.id]
+                    .orEmpty()
                     .sortedBy { it.name.lowercase() }
-                    .map { profileRow(it) }
-                add(
-                    ProfileGroupDisplay(
-                        key = "bank_${bank.id}",
-                        title = bank.name,
-                        bank = BankRowDisplay(
-                            bank = bank,
-                            senders = sendersByBank[bank.id]
-                                .orEmpty()
-                                .map { it.sender }
-                                .sorted(),
-                            profileCount = rows.size,
-                        ),
-                        rows = rows,
-                    ),
+                    .map { profile -> walletRow(profile, overridesByProfile[profile.id]) }
+                ProfileGroupDisplay(
+                    group = group,
+                    senders = group.bankId
+                        ?.let { bankId -> sendersByBank[bankId] }
+                        .orEmpty()
+                        .map { it.sender }
+                        .sorted(),
+                    wallets = wallets,
                 )
             }
+    }
 
-            val orphaned = nonCash
-                .filter { it.bankId == null || it.bankId !in liveBankIds }
-                .sortedBy { it.name.lowercase() }
-                .map { profileRow(it) }
-            if (orphaned.isNotEmpty()) {
-                add(
-                    ProfileGroupDisplay(
-                        key = "no_bank",
-                        title = "No bank",
-                        rows = orphaned,
-                    ),
-                )
+    private fun walletRow(
+        profile: Profile,
+        override: ProfileSenderOverride?,
+    ): WalletRowDisplay = WalletRowDisplay(
+        profile = profile,
+        detail = buildWalletDetail(profile),
+        overrideSender = override?.sender,
+    )
+
+    fun buildWalletDetail(profile: Profile): String = buildList {
+        add(profileTypeLabel(profile.type))
+        profile.last4?.let { add(maskedLast4(it)) }
+        if (profile.type == ProfileType.CREDIT) {
+            val closing = profile.closingDay
+            val due = profile.dueDay
+            if (closing != null && due != null) {
+                add("Closes $closing · due $due")
             }
         }
-    }
-
-    private fun profileRow(profile: Profile): ProfileRowDisplay = ProfileRowDisplay(
-        profile = profile,
-        detail = buildProfileDetail(profile),
-    )
-
-    fun buildProfileDetail(profile: Profile): String = if (profile.type == ProfileType.CASH) {
-        ProfilesText.CASH_SUPPORT
-    } else {
-        buildList {
-            add(profileTypeLabel(profile.type))
-            profile.last4?.let { add(maskedLast4(it)) }
-            if (profile.type == ProfileType.CREDIT) {
-                val closing = profile.closingDay
-                val due = profile.dueDay
-                if (closing != null && due != null) {
-                    add("Closes $closing · due $due")
-                }
-            }
-        }.joinToString(" · ")
-    }
+    }.joinToString(" · ")
 }
 
-/** Editable profile form; every problem is rendered inline under its field. */
-data class ProfileFormState(
-    val profileId: String? = null,
-    val isCash: Boolean = false,
-    val type: ProfileType = ProfileType.DEBIT,
+/** Editable top-level profile form. Senders are the complete desired list. */
+data class ProfileGroupFormState(
+    val groupId: String? = null,
+    val type: ProfileGroupType = ProfileGroupType.BANK,
     val name: String = "",
-    val bankId: String? = null,
-    val last4: String = "",
-    val closingDay: String = "",
-    val dueDay: String = "",
-    val nameError: String? = null,
-    val last4Error: String? = null,
-    val closingDayError: String? = null,
-    val dueDayError: String? = null,
-    val generalError: String? = null,
-) {
-    val isEditing: Boolean get() = profileId != null
-
-    val title: String get() = if (isEditing) "Edit profile" else "Add profile"
-
-    fun withErrorsCleared(): ProfileFormState = copy(
-        nameError = null,
-        last4Error = null,
-        closingDayError = null,
-        dueDayError = null,
-        generalError = null,
-    )
-}
-
-/** Editable bank form; senders are the complete desired list. */
-data class BankFormState(
-    val bankId: String,
-    val name: String,
     val senders: List<String> = emptyList(),
     val senderInput: String = "",
-    val profileCount: Int = 0,
+    val isCash: Boolean = false,
+    val walletCount: Int = 0,
     val autoCreated: Boolean = false,
     val needsSetup: Boolean = false,
     val nameError: String? = null,
     val senderError: String? = null,
     val generalError: String? = null,
 ) {
-    fun withErrorsCleared(): BankFormState = copy(
+    val isEditing: Boolean get() = groupId != null
+
+    val title: String get() = if (isEditing) "Edit profile" else "Add profile"
+
+    fun withErrorsCleared(): ProfileGroupFormState = copy(
         nameError = null,
         senderError = null,
         generalError = null,
     )
 }
 
+/** Editable wallet form. Type options are filtered by the parent group. */
+data class WalletFormState(
+    val profileId: String? = null,
+    val groupId: String,
+    val groupType: ProfileGroupType,
+    val groupName: String,
+    val type: ProfileType,
+    val name: String = "",
+    val last4: String = "",
+    val overrideSender: String? = null,
+    val overrideInput: String = "",
+    val closingDay: String = "",
+    val dueDay: String = "",
+    val nameError: String? = null,
+    val last4Error: String? = null,
+    val overrideError: String? = null,
+    val closingDayError: String? = null,
+    val dueDayError: String? = null,
+    val generalError: String? = null,
+) {
+    val isEditing: Boolean get() = profileId != null
+
+    val title: String get() = if (isEditing) "Edit wallet" else "Add wallet"
+
+    val isCashGroup: Boolean get() = groupType == ProfileGroupType.CASH
+
+    val allowedTypes: List<ProfileType> get() = ProfileRules.allowedWalletTypes(groupType)
+
+    val supportsLast4: Boolean get() = !isCashGroup
+
+    val supportsOverride: Boolean get() = ProfileRules.overrideAllowed(groupType)
+
+    val supportsCreditDays: Boolean get() = type == ProfileType.CREDIT
+
+    val isProtectedCash: Boolean
+        get() = type == ProfileType.CASH && profileId == SeedData.CASH_PROFILE_ID
+
+    fun withErrorsCleared(): WalletFormState = copy(
+        nameError = null,
+        last4Error = null,
+        overrideError = null,
+        closingDayError = null,
+        dueDayError = null,
+        generalError = null,
+    )
+}
+
 /**
- * One inbox channel offered by the bank editor. Rows that are already on this
- * bank or owned by another bank are visible but not selectable, so the picker
- * cannot create a sender-uniqueness error the service would reject later.
+ * One inbox channel offered by the sender picker. Rows already on this profile,
+ * used as an override, or owned elsewhere are visible but not selectable, so
+ * the picker cannot create a uniqueness error the service would reject later.
  */
 data class SenderChannelOption(
     val address: String,
     val normalizedAddress: String,
     val messageCount: Int,
     val lastReceivedAt: Instant,
-    val alreadyOnThisBank: Boolean = false,
-    val ownedByBankName: String? = null,
+    val alreadyAdded: Boolean = false,
+    val ownedByName: String? = null,
 ) {
-    val selectable: Boolean get() = !alreadyOnThisBank && ownedByBankName == null
+    val selectable: Boolean get() = !alreadyAdded && ownedByName == null
 }
 
 /** Inbox channel picker state; null means the picker is closed. */
 data class SenderPickerState(
+    val singleSelect: Boolean = false,
     val loading: Boolean = false,
     val channels: List<SenderChannelOption> = emptyList(),
     val query: String = "",
@@ -219,16 +229,17 @@ fun filterSenderChannels(
     }
 }
 
-/** Whole-screen state for the Banks & profiles destination. */
+/** Whole-screen state for the Profiles destination. */
 data class ProfilesUiState(
     val loading: Boolean = true,
     val groups: List<ProfileGroupDisplay> = emptyList(),
-    val banks: List<Bank> = emptyList(),
+    val profileGroups: List<ProfileGroup> = emptyList(),
     val profiles: List<Profile> = emptyList(),
+    val overrides: List<ProfileSenderOverride> = emptyList(),
     val senders: List<BankSender> = emptyList(),
     val unassignedCount: Int = 0,
-    val profileForm: ProfileFormState? = null,
-    val bankForm: BankFormState? = null,
+    val groupForm: ProfileGroupFormState? = null,
+    val walletForm: WalletFormState? = null,
     val senderPicker: SenderPickerState? = null,
     val saving: Boolean = false,
     val loadError: String? = null,

@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.expensetracker.R
 import com.expensetracker.domain.model.Profile
+import com.expensetracker.domain.model.ProfileGroup
 import com.expensetracker.domain.model.ProfileType
 
 /** One row in a [ProfilePicker]. A null [id] is the Unassigned row. */
@@ -39,9 +40,13 @@ data class ProfilePickerOption(
 /**
  * Shared profile chooser for manual entry, review approval, and filters.
  *
- * Cash is listed first when present, then live profiles by name. Unassigned is
- * opt-in because an editor such as a merge target must not offer it. Excluded
- * ids let the current profile be omitted from a merge target list.
+ * The picker is two-level: the wallet is the selectable value and the
+ * supporting line names its parent profile (Cash, a bank, a mobile wallet, or
+ * another account). Cash is listed first when present, then live wallets by
+ * name. Unassigned is opt-in because an editor such as a merge target must not
+ * offer it. Excluded ids let the current wallet be omitted from a merge target
+ * list. Passing no [groups] keeps the flat v5 behaviour for callers that have
+ * not loaded the hierarchy yet.
  */
 @Composable
 fun ProfilePicker(
@@ -53,18 +58,21 @@ fun ProfilePicker(
     includeUnassigned: Boolean = true,
     includeCash: Boolean = true,
     excludeProfileIds: Set<String> = emptySet(),
+    groups: List<ProfileGroup> = emptyList(),
     enabled: Boolean = true,
     error: String? = null,
     testTag: String = "profile_picker",
 ) {
     val options = remember(
         profiles,
+        groups,
         includeUnassigned,
         includeCash,
         excludeProfileIds,
     ) {
         buildProfilePickerOptions(
             profiles = profiles,
+            groups = groups,
             includeUnassigned = includeUnassigned,
             includeCash = includeCash,
             excludeProfileIds = excludeProfileIds,
@@ -162,10 +170,12 @@ fun ProfilePicker(
 /** Pure option builder, also used by tests and the merge dialog. */
 fun buildProfilePickerOptions(
     profiles: List<Profile>,
+    groups: List<ProfileGroup> = emptyList(),
     includeUnassigned: Boolean = true,
     includeCash: Boolean = true,
     excludeProfileIds: Set<String> = emptySet(),
 ): List<ProfilePickerOption> {
+    val groupNames = groups.associate { it.id to it.name }
     val cash = profiles
         .filter { includeCash && it.type == ProfileType.CASH && it.id !in excludeProfileIds }
         .sortedBy { it.name.lowercase() }
@@ -173,7 +183,9 @@ fun buildProfilePickerOptions(
             ProfilePickerOption(
                 id = profile.id,
                 label = profile.name,
-                supporting = "Built-in profile",
+                supporting = groupNames[profile.groupId]
+                    ?.let { groupName -> "$groupName · Built-in" }
+                    ?: "Built-in profile",
             )
         }
     val others = profiles
@@ -183,7 +195,10 @@ fun buildProfilePickerOptions(
             ProfilePickerOption(
                 id = profile.id,
                 label = profile.name,
-                supporting = profilePickerSupporting(profile),
+                supporting = profilePickerSupporting(
+                    profile = profile,
+                    groupName = groupNames[profile.groupId],
+                ),
             )
         }
     return buildList {
@@ -201,8 +216,16 @@ fun buildProfilePickerOptions(
     }
 }
 
-/** Short supporting line shared by the picker and the profile list. */
-fun profilePickerSupporting(profile: Profile): String = buildList {
+/**
+ * Short supporting line shared by the picker and the profile list. When the
+ * parent profile is known it leads the line so every option reads
+ * "group · wallet detail".
+ */
+fun profilePickerSupporting(
+    profile: Profile,
+    groupName: String? = null,
+): String = buildList {
+    groupName?.let { add(it) }
     add(profileTypeLabel(profile.type))
     profile.last4?.let { add(maskedLast4(it)) }
 }.joinToString(" · ")
