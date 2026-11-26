@@ -3,7 +3,7 @@
 ## Current branch
 
 - Integration: `v5/integration`
-- Latest merge commit: `229b709` (T04) + docs commit `1cf445f`
+- Latest merge commit: `7375bb5` (T11)
 - Baseline tag: `v5-baseline`
 - Main checkout: `D:\Projects\expenses-tracker`
 
@@ -21,15 +21,13 @@
 | T13 budgets | build/test/connected/smoke |
 | T06 review queue | build/test/connected/smoke |
 | T04 multi-entity sync | build/test/connected/smoke; integration conflicts resolved |
+| T11 transactions feed | build/test/connected/smoke; integration conflicts resolved |
 
 Integration build + unit tests are green. The last full integration connected
 run was disrupted by concurrent installs from T04; rerun once T04 is idle.
 
 ## Running
 
-- **T11** transactions feed v2 + review wiring —
-  `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T11-feed`,
-  branch `v5/T11-feed`.
 - **T09** Banks & Profiles —
   `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T09-profiles`,
   branch `v5/T09-profiles`.
@@ -39,9 +37,9 @@ run was disrupted by concurrent installs from T04; rerun once T04 is idle.
 
 ## Next tasks
 
-1. Merge T11, T09, T10 when green; run the full integration device gate when the
+1. Merge T09/T10 when green; run the full integration device gate when the
    emulator is idle.
-2. T12 manual entry/editor (after T11 + T09 + T10).
+2. T12 manual entry/editor (after T09 + T10).
 3. T14 billing/invoice (after T09 + T11).
 4. T15 settings subpages (after T09/T10/T13), then T16 dashboard
    (after T11/T13/T14).

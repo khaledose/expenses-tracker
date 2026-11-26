@@ -16,7 +16,7 @@ A fresh orchestrator session must read this file before resuming.
 | T08 Notifications | `v5/T08-notifications` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T08-notifications` | `1ff4d25` | merged | build/test/connected/smoke PASS | orchestrator | 0 |
 | T09 Banks & profiles | `v5/T09-profiles` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T09-profiles` | `229b709` | running | — | — | 0 |
 | T10 Categories | `v5/T10-categories` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T10-categories` | `229b709` | running | — | — | 0 |
-| T11 Feed v2 | `v5/T11-feed` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T11-feed` | `579dc61` | running | — | — | 0 |
+| T11 Feed v2 | `v5/T11-feed` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T11-feed` | `579dc61` | merged | build/test/connected/smoke PASS; conflicts resolved | orchestrator | 0 |
 | T12 Manual entry | `v5/T12-manual` | TBD | `v5/integration` | queued | — | — | 0 |
 | T13 Budgets | `v5/T13-budgets` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T13-budgets` | `6850297` | merged | build/test/connected/smoke PASS | orchestrator | 0 |
 | T08b New-card bridge | `v5/integration` | main checkout | `ea63b12` | merged | build/test PASS | orchestrator | 0 |
