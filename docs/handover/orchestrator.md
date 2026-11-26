@@ -31,9 +31,8 @@ Integration build + unit tests are green. Post-T10 full device gate:
 
 ## Running
 
-- **T12** manual entry/editor —
-  `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T12-manual`,
-  branch `v5/T12-manual`.
+- **T12** manual entry/editor — **ready to merge**, branch `v5/T12-manual`,
+  worktree `...\v5-T12-manual`; gates green (84 connected tests).
 - **T14** billing/invoice — **ready to merge**, branch `v5/T14-billing`,
   worktree `...\v5-T14-billing`; gates green (80 connected tests).
 - **T15** settings subpages (task id T15) —
@@ -42,8 +41,9 @@ Integration build + unit tests are green. Post-T10 full device gate:
 
 ## Next tasks
 
-1. Merge T14 first (ready), then T12 and T15; resolve
+1. Merge T14, then T12, then T15; resolve
    AppRoot/MainActivity/TransactionDao/TransactionsScreen conflicts carefully.
+   T12 and T14 both touch the Transactions editor/filter; merge T14 first.
 2. T16 dashboard after T14.
 3. T17 full E2E, then T18 docs.
 4. Close `docs/validation/v5-integration-followups.md`.
