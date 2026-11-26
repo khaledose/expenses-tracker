@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -37,7 +38,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, onOpenSettings ->
+                    transactionsContent = { modifier, _, onOpenSettings ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -141,12 +142,69 @@ class AppShellTest {
     }
 
     @Test
+    fun reselectingTransactionsIncrementsItsResetSignal() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                AppShell(
+                    transactionsContent = { modifier, entryPoint, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_transactions"),
+                        ) {
+                            Text(
+                                text = "reset=${entryPoint.resetSignal}",
+                                modifier = Modifier.testTag("test_reset_signal"),
+                            )
+                        }
+                    },
+                    parserContent = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("test_reset_signal").assertTextContains("reset=0")
+
+        composeRule.onNodeWithTag("nav_transactions").performClick()
+
+        composeRule.onNodeWithTag("test_reset_signal").assertTextContains("reset=1")
+    }
+
+    @Test
+    fun reviewNotificationLandsOnTransactionsWithItsItem() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                AppShell(
+                    transactionsContent = { modifier, entryPoint, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_transactions"),
+                        ) {
+                            Text(
+                                text = "review=${entryPoint.reviewItemId}",
+                                modifier = Modifier.testTag("test_review_item"),
+                            )
+                        }
+                    },
+                    parserContent = { _, _ -> },
+                    notificationReviewItemId = "r9",
+                    startDestination = AppDestination.SETTINGS,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("screen_settings_hub").assertDoesNotExist()
+        composeRule.onNodeWithTag("test_review_item").assertTextContains("review=r9")
+    }
+
+    @Test
     fun selectedTabAndSettingsSubpageSurviveStateRestoration() {
         val restorationTester = StateRestorationTester(composeRule)
         restorationTester.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _ ->
+                    transactionsContent = { modifier, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()

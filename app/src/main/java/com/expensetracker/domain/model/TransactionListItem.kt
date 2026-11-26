@@ -19,4 +19,8 @@ data class TransactionListItem(
     val syncAttemptCount: Int,
     val syncLastError: String?,
     val syncNextAttemptAt: Instant?,
+    /** Display name joined from `profiles`; null means Unassigned. */
+    val profileName: String? = null,
+    /** Display name joined from `categories`; null falls back to the enum label. */
+    val categoryName: String? = null,
 )

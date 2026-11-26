@@ -88,6 +88,18 @@ object RepositoryModule {
     @Singleton
     fun provideBudgetSpendStore(transactionDao: TransactionDao): BudgetSpendStore =
         RoomBudgetSpendStore(transactionDao)
+
+    @Provides
+    @Singleton
+    fun provideTransactionFilterOptionsStore(
+        transactionDao: TransactionDao,
+        profileDao: ProfileDao,
+        categoryDao: CategoryDao,
+    ): TransactionFilterOptionsStore = RoomTransactionFilterOptionsStore(
+        transactionDao = transactionDao,
+        profileDao = profileDao,
+        categoryDao = categoryDao,
+    )
 }
 
 /**

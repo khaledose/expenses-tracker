@@ -12,6 +12,7 @@ import com.expensetracker.data.local.toEntity
 import com.expensetracker.data.sync.SyncStore
 import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.OutboxState
+import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionDraft
@@ -181,20 +182,29 @@ class TransactionRepository(
         limit: Int,
     ): Flow<List<TransactionListItem>> {
         require(limit > 0) { "limit must be positive" }
+        val profileScope = filter.profileScope()
         return transactionDao.observePage(
             bankId = filter.bankId,
+            profileId = profileScope.profileId,
+            unassignedProfileOnly = profileScope.unassignedOnly,
+            categoryId = filter.categoryId,
             fromInstant = filter.fromInstant(),
             toExclusiveInstant = filter.toExclusiveInstant(),
             limit = limit,
         ).map { rows -> rows.map { it.toDomain() } }
     }
 
-    override fun observeTransactionCount(filter: TransactionFilter): Flow<Int> =
-        transactionDao.observeFilteredCount(
+    override fun observeTransactionCount(filter: TransactionFilter): Flow<Int> {
+        val profileScope = filter.profileScope()
+        return transactionDao.observeFilteredCount(
             bankId = filter.bankId,
+            profileId = profileScope.profileId,
+            unassignedProfileOnly = profileScope.unassignedOnly,
+            categoryId = filter.categoryId,
             fromInstant = filter.fromInstant(),
             toExclusiveInstant = filter.toExclusiveInstant(),
         )
+    }
 
     override fun observeBankIds(): Flow<List<String>> = transactionDao.observeBankIds()
 
@@ -230,10 +240,26 @@ class TransactionRepository(
     }
 
     private fun TransactionFilter.fromInstant(): Instant? =
-        from?.atStartOfDay(TransactionFilter.BANK_LOCAL_ZONE)?.toInstant()
+        effectiveFrom?.atStartOfDay(TransactionFilter.BANK_LOCAL_ZONE)?.toInstant()
 
     private fun TransactionFilter.toExclusiveInstant(): Instant? =
-        toInclusive?.plusDays(1)?.atStartOfDay(TransactionFilter.BANK_LOCAL_ZONE)?.toInstant()
+        effectiveToInclusive?.plusDays(1)?.atStartOfDay(TransactionFilter.BANK_LOCAL_ZONE)?.toInstant()
+
+    /**
+     * Translates the profile selection into the two SQL arguments the DAO
+     * takes. Unassigned cannot be expressed as a nullable equality, so it is
+     * its own flag.
+     */
+    private fun TransactionFilter.profileScope(): ProfileScope = when (val selection = profile) {
+        ProfileFilter.All -> ProfileScope(profileId = null, unassignedOnly = false)
+        ProfileFilter.Unassigned -> ProfileScope(profileId = null, unassignedOnly = true)
+        is ProfileFilter.Selected -> ProfileScope(
+            profileId = selection.profileId,
+            unassignedOnly = false,
+        )
+    }
+
+    private data class ProfileScope(val profileId: String?, val unassignedOnly: Boolean)
 
     /**
      * Room invalidates this query whenever raw SMS, transactions, or outbox

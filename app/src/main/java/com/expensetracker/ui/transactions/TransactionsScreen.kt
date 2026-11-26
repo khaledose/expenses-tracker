@@ -1,5 +1,6 @@
 package com.expensetracker.ui.transactions
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -49,11 +52,17 @@ import com.expensetracker.R
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.Direction
+import com.expensetracker.domain.model.InvoicePeriod
+import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.ui.components.AmountText
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
+import com.expensetracker.ui.review.ReviewDetailScreen
+import com.expensetracker.ui.review.ReviewDetailViewModel
+import com.expensetracker.ui.review.ReviewQueueScreen
+import com.expensetracker.ui.review.ReviewQueueViewModel
 import java.util.UUID
 
 /** How close to the end of the feed triggers the next page. */
@@ -64,15 +73,28 @@ data class TransactionsActions(
     val syncNow: () -> Unit = {},
     val loadMore: () -> Unit = {},
     val selectBank: (String?) -> Unit = { _ -> },
+    val selectProfile: (ProfileFilter) -> Unit = { _ -> },
+    val selectCategory: (String?) -> Unit = { _ -> },
+    val selectInvoicePeriod: (InvoicePeriod?) -> Unit = { _ -> },
     val selectDatePreset: (DateRangePreset, DateRange) -> Unit = { _, _ -> },
     val clearFilters: () -> Unit = {},
     val saveEdit: (UUID, TransactionEdit) -> Unit = { _, _ -> },
 )
 
+/**
+ * Transactions surface: the filtered feed plus the review queue/detail back
+ * stack. Review navigation is local state ([TransactionReviewNavigation]); the
+ * notification deep link arrives as [initialReviewItemId] and is consumed once.
+ */
 @Composable
 fun TransactionsScreen(
     viewModel: TransactionsViewModel,
+    reviewQueueViewModel: ReviewQueueViewModel,
+    reviewDetailViewModel: ReviewDetailViewModel,
     modifier: Modifier = Modifier,
+    initialReviewItemId: String? = null,
+    onInitialReviewConsumed: () -> Unit = {},
+    resetSignal: Int = 0,
     onOpenSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,40 +117,72 @@ fun TransactionsScreen(
         syncNow = viewModel::syncNow,
         loadMore = viewModel::loadMore,
         selectBank = viewModel::selectBank,
+        selectProfile = viewModel::selectProfile,
+        selectCategory = viewModel::selectCategory,
+        selectInvoicePeriod = viewModel::selectInvoicePeriod,
         selectDatePreset = { preset, custom -> viewModel.selectDatePreset(preset, custom) },
         clearFilters = viewModel::clearFilters,
         saveEdit = viewModel::saveEdit,
     )
 
-    if (showFilters) {
-        TransactionFilterSheet(
-            state = state,
-            actions = actions,
-            onDismiss = { showFilters = false },
-        )
-    }
-
-    editing?.let { item ->
-        TransactionEditScreen(
-            item = item,
-            saving = state.savingEdit,
-            onDismiss = { editing = null },
-            onSave = { edit ->
-                actions.saveEdit(item.transaction.id, edit)
-                editing = null
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("transactions_surface"),
+    ) {
+        TransactionReviewNavigation(
+            initialReviewItemId = initialReviewItemId,
+            onInitialReviewConsumed = onInitialReviewConsumed,
+            resetSignal = resetSignal,
+            feed = { openReviewQueue ->
+                TransactionsContent(
+                    state = state,
+                    actions = actions,
+                    snackbarHostState = snackbarHostState,
+                    onEdit = { editing = it },
+                    onOpenFilters = { showFilters = true },
+                    onOpenReviewQueue = openReviewQueue,
+                    onOpenSettings = onOpenSettings,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+            queue = { onBack, onOpenReview ->
+                ReviewQueueScreen(
+                    viewModel = reviewQueueViewModel,
+                    onBack = onBack,
+                    onOpenReview = onOpenReview,
+                )
+            },
+            detail = { reviewItemId, onBack, onFinished ->
+                ReviewDetailScreen(
+                    viewModel = reviewDetailViewModel,
+                    reviewItemId = reviewItemId,
+                    onBack = onBack,
+                    onFinished = onFinished,
+                )
             },
         )
-    }
 
-    TransactionsContent(
-        state = state,
-        actions = actions,
-        snackbarHostState = snackbarHostState,
-        onEdit = { editing = it },
-        onOpenFilters = { showFilters = true },
-        onOpenSettings = onOpenSettings,
-        modifier = modifier,
-    )
+        if (showFilters) {
+            TransactionFilterSheet(
+                state = state,
+                actions = actions,
+                onDismiss = { showFilters = false },
+            )
+        }
+
+        editing?.let { item ->
+            TransactionEditScreen(
+                item = item,
+                saving = state.savingEdit,
+                onDismiss = { editing = null },
+                onSave = { edit ->
+                    actions.saveEdit(item.transaction.id, edit)
+                    editing = null
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -138,6 +192,7 @@ internal fun TransactionsContent(
     snackbarHostState: SnackbarHostState,
     onEdit: (TransactionListItem) -> Unit,
     onOpenFilters: () -> Unit = {},
+    onOpenReviewQueue: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -191,6 +246,11 @@ internal fun TransactionsContent(
             onOpenFilters = onOpenFilters,
         )
 
+        NeedsReviewBanner(
+            count = state.pendingReviewCount,
+            onOpenQueue = onOpenReviewQueue,
+        )
+
         Text(
             text = if (state.loading && state.totalCount == 0) {
                 ""
@@ -205,7 +265,14 @@ internal fun TransactionsContent(
         )
 
         if (state.isFiltered) {
-            ActiveFilterChips(state = state, actions = actions)
+            ActiveFilterChips(
+                state = state,
+                onSelectProfile = actions.selectProfile,
+                onSelectBank = actions.selectBank,
+                onSelectCategory = actions.selectCategory,
+                onSelectInvoicePeriod = actions.selectInvoicePeriod,
+                onSelectDatePreset = actions.selectDatePreset,
+            )
         }
 
         Box(
@@ -334,10 +401,64 @@ private fun TransactionsTopBar(
     )
 }
 
+/**
+ * One-line amber banner. Tertiary is the design-system signal for "needs
+ * review"; the row is hidden entirely at zero so a clean feed has no chrome.
+ */
+@Composable
+private fun NeedsReviewBanner(
+    count: Int,
+    onOpenQueue: () -> Unit,
+) {
+    if (count <= 0) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer)
+            .clickable(
+                onClickLabel = TransactionsText.REVIEW_BANNER_ACTION,
+                role = Role.Button,
+                onClick = onOpenQueue,
+            )
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("transactions_review_banner"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_pending),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = TransactionsText.reviewBannerLabel(count),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
 @Composable
 private fun ActiveFilterChips(
     state: TransactionsUiState,
-    actions: TransactionsActions,
+    onSelectProfile: (ProfileFilter) -> Unit,
+    onSelectBank: (String?) -> Unit,
+    onSelectCategory: (String?) -> Unit,
+    onSelectInvoicePeriod: (InvoicePeriod?) -> Unit,
+    onSelectDatePreset: (DateRangePreset, DateRange) -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -347,48 +468,98 @@ private fun ActiveFilterChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        when (val profile = state.filter.profile) {
+            ProfileFilter.All -> Unit
+
+            ProfileFilter.Unassigned -> FilterChipContent(
+                label = TransactionsText.profileChipLabel(null),
+                contentDescription = TransactionsText.REMOVE_PROFILE_FILTER,
+                tag = "filter_active_profile",
+                onClick = { onSelectProfile(ProfileFilter.All) },
+            )
+
+            is ProfileFilter.Selected -> {
+                val name = state.filterOptions.profiles
+                    .firstOrNull { it.id == profile.profileId }
+                    ?.label
+                FilterChipContent(
+                    // A profile that disappeared (deleted/merged) still needs
+                    // a truthful chip; never call it Unassigned.
+                    label = name?.let { TransactionsText.profileChipLabel(it) }
+                        ?: TransactionsText.PROFILE_SECTION,
+                    contentDescription = TransactionsText.REMOVE_PROFILE_FILTER,
+                    tag = "filter_active_profile",
+                    onClick = { onSelectProfile(ProfileFilter.All) },
+                )
+            }
+        }
+
+        state.filter.categoryId?.let { categoryId ->
+            val name = state.filterOptions.categories
+                .firstOrNull { it.id == categoryId }
+                ?.label
+            FilterChipContent(
+                label = TransactionsText.categoryChipLabel(name),
+                contentDescription = TransactionsText.REMOVE_CATEGORY_FILTER,
+                tag = "filter_active_category",
+                onClick = { onSelectCategory(null) },
+            )
+        }
+
         state.filter.bankId?.let { bankId ->
-            InputChip(
-                selected = true,
-                onClick = { actions.selectBank(null) },
-                label = { Text(bankId) },
-                trailingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = TransactionsText.REMOVE_BANK_FILTER,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                modifier = Modifier.testTag("filter_active_bank"),
+            FilterChipContent(
+                label = TransactionsText.bankChipLabel(bankId),
+                contentDescription = TransactionsText.REMOVE_BANK_FILTER,
+                tag = "filter_active_bank",
+                onClick = { onSelectBank(null) },
             )
         }
 
-        if (state.filter.hasDateRange) {
-            InputChip(
-                selected = true,
+        state.filter.invoicePeriod?.let { period ->
+            FilterChipContent(
+                label = TransactionsText.invoiceChipLabel(period.label),
+                contentDescription = TransactionsText.REMOVE_INVOICE_FILTER,
+                tag = "filter_active_invoice",
+                onClick = { onSelectInvoicePeriod(null) },
+            )
+        }
+
+        if (state.filter.hasDateRange && state.filter.invoicePeriod == null) {
+            FilterChipContent(
+                label = TransactionsText.dateRangeLabel(
+                    from = state.filter.effectiveFrom,
+                    toInclusive = state.filter.effectiveToInclusive,
+                ),
+                contentDescription = TransactionsText.REMOVE_DATE_FILTER,
+                tag = "filter_active_date",
                 onClick = {
-                    actions.selectDatePreset(DateRangePreset.ALL_TIME, state.customRange)
+                    onSelectDatePreset(DateRangePreset.ALL_TIME, state.customRange)
                 },
-                label = {
-                    Text(
-                        text = TransactionsText.dateRangeLabel(
-                            from = state.filter.from,
-                            toInclusive = state.filter.toInclusive,
-                        ),
-                    )
-                },
-                trailingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = TransactionsText.REMOVE_DATE_FILTER,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                modifier = Modifier.testTag("filter_active_date"),
             )
         }
-
     }
+}
+
+@Composable
+private fun FilterChipContent(
+    label: String,
+    contentDescription: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    InputChip(
+        selected = true,
+        onClick = onClick,
+        label = { Text(label) },
+        trailingIcon = {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = contentDescription,
+                modifier = Modifier.size(16.dp),
+            )
+        },
+        modifier = Modifier.testTag(tag),
+    )
 }
 
 @Composable
@@ -449,6 +620,7 @@ private fun TransactionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("transaction_detail_${display.id}"),
                 )
             }
 
@@ -528,4 +700,3 @@ private fun FeedFooter(
         }
     }
 }
-

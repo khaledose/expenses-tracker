@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.expensetracker.R
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
+import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.ui.components.SectionHeader
 import java.time.Instant
 import java.time.LocalDate
@@ -46,6 +47,11 @@ import kotlinx.coroutines.launch
 /**
  * Filters as a partial-height modal sheet. Chips apply immediately; Done only
  * closes the sheet, so there is no staging state to discard.
+ *
+ * Options are rendered from [TransactionsUiState.filterOptions], which the
+ * ViewModel collects from repositories, never from a hard-coded list. The
+ * invoice-period section is a T14 hook: it stays hidden until the billing
+ * module supplies windows in [TransactionsUiState.availableInvoicePeriods].
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -56,6 +62,33 @@ internal fun TransactionFilterSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scope = rememberCoroutineScope()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        TransactionFilterSheetContent(
+            state = state,
+            actions = actions,
+            onDone = {
+                scope.launch { sheetState.hide() }
+                    .invokeOnCompletion { if (!sheetState.isVisible) onDismiss() }
+            },
+        )
+    }
+}
+
+/**
+ * The sheet body, split out so it can be rendered (and captured) outside the
+ * modal window. Chips apply immediately; Done only closes.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TransactionFilterSheetContent(
+    state: TransactionsUiState,
+    actions: TransactionsActions,
+    onDone: () -> Unit,
+) {
     var showCustomRange by remember { mutableStateOf(false) }
 
     if (showCustomRange) {
@@ -69,41 +102,92 @@ internal fun TransactionFilterSheet(
         )
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 24.dp)
+            .testTag("transaction_filter_sheet"),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-        ) {
             Text(
                 text = TransactionsText.FILTERS_TITLE,
                 style = MaterialTheme.typography.titleLarge,
             )
 
-            SectionHeader(title = TransactionsText.BANK_SECTION)
+            SectionHeader(title = TransactionsText.PROFILE_SECTION)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilterChip(
-                    selected = state.filter.bankId == null,
-                    onClick = { actions.selectBank(null) },
-                    label = { Text(TransactionsText.ALL_BANKS) },
-                    modifier = Modifier.testTag("filter_bank_all"),
+                    selected = state.filter.profile == ProfileFilter.All,
+                    onClick = { actions.selectProfile(ProfileFilter.All) },
+                    label = { Text(TransactionsText.ALL_PROFILES) },
+                    modifier = Modifier.testTag("filter_profile_all"),
                 )
-                state.bankIds.forEach { bankId ->
+                FilterChip(
+                    selected = state.filter.profile == ProfileFilter.Unassigned,
+                    onClick = { actions.selectProfile(ProfileFilter.Unassigned) },
+                    label = { Text(TransactionsText.UNASSIGNED) },
+                    modifier = Modifier.testTag("filter_profile_unassigned"),
+                )
+                state.filterOptions.profiles.forEach { option ->
                     FilterChip(
-                        selected = state.filter.bankId == bankId,
-                        onClick = { actions.selectBank(bankId) },
-                        label = { Text(bankId) },
-                        modifier = Modifier.testTag("filter_bank_${bankId.lowercase()}"),
+                        selected = state.filter.profile == ProfileFilter.Selected(option.id),
+                        onClick = { actions.selectProfile(ProfileFilter.Selected(option.id)) },
+                        label = { Text(option.label) },
+                        modifier = Modifier.testTag("filter_profile_${option.id}"),
                     )
+                }
+            }
+
+            if (state.filterOptions.categories.isNotEmpty()) {
+                SectionHeader(title = TransactionsText.CATEGORY_SECTION)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = state.filter.categoryId == null,
+                        onClick = { actions.selectCategory(null) },
+                        label = { Text(TransactionsText.ALL_CATEGORIES) },
+                        modifier = Modifier.testTag("filter_category_all"),
+                    )
+                    state.filterOptions.categories.forEach { option ->
+                        FilterChip(
+                            selected = state.filter.categoryId == option.id,
+                            onClick = { actions.selectCategory(option.id) },
+                            label = { Text(option.label) },
+                            modifier = Modifier.testTag("filter_category_${option.id}"),
+                        )
+                    }
+                }
+            }
+
+            if (state.filterOptions.banks.isNotEmpty()) {
+                SectionHeader(title = TransactionsText.BANK_SECTION)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = state.filter.bankId == null,
+                        onClick = { actions.selectBank(null) },
+                        label = { Text(TransactionsText.ALL_BANKS) },
+                        modifier = Modifier.testTag("filter_bank_all"),
+                    )
+                    state.filterOptions.banks.forEach { option ->
+                        FilterChip(
+                            selected = state.filter.bankId == option.id,
+                            onClick = { actions.selectBank(option.id) },
+                            label = { Text(option.label) },
+                            modifier = Modifier.testTag("filter_bank_${option.id.lowercase()}"),
+                        )
+                    }
                 }
             }
 
@@ -144,6 +228,31 @@ internal fun TransactionFilterSheet(
                 )
             }
 
+            // T14 hook: hidden until billing windows exist, so this task never
+            // guesses at closing-day math.
+            if (state.availableInvoicePeriods.isNotEmpty()) {
+                SectionHeader(
+                    title = TransactionsText.INVOICE_SECTION,
+                    supporting = TransactionsText.INVOICE_SECTION_SUPPORTING,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.availableInvoicePeriods.forEach { period ->
+                        FilterChip(
+                            selected = state.filter.invoicePeriod == period,
+                            onClick = { actions.selectInvoicePeriod(period) },
+                            label = { Text(period.label) },
+                            modifier = Modifier.testTag(
+                                "filter_invoice_${period.profileId}_${period.from}",
+                            ),
+                        )
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -158,16 +267,13 @@ internal fun TransactionFilterSheet(
                     Text(TransactionsText.CLEAR_ALL)
                 }
                 Button(
-                    onClick = {
-                        scope.launch { sheetState.hide() }
-                            .invokeOnCompletion { if (!sheetState.isVisible) onDismiss() }
-                    },
+                    onClick = onDone,
+                    modifier = Modifier.testTag("filter_done"),
                 ) {
                     Text(TransactionsText.DONE)
                 }
             }
         }
-    }
 }
 
 private fun presetLabel(preset: DateRangePreset): String = when (preset) {
@@ -181,8 +287,8 @@ private fun presetLabel(preset: DateRangePreset): String = when (preset) {
 private fun customRangeLabel(state: TransactionsUiState): String =
     if (state.preset == DateRangePreset.CUSTOM) {
         TransactionsText.dateRangeLabel(
-            from = state.filter.from,
-            toInclusive = state.filter.toInclusive,
+            from = state.filter.effectiveFrom,
+            toInclusive = state.filter.effectiveToInclusive,
         )
     } else {
         TransactionsText.CUSTOM_RANGE

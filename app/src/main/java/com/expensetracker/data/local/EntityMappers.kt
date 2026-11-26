@@ -113,6 +113,8 @@ fun TransactionWithSyncRow.toDomain(): TransactionListItem = TransactionListItem
     syncAttemptCount = syncAttemptCount ?: 0,
     syncLastError = syncLastError,
     syncNextAttemptAt = syncNextAttemptAt,
+    profileName = profileName,
+    categoryName = categoryName,
 )
 
 fun OutboxEntity.toDomain(): OutboxItem = OutboxItem(

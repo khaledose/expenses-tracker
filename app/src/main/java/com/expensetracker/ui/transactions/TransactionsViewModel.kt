@@ -2,12 +2,16 @@ package com.expensetracker.ui.transactions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.expensetracker.data.repository.ReviewQueueStore
 import com.expensetracker.data.repository.TransactionEditor
 import com.expensetracker.data.repository.TransactionFeedStore
+import com.expensetracker.data.repository.TransactionFilterOptionsStore
 import com.expensetracker.data.sync.SyncScheduler
 import com.expensetracker.di.IoDispatcher
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
+import com.expensetracker.domain.model.InvoicePeriod
+import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TransactionDateRanges
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
@@ -35,12 +39,15 @@ import kotlinx.coroutines.withContext
  *
  * The feed observes a growing LIMIT instead of loading the whole table: the
  * first screen is cheap even with thousands of rows, and [loadMore] asks Room
- * for the next page. Bank and date filters are applied in SQL, so they stay
- * correct across pages and never require loading everything first.
+ * for the next page. Bank, profile, category, and date filters are applied in
+ * SQL, so they stay correct across pages and never require loading everything
+ * first. Filter options and the review count are live repository flows.
  */
 @HiltViewModel
 class TransactionsViewModel @Inject constructor(
     private val feedStore: TransactionFeedStore,
+    private val filterOptionsStore: TransactionFilterOptionsStore,
+    private val reviewQueueStore: ReviewQueueStore,
     private val editor: TransactionEditor,
     private val syncScheduler: SyncScheduler,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -101,11 +108,21 @@ class TransactionsViewModel @Inject constructor(
                 }
         }
         viewModelScope.launch {
-            feedStore.observeBankIds()
+            filterOptionsStore.observeOptions()
                 .flowOn(ioDispatcher)
-                .catch { /* The bank filter degrades to "All banks". */ }
-                .collect { banks ->
-                    _uiState.update { it.copy(bankIds = banks) }
+                .catch { /* The sheet degrades to All-only options. */ }
+                .collect { options ->
+                    _uiState.update { it.copy(filterOptions = options) }
+                }
+        }
+        viewModelScope.launch {
+            // The banner is advisory, so a failed count must never blank the
+            // feed or show a stale number: it falls back to zero.
+            reviewQueueStore.observeCount()
+                .flowOn(ioDispatcher)
+                .catch { emit(0) }
+                .collect { count ->
+                    _uiState.update { it.copy(pendingReviewCount = count.coerceAtLeast(0)) }
                 }
         }
     }
@@ -121,6 +138,33 @@ class TransactionsViewModel @Inject constructor(
         val normalized = bankId?.takeIf { it.isNotBlank() }
         if (_uiState.value.filter.bankId == normalized) return
         applyFilter(_uiState.value.filter.withBank(normalized))
+    }
+
+    /** Profile selection, including the first-class Unassigned case. */
+    fun selectProfile(profile: ProfileFilter) {
+        if (_uiState.value.filter.profile == profile) return
+        applyFilter(_uiState.value.filter.withProfile(profile))
+    }
+
+    fun selectCategory(categoryId: String?) {
+        val normalized = categoryId?.takeIf { it.isNotBlank() }
+        if (_uiState.value.filter.categoryId == normalized) return
+        applyFilter(_uiState.value.filter.withCategory(normalized))
+    }
+
+    /**
+     * T14 entry point. Passing null clears the invoice window and returns to
+     * the plain date range; T11 never computes the window itself.
+     */
+    fun selectInvoicePeriod(period: InvoicePeriod?) {
+        val current = _uiState.value.filter
+        val next = if (period == null) {
+            current.withoutInvoicePeriod()
+        } else {
+            current.withInvoicePeriod(period)
+        }
+        if (next == current) return
+        applyFilter(next)
     }
 
     /** [custom] is only used when [preset] is [DateRangePreset.CUSTOM]. */

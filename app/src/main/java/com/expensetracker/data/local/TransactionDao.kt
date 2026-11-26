@@ -23,6 +23,9 @@ data class TransactionWithSyncRow(
     val syncAttemptCount: Int?,
     val syncLastError: String?,
     val syncNextAttemptAt: Instant?,
+    /** Joined display names; null profileId means Unassigned. */
+    val profileName: String? = null,
+    val categoryName: String? = null,
 )
 
 /**
@@ -67,12 +70,18 @@ interface TransactionDao {
 
     /**
      * One page of the filtered feed, newest first. LEFT JOINs keep a
-     * transaction visible if its raw row was purged or its outbox row is
-     * unexpectedly missing. Null filter arguments mean "no constraint".
+     * transaction visible if its raw row was purged, its profile was deleted,
+     * or its outbox row is unexpectedly missing; the profile and category
+     * names are joined here so the feed never needs an N+1 lookup.
+     *
+     * Null filter arguments mean "no constraint". [unassignedProfileOnly]
+     * narrows to rows whose profile is null, which is why the profile clause
+     * is a disjunction rather than a plain nullable equality.
      *
      * Pages are expressed as a growing LIMIT rather than OFFSET so the first
      * page stays cheap on a large history; [androidx.room.Query] ordering is
-     * stable because the client UUID breaks ties.
+     * stable because the client UUID breaks ties. All filters are indexed
+     * columns and the range uses the existing `occurredAt` index.
      */
     @Query(
         """
@@ -81,11 +90,20 @@ interface TransactionDao {
                o.state AS syncState,
                o.attemptCount AS syncAttemptCount,
                o.lastError AS syncLastError,
-               o.nextAttemptAt AS syncNextAttemptAt
+               o.nextAttemptAt AS syncNextAttemptAt,
+               p.name AS profileName,
+               c.name AS categoryName
         FROM transactions t
         LEFT JOIN raw_sms r ON r.id = t.rawSmsId
         LEFT JOIN outbox o ON o.transactionId = t.id
+        LEFT JOIN profiles p ON p.id = t.profileId
+        LEFT JOIN categories c ON c.id = t.categoryId
         WHERE (:bankId IS NULL OR t.bankId = :bankId)
+          AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+          AND (
+                (:unassignedProfileOnly = 0 AND (:profileId IS NULL OR t.profileId = :profileId))
+                OR (:unassignedProfileOnly = 1 AND t.profileId IS NULL)
+              )
           AND (:fromInstant IS NULL OR t.occurredAt >= :fromInstant)
           AND (:toExclusiveInstant IS NULL OR t.occurredAt < :toExclusiveInstant)
         ORDER BY t.occurredAt DESC, t.createdAt DESC, t.id DESC
@@ -94,6 +112,9 @@ interface TransactionDao {
     )
     fun observePage(
         bankId: String?,
+        profileId: String?,
+        unassignedProfileOnly: Boolean,
+        categoryId: String?,
         fromInstant: Instant?,
         toExclusiveInstant: Instant?,
         limit: Int,
@@ -104,12 +125,20 @@ interface TransactionDao {
         """
         SELECT COUNT(*) FROM transactions t
         WHERE (:bankId IS NULL OR t.bankId = :bankId)
+          AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+          AND (
+                (:unassignedProfileOnly = 0 AND (:profileId IS NULL OR t.profileId = :profileId))
+                OR (:unassignedProfileOnly = 1 AND t.profileId IS NULL)
+              )
           AND (:fromInstant IS NULL OR t.occurredAt >= :fromInstant)
           AND (:toExclusiveInstant IS NULL OR t.occurredAt < :toExclusiveInstant)
         """,
     )
     fun observeFilteredCount(
         bankId: String?,
+        profileId: String?,
+        unassignedProfileOnly: Boolean,
+        categoryId: String?,
         fromInstant: Instant?,
         toExclusiveInstant: Instant?,
     ): Flow<Int>
