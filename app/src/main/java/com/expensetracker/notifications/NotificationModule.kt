@@ -25,6 +25,10 @@ abstract class NotificationBindingsModule {
 
     @Binds
     @Singleton
+    abstract fun bindNewCardNotifier(coordinator: NotificationCoordinator): NewCardNotifier
+
+    @Binds
+    @Singleton
     abstract fun bindNotificationPermissionChecker(
         checker: AndroidNotificationPermissionChecker,
     ): NotificationPermissionChecker

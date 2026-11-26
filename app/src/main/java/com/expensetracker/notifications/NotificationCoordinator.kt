@@ -29,7 +29,7 @@ class NotificationCoordinator @Inject constructor(
     private val notifier: Notifier,
     private val permissionChecker: NotificationPermissionChecker,
     private val contentFactory: NotificationContentFactory,
-) {
+) : NewCardNotifier {
 
     /**
      * Gate + post one event. Returns true only when a notification was handed to
@@ -131,10 +131,10 @@ class NotificationCoordinator @Inject constructor(
         ),
     )
 
-    suspend fun notifyNewCardDetected(
+    override suspend fun notifyNewCardDetected(
         profileId: String,
         profileName: String,
-        bankName: String? = null,
+        bankName: String?,
     ): Boolean = post(
         NotificationEvent.NewCardDetected(
             profileId = profileId,
