@@ -1,5 +1,6 @@
 package com.expensetracker.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -11,6 +12,7 @@ import com.expensetracker.domain.model.InstrumentType
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.TimePrecision
+import com.expensetracker.domain.model.TransactionOrigin
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -34,6 +36,8 @@ import java.time.LocalTime
     indices = [
         Index(value = ["rawSmsId"]),
         Index(value = ["bankId"]),
+        Index(value = ["profileId"]),
+        Index(value = ["categoryId"]),
         Index(value = ["occurredAt"]),
         Index(value = ["parseStatus"]),
     ],
@@ -42,7 +46,10 @@ data class TransactionEntity(
     @PrimaryKey
     val id: String,
     val rawSmsId: Long?,
-    val bankId: String,
+    /** Nullable for manual/Cash rows without a bank. */
+    val bankId: String?,
+    /** Null while the row is Unassigned or before profile resolution. */
+    val profileId: String? = null,
     val occurredAt: Instant,
     val occurredOn: LocalDate,
     val occurredTime: LocalTime,
@@ -53,7 +60,9 @@ data class TransactionEntity(
     val direction: Direction,
     val merchant: String?,
     val merchantNormalized: String?,
+    /** Parser/LLM vocabulary; [categoryId] links to the seeded category row. */
     val category: Category,
+    val categoryId: String? = null,
     val channel: Channel,
     val instrumentType: InstrumentType,
     val instrumentLast4: String?,
@@ -66,6 +75,9 @@ data class TransactionEntity(
     val llmModel: String?,
     val promptVersion: String?,
     val serverId: String?,
+    @ColumnInfo(defaultValue = "SMS")
+    val origin: TransactionOrigin = TransactionOrigin.SMS,
+    val notes: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
 )

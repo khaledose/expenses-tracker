@@ -103,6 +103,6 @@ interface TransactionDao {
     ): Flow<Int>
 
     /** Banks that actually have rows, so the filter never offers an empty option. */
-    @Query("SELECT DISTINCT bankId FROM transactions ORDER BY bankId ASC")
+    @Query("SELECT DISTINCT bankId FROM transactions WHERE bankId IS NOT NULL ORDER BY bankId ASC")
     fun observeBankIds(): Flow<List<String>>
 }

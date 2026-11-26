@@ -13,7 +13,10 @@ data class Transaction(
     val id: UUID,
     /** Null after the encrypted raw SMS has been removed by retention policy. */
     val rawSmsId: Long?,
-    val bankId: String,
+    /** Nullable for manual/Cash rows that have no bank. */
+    val bankId: String?,
+    /** Null while the row is Unassigned or before profile resolution. */
+    val profileId: String? = null,
     val occurredAt: Instant,
     val occurredOn: LocalDate,
     val occurredTime: LocalTime,
@@ -24,7 +27,10 @@ data class Transaction(
     val direction: Direction,
     val merchant: String?,
     val merchantNormalized: String?,
+    /** Parser/LLM vocabulary; maps to [categoryId] through `systemKey`. */
     val category: Category,
+    /** Nullable until the seeded category row is resolved. */
+    val categoryId: String? = null,
     val channel: Channel,
     val instrumentType: InstrumentType,
     val instrumentLast4: String?,
@@ -37,6 +43,8 @@ data class Transaction(
     val llmModel: String?,
     val promptVersion: String?,
     val serverId: String?,
+    val origin: TransactionOrigin = TransactionOrigin.SMS,
+    val notes: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
 )
@@ -48,7 +56,8 @@ data class Transaction(
  */
 data class TransactionDraft(
     val id: UUID = UUID.randomUUID(),
-    val bankId: String,
+    val bankId: String?,
+    val profileId: String? = null,
     val occurredAt: Instant,
     val occurredOn: LocalDate,
     val occurredTime: LocalTime,
@@ -60,6 +69,7 @@ data class TransactionDraft(
     val merchant: String? = null,
     val merchantNormalized: String? = null,
     val category: Category = Category.OTHER,
+    val categoryId: String? = null,
     val channel: Channel,
     val instrumentType: InstrumentType,
     val instrumentLast4: String? = null,
@@ -71,6 +81,8 @@ data class TransactionDraft(
     val llmProvider: String? = null,
     val llmModel: String? = null,
     val promptVersion: String? = null,
+    val origin: TransactionOrigin = TransactionOrigin.SMS,
+    val notes: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
 ) {
@@ -78,6 +90,7 @@ data class TransactionDraft(
         id = id,
         rawSmsId = rawSmsId,
         bankId = bankId,
+        profileId = profileId,
         occurredAt = occurredAt,
         occurredOn = occurredOn,
         occurredTime = occurredTime,
@@ -89,6 +102,7 @@ data class TransactionDraft(
         merchant = merchant,
         merchantNormalized = merchantNormalized,
         category = category,
+        categoryId = categoryId,
         channel = channel,
         instrumentType = instrumentType,
         instrumentLast4 = instrumentLast4,
@@ -101,6 +115,8 @@ data class TransactionDraft(
         llmModel = llmModel,
         promptVersion = promptVersion,
         serverId = null,
+        origin = origin,
+        notes = notes,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )

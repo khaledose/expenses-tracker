@@ -2,6 +2,7 @@ package com.expensetracker.data.repository
 
 import androidx.room.Room
 import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.SeedData
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.Direction
@@ -12,6 +13,7 @@ import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.TransactionDraft
+import com.expensetracker.domain.model.TransactionOrigin
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -173,6 +175,31 @@ class TransactionRepositoryTest {
         val stored = repository.findTransactionForRawSms(result.rawSmsId)
         assertNotNull(stored)
         assertEquals(draft.id, stored!!.id)
+    }
+
+    @Test
+    fun v2FieldsPersistAndMapBack() = runBlocking {
+        val draft = draft().copy(
+            bankId = null,
+            profileId = "profile-123",
+            category = Category.DINING,
+            categoryId = SeedData.categoryId(Category.DINING),
+            origin = TransactionOrigin.MANUAL,
+            notes = "split with a friend",
+        )
+
+        val result = repository.persist(rawSms("fp-v2"), draft, now)
+
+        assertTrue(result is PersistResult.Inserted)
+        val stored = requireNotNull(repository.findTransaction(draft.id))
+        assertNull(stored.bankId)
+        assertEquals("profile-123", stored.profileId)
+        assertEquals(SeedData.categoryId(Category.DINING), stored.categoryId)
+        assertEquals(TransactionOrigin.MANUAL, stored.origin)
+        assertEquals("split with a friend", stored.notes)
+        assertEquals(Category.DINING, stored.category)
+        assertEquals(draft.instrumentType, stored.instrumentType)
+        assertEquals(draft.instrumentLast4, stored.instrumentLast4)
     }
 
     private fun rawSms(fingerprint: String): RawSmsDraft = RawSmsDraft(

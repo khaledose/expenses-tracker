@@ -1,0 +1,60 @@
+package com.expensetracker.data.local
+
+import com.expensetracker.data.config.BankConfigParser
+import com.expensetracker.domain.model.Category
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SeedDataTest {
+
+    private val banksAsset: List<Pair<String, List<String>>> by lazy {
+        val document = BankConfigParser.parse(File("src/main/assets/banks.json").readText())
+        document.banks.map { it.id to it.senders }
+    }
+
+    @Test
+    fun seedBanksMirrorTheAsset() {
+        assertEquals(
+            banksAsset,
+            SeedData.banks.map { it.id to it.senders },
+        )
+    }
+
+    @Test
+    fun seedBankNamesMirrorTheAsset() {
+        val document = BankConfigParser.parse(File("src/main/assets/banks.json").readText())
+        assertEquals(
+            document.banks.associate { it.id to it.displayName },
+            SeedData.banks.associate { it.id to it.name },
+        )
+    }
+
+    @Test
+    fun seededCategoryIdsAndKeysAreStableAndUnique() {
+        val ids = Category.entries.map(SeedData::categoryId)
+        assertEquals(Category.entries.size, ids.toSet().size)
+        assertEquals("category-cash-withdrawal", SeedData.categoryId(Category.CASH_WITHDRAWAL))
+        assertEquals("category-other", SeedData.categoryId(Category.OTHER))
+        assertEquals("Cash Withdrawal", SeedData.categoryDisplayName(Category.CASH_WITHDRAWAL))
+    }
+
+    @Test
+    fun autoProfileIdIsDeterministicAndCaseStable() {
+        assertEquals(
+            SeedData.autoProfileId("CIB", "CREDIT_CARD", "4017"),
+            SeedData.autoProfileId("CIB", "CREDIT_CARD", "4017"),
+        )
+        assertTrue(
+            SeedData.autoProfileId("CIB", "CREDIT_CARD", "4017")
+                .startsWith("profile-auto-cib-credit-card-4017"),
+        )
+    }
+
+    @Test
+    fun senderNormalizationTrimsAndUppercases() {
+        assertEquals("CIB", SeedData.normalizeSender("  cib "))
+        assertEquals("HSBC", SeedData.normalizeSender("hsbc"))
+    }
+}

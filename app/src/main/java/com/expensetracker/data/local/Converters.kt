@@ -1,6 +1,7 @@
 package com.expensetracker.data.local
 
 import androidx.room.TypeConverter
+import com.expensetracker.domain.model.BudgetPeriodType
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.Direction
@@ -9,8 +10,11 @@ import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.ParserType
+import com.expensetracker.domain.model.ProfileType
+import com.expensetracker.domain.model.ReviewReason
 import com.expensetracker.domain.model.StructuredOutputMode
 import com.expensetracker.domain.model.TimePrecision
+import com.expensetracker.domain.model.TransactionOrigin
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -102,4 +106,30 @@ class Converters {
     @TypeConverter
     fun stringToStructuredOutputMode(value: String?): StructuredOutputMode? =
         value?.let(StructuredOutputMode::valueOf)
+
+    @TypeConverter
+    fun profileTypeToString(value: ProfileType?): String? = value?.name
+
+    @TypeConverter
+    fun stringToProfileType(value: String?): ProfileType? = value?.let(ProfileType::valueOf)
+
+    @TypeConverter
+    fun transactionOriginToString(value: TransactionOrigin?): String? = value?.name
+
+    @TypeConverter
+    fun stringToTransactionOrigin(value: String?): TransactionOrigin? =
+        value?.let(TransactionOrigin::valueOf)
+
+    @TypeConverter
+    fun budgetPeriodTypeToString(value: BudgetPeriodType?): String? = value?.name
+
+    @TypeConverter
+    fun stringToBudgetPeriodType(value: String?): BudgetPeriodType? =
+        value?.let(BudgetPeriodType::valueOf)
+
+    @TypeConverter
+    fun reviewReasonToString(value: ReviewReason?): String? = value?.name
+
+    @TypeConverter
+    fun stringToReviewReason(value: String?): ReviewReason? = value?.let(ReviewReason::valueOf)
 }

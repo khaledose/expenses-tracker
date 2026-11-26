@@ -73,6 +73,43 @@ enum class ParserType {
     REMOTE,
 }
 
+/**
+ * Kind of account or instrument a [Profile] represents. `CASH` is the seeded
+ * built-in profile; `UNSPECIFIED` is the D7 fallback for bank accounts whose
+ * real type is not known yet.
+ */
+enum class ProfileType {
+    CASH,
+    DEBIT,
+    CREDIT,
+    PREPAID,
+    WALLET,
+    UNSPECIFIED,
+}
+
+/** Where a transaction came from. SMS ingestion and manual entry only for v5. */
+enum class TransactionOrigin {
+    SMS,
+    MANUAL,
+}
+
+/** Budget recurrence; period math is owned by the budgets feature (T13). */
+enum class BudgetPeriodType {
+    WEEKLY,
+    MONTHLY,
+    EVERY_N_DAYS,
+    FIXED,
+}
+
+/**
+ * Why a raw SMS was routed to the review queue. Kept coarse on purpose; the
+ * free-form explanation belongs in [ReviewItem.parsedJson] or the UI copy.
+ */
+enum class ReviewReason {
+    LOW_CONFIDENCE,
+    PARSE_FAILURE,
+}
+
 /** How the remote OpenAI-compatible endpoint is asked to emit JSON. */
 enum class StructuredOutputMode {
     AUTO,
