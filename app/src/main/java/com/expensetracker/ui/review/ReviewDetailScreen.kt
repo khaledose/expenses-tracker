@@ -69,6 +69,7 @@ import com.expensetracker.domain.model.InstrumentType
 import com.expensetracker.domain.model.ReviewReason
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
+import com.expensetracker.domain.parse.SmsNormalizer
 import com.expensetracker.ui.components.AppBackButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
@@ -159,6 +160,12 @@ internal fun ReviewDetailContent(
     var showTimePicker by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var showRejectDialog by remember { mutableStateOf(false) }
+    val knownMerchantCategory = remember(draft.merchant, detail?.merchantCategoryHints) {
+        val normalized = draft.merchant
+            .takeIf { it.isNotBlank() }
+            ?.let(SmsNormalizer::normalizeMerchant)
+        normalized?.let { detail?.merchantCategoryHints?.get(it) }
+    }
 
     fun submit() {
         when (val result = TransactionEditParser.parse(draft)) {
@@ -304,6 +311,14 @@ internal fun ReviewDetailContent(
                             onValueChange = { draft = draft.copy(merchant = it) },
                             label = { Text("Merchant") },
                             singleLine = true,
+                            supportingText = knownMerchantCategory?.let { categoryName ->
+                                {
+                                    Text(
+                                        TransactionsText.knownMerchantHint(categoryName),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("review_merchant"),

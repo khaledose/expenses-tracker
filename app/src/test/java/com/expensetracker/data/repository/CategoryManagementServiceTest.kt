@@ -41,6 +41,7 @@ class CategoryManagementServiceTest {
             database = database,
             categoryDao = database.categoryDao(),
             transactionDao = database.transactionDao(),
+            merchantDao = database.merchantDao(),
             budgetDao = database.budgetDao(),
             syncOutboxWriter = DefaultSyncOutboxWriter(
                 database = database,
@@ -140,6 +141,39 @@ class CategoryManagementServiceTest {
                 .findByEntity(OutboxEntityType.TRANSACTION, id)
             assertEquals("transaction $id was not re-queued", OutboxState.PENDING, row?.state)
         }
+    }
+
+    @Test
+    fun deleteReassignsMerchantMappingsToTheDestination() = runBlocking {
+        val groceries = categoryId(Category.GROCERIES)
+        val dining = categoryId(Category.DINING)
+        database.merchantDao().insert(
+            com.expensetracker.data.local.MerchantEntity(
+                id = "merchant-grocer",
+                name = "Corner Grocer",
+                normalizedName = "CORNER GROCER",
+                alias = "Grocer",
+                categoryId = groceries,
+                createdAt = TEST_NOW,
+                updatedAt = TEST_NOW,
+            ),
+        )
+        insertTransaction(groceries)
+
+        deleted(
+            service.deleteAndReassign(
+                categoryId = groceries,
+                destinationId = dining,
+                budgetDisposition = CategoryBudgetDisposition.DELETE,
+                now = TEST_NOW.plusSeconds(60),
+            ),
+        )
+
+        val merchant = requireNotNull(database.merchantDao().findById("merchant-grocer"))
+        assertEquals(dining, merchant.categoryId)
+        assertEquals("Grocer", merchant.alias)
+        assertEquals(TEST_NOW.plusSeconds(60), merchant.updatedAt)
+        assertEquals(0, database.merchantDao().listActiveForCategory(groceries).size)
     }
 
     @Test

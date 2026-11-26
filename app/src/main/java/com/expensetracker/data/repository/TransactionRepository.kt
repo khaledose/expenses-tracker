@@ -2,17 +2,21 @@ package com.expensetracker.data.repository
 
 import androidx.room.withTransaction
 import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.MerchantDao
+import com.expensetracker.data.local.MerchantEntity
 import com.expensetracker.data.local.OutboxDao
 import com.expensetracker.data.local.OutboxEntity
 import com.expensetracker.data.local.RawSmsDao
+import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TransactionDao
 import com.expensetracker.data.local.toDomain
 import com.expensetracker.data.local.toDraft
 import com.expensetracker.data.local.toEntity
+import com.expensetracker.domain.model.Category
+import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.OutboxState
-import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.Transaction
@@ -20,6 +24,7 @@ import com.expensetracker.domain.model.TransactionDraft
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.parse.SmsNormalizer
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -27,17 +32,36 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /**
+ * Says where a row's category came from, which decides merchant precedence.
+ *
+ * [AUTOMATIC] is a parser-produced row: a known merchant's saved category wins
+ * over the parser guess. [EXPLICIT] is a row the user authored or corrected:
+ * the user's category wins for this row and the merchant mapping is never
+ * rewritten.
+ */
+enum class MerchantCategoryMode {
+    AUTOMATIC,
+    EXPLICIT,
+}
+
+/**
  * Storage entry point for the ingestion pipeline.
  *
- * The raw SMS, canonical transaction, and outbox row are written in a single
- * SQLite transaction. A duplicate SMS fingerprint is detected inside that same
- * transaction and reported without writing a transaction or outbox row.
+ * The raw SMS, canonical transaction, its merchant mapping, and the outbox row
+ * are written in a single SQLite transaction. A duplicate SMS fingerprint is
+ * detected inside that same transaction and reported without writing a
+ * transaction or outbox row.
+ *
+ * Merchant rows are local-only: transactions keep the raw merchant text for
+ * sync, while `merchantId` and the merchant's alias/category never enter the
+ * sync payload.
  */
 class TransactionRepository(
     private val database: ExpensesDatabase,
     private val rawSmsDao: RawSmsDao,
     private val transactionDao: TransactionDao,
     private val outboxDao: OutboxDao,
+    private val merchantDao: MerchantDao = database.merchantDao(),
 ) : SetupStatusStore, TransactionFeedStore, TransactionEditor {
 
     suspend fun persist(
@@ -50,7 +74,9 @@ class TransactionRepository(
             return@withTransaction PersistResult.DuplicateRawSms
         }
 
-        transactionDao.insert(transaction.toEntity(rawSmsId))
+        transactionDao.insert(
+            transaction.withMerchant(MerchantCategoryMode.AUTOMATIC, now).toEntity(rawSmsId),
+        )
         outboxDao.insert(
             OutboxEntity(
                 entityType = OutboxEntityType.TRANSACTION,
@@ -90,6 +116,7 @@ class TransactionRepository(
         rawSmsId: Long,
         transaction: TransactionDraft,
         now: Instant = Instant.now(),
+        categoryMode: MerchantCategoryMode = MerchantCategoryMode.AUTOMATIC,
     ): RawTransactionPersistResult = database.withTransaction {
         if (rawSmsDao.findById(rawSmsId) == null) {
             return@withTransaction RawTransactionPersistResult.RawSmsMissing
@@ -101,7 +128,9 @@ class TransactionRepository(
             )
         }
 
-        transactionDao.insert(transaction.toEntity(rawSmsId))
+        transactionDao.insert(
+            transaction.withMerchant(categoryMode, now).toEntity(rawSmsId),
+        )
         outboxDao.insert(
             OutboxEntity(
                 entityType = OutboxEntityType.TRANSACTION,
@@ -232,7 +261,7 @@ class TransactionRepository(
         now: Instant,
     ): Transaction = database.withTransaction {
         val draft = manual.toDraft(now)
-        val entity = draft.toEntity()
+        val entity = draft.withMerchant(MerchantCategoryMode.EXPLICIT, now).toEntity()
         transactionDao.insert(entity)
         outboxDao.insert(
             OutboxEntity(
@@ -261,6 +290,7 @@ class TransactionRepository(
         val existing = transactionDao.findById(id.toString())
             ?: return@withTransaction false
         val updated = edit.applyTo(existing.toDomain(), now)
+            .withMerchant(MerchantCategoryMode.EXPLICIT, now)
         if (transactionDao.update(updated.toEntity()) <= 0) {
             return@withTransaction false
         }
@@ -279,6 +309,112 @@ class TransactionRepository(
         }
         true
     }
+
+    /**
+     * Resolves the row's merchant mapping inside the enclosing database
+     * transaction. Identity is [SmsNormalizer.normalizeMerchant], so spelling
+     * and whitespace variants dedupe onto one row.
+     *
+     * A new merchant is seeded with the row category (or `category-other`) and
+     * gets a stable id; an existing merchant is reused untouched. Under
+     * [MerchantCategoryMode.AUTOMATIC] the merchant's saved category replaces
+     * the parser guess on the row; under [MerchantCategoryMode.EXPLICIT] the
+     * user's category stays on the row and the mapping is never rewritten.
+     */
+    private suspend fun TransactionDraft.withMerchant(
+        mode: MerchantCategoryMode,
+        now: Instant,
+    ): TransactionDraft {
+        val resolution = resolveMerchant(
+            merchant = merchant,
+            categoryId = categoryId,
+            mode = mode,
+            now = now,
+        )
+        return copy(
+            merchant = resolution.merchantName,
+            merchantNormalized = resolution.normalizedName,
+            merchantId = resolution.merchantId,
+            categoryId = resolution.categoryId,
+        )
+    }
+
+    private suspend fun Transaction.withMerchant(
+        mode: MerchantCategoryMode,
+        now: Instant,
+    ): Transaction {
+        val resolution = resolveMerchant(
+            merchant = merchant,
+            categoryId = categoryId,
+            mode = mode,
+            now = now,
+        )
+        return copy(
+            merchant = resolution.merchantName,
+            merchantNormalized = resolution.normalizedName,
+            merchantId = resolution.merchantId,
+            categoryId = resolution.categoryId,
+        )
+    }
+
+    private suspend fun resolveMerchant(
+        merchant: String?,
+        categoryId: String?,
+        mode: MerchantCategoryMode,
+        now: Instant,
+    ): MerchantResolution {
+        val merchantName = merchant
+            ?.let(SmsNormalizer::collapseWhitespace)
+            ?.takeIf { it.isNotEmpty() }
+            ?: return MerchantResolution(null, null, null, categoryId)
+        val normalizedName = SmsNormalizer.normalizeMerchant(merchantName)
+
+        merchantDao.findActiveByNormalizedName(normalizedName)?.let { existing ->
+            return MerchantResolution(
+                merchantName = merchantName,
+                normalizedName = normalizedName,
+                merchantId = existing.id,
+                categoryId = if (mode == MerchantCategoryMode.AUTOMATIC) {
+                    existing.categoryId
+                } else {
+                    categoryId
+                },
+            )
+        }
+
+        val seedCategoryId = categoryId ?: SeedData.categoryId(Category.OTHER)
+        merchantDao.insertIgnore(
+            MerchantEntity(
+                id = SeedData.merchantId(normalizedName),
+                name = merchantName,
+                normalizedName = normalizedName,
+                alias = null,
+                categoryId = seedCategoryId,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+        // A concurrent/conflicting insert resolves to the stored row. It is
+        // read back so the transaction always links a real merchant id.
+        val created = merchantDao.findActiveByNormalizedName(normalizedName)
+        return MerchantResolution(
+            merchantName = merchantName,
+            normalizedName = normalizedName,
+            merchantId = created?.id,
+            categoryId = if (mode == MerchantCategoryMode.AUTOMATIC) {
+                created?.categoryId ?: seedCategoryId
+            } else {
+                categoryId
+            },
+        )
+    }
+
+    private data class MerchantResolution(
+        val merchantName: String?,
+        val normalizedName: String?,
+        val merchantId: String?,
+        val categoryId: String?,
+    )
 
     private fun TransactionFilter.fromInstant(): Instant? =
         effectiveFrom?.atStartOfDay(TransactionFilter.BANK_LOCAL_ZONE)?.toInstant()

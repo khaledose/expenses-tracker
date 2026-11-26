@@ -188,11 +188,20 @@ internal fun TransactionEditScreen(
                     onPickTime = { showTimePicker = true },
                 )
 
+                val merchantCategoryName = options.knownMerchantCategoryName(draft.merchant)
                 OutlinedTextField(
                     value = draft.merchant,
                     onValueChange = { draft = draft.copy(merchant = it) },
                     label = { Text("Merchant") },
                     singleLine = true,
+                    supportingText = merchantCategoryName?.let { categoryName ->
+                        {
+                            Text(
+                                TransactionsText.knownMerchantHint(categoryName),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("edit_merchant"),
@@ -400,13 +409,29 @@ internal fun TransactionCreateScreen(
                     onPickTime = { showTimePicker = true },
                 )
 
+                val merchantCategoryName = options.knownMerchantCategoryName(draft.merchant)
                 OutlinedTextField(
                     value = draft.merchant,
                     onValueChange = { draft = draft.copy(merchant = it) },
                     label = { Text("Merchant (optional)") },
                     singleLine = true,
                     isError = errors.merchant != null,
-                    supportingText = errors.merchant?.let { { Text(it) } },
+                    supportingText = when {
+                        errors.merchant != null -> {
+                            { Text(requireNotNull(errors.merchant)) }
+                        }
+
+                        merchantCategoryName != null -> {
+                            {
+                                Text(
+                                    TransactionsText.knownMerchantHint(merchantCategoryName),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        else -> null
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("create_merchant"),
