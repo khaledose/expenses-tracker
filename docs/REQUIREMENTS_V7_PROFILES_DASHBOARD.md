@@ -8,7 +8,13 @@ Baseline: `master` at `acbf814` (v6 merged). Baseline gates on this checkout:
 | --- | --- |
 | `scripts/build.ps1` | PASS |
 | `scripts/test.ps1` | PASS |
-| `emulator-5554` connected | online; connected/smoke to be run per task |
+| `emulator-5554` connected | PASS — 119 tests, 1 skipped (local model), 0 failed |
+| `scripts/emulator-smoke.ps1` | per task |
+
+Baseline connected note: a first attempt failed in `AppShellTest` because the
+AVD was asleep ("No compose hierarchies found"). `scripts/connected-test.ps1`
+and `scripts/emulator-smoke.ps1` now wake the device, dismiss the keyguard, and
+set `stayon true`; rerun on an awake device is the baseline.
 
 This round has three product changes and one deferred v5 deliverable:
 
@@ -168,6 +174,10 @@ Content order is fixed:
    "Not used for Cash".
 4. **Wallets · N** — section heading with the only `+` action on the right.
 5. Wallet rows.
+
+The three profile fields are read-only on this surface. The top app bar's one
+Edit action opens the full-screen profile editor; this keeps "profile page"
+(distribution: name, type, sender, wallets) separate from "edit profile".
 
 Wallet row content:
 
@@ -414,8 +424,11 @@ Owns:
 - `data/repository/ProfileRepository.kt` / a small `ProfileUsageStore`
 - `data/repository/ProfileRules.kt` if the cash rule moves there
 - `test/data/repository/ProfileManagementServiceTest.kt`,
-  `ProfileGroupManagementServiceTest.kt`, `ProfileUsageStoreTest.kt` (new),
-  `test/data/local/SeedDataTest.kt`, `DatabaseDaoTest.kt`, `DataResetTest.kt`
+  `ProfileGroupManagementServiceTest.kt`, `ProfileRepositoryTest.kt`,
+  `ProfileUsageStoreTest.kt` (new), `ManualTransactionPersistenceTest.kt`,
+  `DataResetTest.kt`, `TransactionFeedFilterTest.kt` (only where the seeded
+  Cash wallet assumption breaks), `test/data/local/SeedDataTest.kt`,
+  `DatabaseDaoTest.kt`, `DatabaseDaoV2Test.kt`
 - `ui/profiles/ProfilesViewModel.kt`/`ProfilesUiState.kt` minimal compile edits
 
 Deliver:
