@@ -1246,7 +1246,7 @@ internal fun DashboardFilterSheetContent(
                     selected = state.filter.currency.equals(currency, ignoreCase = true),
                     onClick = { actions.onCurrency(currency) },
                     label = { Text(currency) },
-                    modifier = Modifier.testTag("dashboard_filter_currency_$currency"),
+                    modifier = Modifier.testTag("dashboard_filter_currency_${currency.lowercase()}"),
                 )
             }
         }

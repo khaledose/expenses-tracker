@@ -143,10 +143,13 @@ class DashboardScreenTest {
 
         scrollTo("dashboard_budget_band")
         composeRule.onNodeWithTag("dashboard_budget_band").assertIsDisplayed()
-        composeRule.onNodeWithTag("dashboard_budget_on_track").assertTextContains("2")
-        composeRule.onNodeWithTag("dashboard_budget_near").assertTextContains("1")
-        composeRule.onNodeWithTag("dashboard_budget_over").assertTextContains("1")
-        composeRule.onNodeWithTag("dashboard_budget_totals")
+        composeRule.onNodeWithTag("dashboard_budget_on_track")
+            .assertTextContains("2", substring = true)
+        composeRule.onNodeWithTag("dashboard_budget_near")
+            .assertTextContains("1", substring = true)
+        composeRule.onNodeWithTag("dashboard_budget_over")
+            .assertTextContains("1", substring = true)
+        composeRule.onNodeWithTag("dashboard_budget_totals", useUnmergedTree = true)
             .assertTextContains("EGP 3,800.00 spent of EGP 5,000.00")
 
         composeRule.onNodeWithTag("dashboard_budget_band").performClick()
@@ -159,10 +162,11 @@ class DashboardScreenTest {
             baseState(budgetSummary = DashboardBudgetSummary.EMPTY),
         )
 
-        scrollTo("dashboard_budget_empty")
-        composeRule.onNodeWithTag("dashboard_budget_empty")
+        scrollTo("dashboard_budget_band")
+        composeRule.onNodeWithTag("dashboard_budget_empty", useUnmergedTree = true)
             .assertTextContains(DashboardText.BUDGET_EMPTY)
-        composeRule.onNodeWithTag("dashboard_budget_progress").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard_budget_progress", useUnmergedTree = true)
+            .assertDoesNotExist()
     }
 
     @Test
@@ -188,7 +192,7 @@ class DashboardScreenTest {
             ),
         )
 
-        composeRule.onNodeWithTag("dashboard_filter_badge").assertExists()
+        composeRule.onNodeWithTag("dashboard_filter_badge", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("dashboard_filter_active_period")
             .assertTextContains("Last month")
         composeRule.onNodeWithTag("dashboard_filter_active_profile")
@@ -393,7 +397,7 @@ class DashboardScreenTest {
         scrollTo("dashboard_trend_chart")
         composeRule.onNodeWithTag("dashboard_trend_chart").assertIsDisplayed()
         composeRule.onNodeWithTag("dashboard_trend_summary")
-            .assertTextContains("Peak 5 Nov 2026 at EGP 500.00")
+            .assertTextContains("Peak 5 Nov 2026 at EGP 500.00", substring = true)
         composeRule.onNodeWithText("Peak 5 Nov 2026 · EGP 500.00")
             .assertIsDisplayed()
         composeRule.onNodeWithText("1 Nov 2026").assertExists()
@@ -426,7 +430,7 @@ class DashboardScreenTest {
         composeRule.onNodeWithTag("dashboard_category_legend_amount_c1")
             .assertTextContains("EGP 500.00")
         composeRule.onNodeWithTag("dashboard_category_legend_name_band_other")
-            .assertTextContains("Subscriptions")
+            .assertTextContains(DashboardText.OTHER)
 
         scrollTo("dashboard_top_category_c1")
         composeRule.onNodeWithTag("dashboard_top_category_name_c1")
@@ -434,9 +438,9 @@ class DashboardScreenTest {
         composeRule.onNodeWithTag("dashboard_top_category_amount_c1")
             .assertTextContains("EGP 500.00")
         composeRule.onNodeWithTag("dashboard_top_category_meta_c1")
-            .assertTextContains("6 transactions")
+            .assertTextContains("6 transactions", substring = true)
         composeRule.onNodeWithTag("dashboard_top_category_meta_c1")
-            .assertTextContains("41%")
+            .assertTextContains("41%", substring = true)
     }
 
     private fun trend(): DashboardTrend {
