@@ -27,9 +27,10 @@ import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.PlaceholderScreen
 
 /**
- * The nine destinations behind Settings, in display order. Labels are sentence
- * case to match the rest of the app; each carries its own stable interaction and
- * screen tag. Every destination is a real subpage.
+ * The nine destinations behind Settings, in display order. The lists users edit
+ * most (Profiles, Categories, Merchants) lead; the setup surfaces follow. Labels
+ * are sentence case to match the rest of the app; each carries its own stable
+ * interaction and screen tag. Every destination is a real subpage.
  *
  * Profiles and Merchants are siblings: a Profile is a cash/bank/wallet group
  * with its cards, while a Merchant is a transaction-derived payee alias.
@@ -40,11 +41,23 @@ enum class SettingsDestination(
     val itemTag: String,
     val screenTag: String,
 ) {
-    SMS_ACCESS(
-        label = "SMS access",
-        supporting = "Permission, inbox import, and message filtering.",
-        itemTag = "settings_item_sms_access",
-        screenTag = "screen_sms_access",
+    PROFILES(
+        label = "Profiles",
+        supporting = "Cash, banks, wallets, and their cards.",
+        itemTag = "settings_item_profiles",
+        screenTag = "screen_profiles",
+    ),
+    CATEGORIES(
+        label = "Categories",
+        supporting = "Names, icons, and colors for spending.",
+        itemTag = "settings_item_categories",
+        screenTag = "screen_categories",
+    ),
+    MERCHANTS(
+        label = "Merchants",
+        supporting = "Aliases and default categories for merchants.",
+        itemTag = "settings_item_merchants",
+        screenTag = "screen_merchants",
     ),
     PARSER(
         label = "Parser",
@@ -54,39 +67,27 @@ enum class SettingsDestination(
     ),
     SYNC_SERVER(
         label = "Sync server",
-        supporting = "Admin: endpoint, token, and connection test.",
+        supporting = "Endpoint, token, and connection test.",
         itemTag = "settings_item_sync_server",
         screenTag = "screen_sync_server",
     ),
     PROCESSING_STATUS(
-        label = "Processing & sync status",
-        supporting = "Six counters and the rows behind each one.",
+        label = "Sync status",
+        supporting = "Queue counts and the rows behind each one.",
         itemTag = "settings_item_processing_status",
         screenTag = "screen_processing_status",
-    ),
-    PROFILES(
-        label = "Profiles",
-        supporting = "Cash, banks, mobile wallets, and their cards/wallets.",
-        itemTag = "settings_item_profiles",
-        screenTag = "screen_profiles",
-    ),
-    MERCHANTS(
-        label = "Merchants",
-        supporting = "Aliases and default categories for merchants.",
-        itemTag = "settings_item_merchants",
-        screenTag = "screen_merchants",
-    ),
-    CATEGORIES(
-        label = "Categories",
-        supporting = "Names, icons, and colors for spending.",
-        itemTag = "settings_item_categories",
-        screenTag = "screen_categories",
     ),
     NOTIFICATIONS(
         label = "Notifications",
         supporting = "Budget, invoice, review, and card alerts.",
         itemTag = "settings_item_notifications",
         screenTag = "screen_notifications",
+    ),
+    SMS_ACCESS(
+        label = "SMS access",
+        supporting = "Permission, inbox import, and message filtering.",
+        itemTag = "settings_item_sms_access",
+        screenTag = "screen_sms_access",
     ),
     DATA_MANAGEMENT(
         label = "Data management",

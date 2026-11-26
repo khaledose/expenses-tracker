@@ -253,7 +253,7 @@ internal fun SmsAccessContent(
     ) {
         Text(
             text = "Parsing continues in the background. Progress and failures are " +
-                "listed under Processing & sync status.",
+                "listed under Sync status.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

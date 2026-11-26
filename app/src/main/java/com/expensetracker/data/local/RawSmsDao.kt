@@ -9,7 +9,7 @@ import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Received-message row for Processing & sync status. Deliberately excludes the
+ * Received-message row for Sync status. Deliberately excludes the
  * SMS body: this projection can only ever show sender, time, and state.
  */
 data class RawSmsStatusRow(
@@ -44,7 +44,7 @@ interface RawSmsDao {
 
     /**
      * Newest received messages with their parse state, without selecting the
-     * encrypted body. Used only by the Processing & sync status list.
+     * encrypted body. Used only by the Sync status list.
      */
     @Query(
         """

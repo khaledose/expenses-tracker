@@ -232,7 +232,7 @@ internal fun SyncServerContent(
             )
         }
         Text(
-            text = "Full queue details are under Processing & sync status.",
+            text = "Full queue details are under Sync status.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

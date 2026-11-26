@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /**
- * The six counters on Processing & sync status. Each one opens a list of the
+ * The six counters on Sync status. Each one opens a list of the
  * rows it counts, so the summary can always be audited.
  */
 data class ProcessingCounts(
@@ -57,7 +57,7 @@ enum class ProcessingListKind(val label: String, val emptyTitle: String) {
 }
 
 /**
- * Read-only seam for the Processing & sync status screen. Implementations must
+ * Read-only seam for the Sync status screen. Implementations must
  * never expose SMS bodies: received/failed rows carry sender, time, state, and
  * confidence only.
  */

@@ -51,7 +51,7 @@ Do not change these versions unless a build failure requires it. If you must cha
 
 - Work only inside the assigned phase/task. Do not implement future-phase features.
 - Read existing code before editing. Keep package structure and naming consistent.
-- Surfaces are the Dashboard, Transactions, Budgets, and Settings tabs under a bottom navigation dock. Settings is a hub with SMS Access, Parser, Sync Server, Processing & Sync Status, Profiles, Merchants, Categories, Notifications, and Data Management. Transactions supports filtering, pagination, per-row correction, and manual entry.
+- Surfaces are the Dashboard, Transactions, Budgets, and Settings tabs under a bottom navigation dock. Settings is a hub with Profiles, Categories, Merchants, Parser, Sync server, Sync status, Notifications, SMS access, and Data management. Transactions supports filtering, pagination, per-row correction, and manual entry.
 - Raw SMS bodies must never be written to logs, analytics, crash reports, feed rows, notifications, or the sync API. They may be displayed only in the Review detail surface, where the user must approve or reject a parse. Update the task's validation evidence to prove no body leaked elsewhere.
 - UI work must read `DESIGN.md` and use the existing Material 3 roles, type scale, shapes, spacing, shared components, and Impeccable review pass. Do not invent a parallel design system.
 - Never commit API keys, sync tokens, model files, or `local.properties`.

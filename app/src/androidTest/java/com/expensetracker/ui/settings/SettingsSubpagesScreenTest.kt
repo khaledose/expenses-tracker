@@ -238,21 +238,35 @@ class SettingsSubpagesScreenTest {
     }
 
     @Test
-    fun parserBridgeIsGoneAndTheHubStillListsEveryDestination() {
+    fun hubListsEveryDestinationInTheV71Order() {
         assertFalse(
             SettingsDestination.entries.isEmpty(),
         )
         assertEquals(9, SettingsDestination.entries.size)
         assertEquals(
             listOf(
-                "SMS access",
+                "PROFILES",
+                "CATEGORIES",
+                "MERCHANTS",
+                "PARSER",
+                "SYNC_SERVER",
+                "PROCESSING_STATUS",
+                "NOTIFICATIONS",
+                "SMS_ACCESS",
+                "DATA_MANAGEMENT",
+            ),
+            SettingsDestination.entries.map { it.name },
+        )
+        assertEquals(
+            listOf(
+                "Profiles",
+                "Categories",
+                "Merchants",
                 "Parser",
                 "Sync server",
-                "Processing & sync status",
-                "Profiles",
-                "Merchants",
-                "Categories",
+                "Sync status",
                 "Notifications",
+                "SMS access",
                 "Data management",
             ),
             SettingsDestination.entries.map { it.label },
@@ -260,11 +274,21 @@ class SettingsSubpagesScreenTest {
     }
 
     @Test
+    fun syncStatusDestinationDropsTheProcessingPrefix() {
+        val status = SettingsDestination.PROCESSING_STATUS
+        assertEquals("Sync status", status.label)
+        assertEquals("Queue counts and the rows behind each one.", status.supporting)
+        assertEquals("settings_item_processing_status", status.itemTag)
+        assertEquals("screen_processing_status", status.screenTag)
+        assertFalse(SettingsDestination.entries.any { it.label.contains("Processing") })
+    }
+
+    @Test
     fun profilesAndMerchantsCarryTheirOwnCopyAndTags() {
         val profiles = SettingsDestination.PROFILES
         assertEquals("Profiles", profiles.label)
         assertEquals(
-            "Cash, banks, mobile wallets, and their cards/wallets.",
+            "Cash, banks, wallets, and their cards.",
             profiles.supporting,
         )
         assertEquals("settings_item_profiles", profiles.itemTag)

@@ -470,9 +470,12 @@ Three Settings subpages built from grouped flat lists and inset dividers.
 ### Settings hub
 
 - Top app bar "Settings"; a flat list of the nine destinations with a short
-  supporting line and chevron. No nested cards. Order: SMS access, Parser, Sync
-  server, Processing & sync status, Profiles, Merchants, Categories,
-  Notifications, Data management.
+  supporting line and chevron. No nested cards. Order: Profiles, Categories,
+  Merchants, Parser, Sync server, Sync status, Notifications, SMS access,
+  Data management.
+- The six flow/setup destinations follow the three reference lists the user edits
+  most; Sync status keeps its stable tags and only drops the old "Processing &"
+  prefix from its label.
 - Subpages use a top app bar with the destination name and a back icon.
 - Subpages share `SettingsSubpage` (top app bar + back + one scroll column) and
   `SettingsSection` (titleSmall heading, at most one supporting line, 12 dp

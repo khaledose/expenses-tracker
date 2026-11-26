@@ -258,8 +258,8 @@ class AppShellTest {
             hasClickAction() and hasAnyAncestor(hasTestTag("screen_settings_hub")),
         ).assertCountEquals(9)
 
-        // The four setup surfaces, then Profiles and Merchants before the
-        // remaining reference lists.
+        // The setup surfaces sit after Profiles, Categories, and Merchants;
+        // the exact order is asserted in hubListsEveryDestinationInTheV71Order.
         composeRule.onNodeWithTag(SettingsDestination.PROFILES.itemTag).assertExists()
         composeRule.onNodeWithTag(SettingsDestination.MERCHANTS.itemTag).assertExists()
         composeRule.onNodeWithTag(SettingsDestination.PROFILES.itemTag)

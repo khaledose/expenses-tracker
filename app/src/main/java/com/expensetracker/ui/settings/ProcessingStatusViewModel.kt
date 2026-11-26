@@ -32,7 +32,7 @@ data class ProcessingStatusUiState(
 )
 
 /**
- * Processing & sync status orchestration. Reads the aggregate counters and,
+ * Sync status orchestration. Reads the aggregate counters and,
  * when a counter opens, one bounded live list. Every row projection comes from
  * the store without an SMS body.
  */

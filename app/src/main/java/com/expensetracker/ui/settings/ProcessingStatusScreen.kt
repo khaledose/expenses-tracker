@@ -33,7 +33,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Processing & sync status: six counters, each opening a bounded list. Received
+ * Sync status: six counters, each opening a bounded list. Received
  * and failed rows show sender, date, and state only; the SMS body never enters
  * this surface.
  */

@@ -580,3 +580,19 @@ ememberSaveable state inside AppShell: an index for
 - **The device scripts keep the AVD awake.** A sleeping emulator makes Compose
   activities fail with "No compose hierarchies found"; `connected-test.ps1` and
   `emulator-smoke.ps1` now wake/unlock and set stay-on before running.
+
+## v7.1 T01 - Settings order and Sync status rename
+
+- **The hub leads with the lists users edit, then the setup surfaces.** The
+  `SettingsDestination` enum order, which drives rendering, is now Profiles,
+  Categories, Merchants, Parser, Sync server, Sync status, Notifications,
+  SMS access, Data management. This supersedes the v6 T06 order recorded above.
+- **"Sync status" replaces "Processing & sync status" everywhere.** The enum
+  constant `PROCESSING_STATUS`, its item/screen tags, route, and screen content
+  are unchanged; only the visible label, supporting line, user-facing references,
+  and docs changed. The old prefix described an internal phase rather than the
+  destination.
+- **Copy that no longer fit the destination was corrected, not reflowed.** The
+  Sync server supporting line drops "Admin:" because the destination is a regular
+  setup page, not an admin area; Profiles drops "mobile" and "cards/wallets"
+  because "wallets" covers both levels.
