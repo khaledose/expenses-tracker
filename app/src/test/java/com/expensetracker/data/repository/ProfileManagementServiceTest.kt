@@ -1,0 +1,419 @@
+package com.expensetracker.data.repository
+
+import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.SeedData
+import com.expensetracker.data.local.TEST_NOW
+import com.expensetracker.data.local.seededInMemoryDatabase
+import com.expensetracker.data.local.testTransaction
+import com.expensetracker.data.sync.DefaultSyncOutboxWriter
+import com.expensetracker.domain.model.OutboxEntityType
+import com.expensetracker.domain.model.OutboxState
+import com.expensetracker.domain.model.ProfileType
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Integration coverage for the T09 management services. Room, SQLCipher-free
+ * in-memory storage, and the real outbox writer are used so merge/delete
+ * re-queueing is exercised end to end.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ProfileManagementServiceTest {
+
+    private lateinit var database: ExpensesDatabase
+    private lateinit var profiles: ProfileRepository
+    private lateinit var banks: BankRepository
+    private lateinit var profileService: ProfileManagementService
+    private lateinit var bankService: BankManagementService
+
+    @Before
+    fun setUp() {
+        database = seededInMemoryDatabase()
+        val writer = DefaultSyncOutboxWriter(
+            database = database,
+            outboxDao = database.outboxDao(),
+            transactionDao = database.transactionDao(),
+        )
+        profiles = ProfileRepository(
+            database = database,
+            profileDao = database.profileDao(),
+            bankDao = database.bankDao(),
+            syncOutboxWriter = writer,
+        )
+        banks = BankRepository(database, database.bankDao())
+        profileService = ProfileManagementService(
+            profileDao = database.profileDao(),
+            bankDao = database.bankDao(),
+            profileRepository = profiles,
+        )
+        bankService = BankManagementService(
+            database = database,
+            bankDao = database.bankDao(),
+            profileDao = database.profileDao(),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    private fun draft(
+        type: ProfileType = ProfileType.DEBIT,
+        name: String = "Everyday card",
+        bankId: String? = "CIB",
+        last4: String? = "4017",
+        closingDay: Int? = null,
+        dueDay: Int? = null,
+    ) = ProfileDraft(
+        type = type,
+        name = name,
+        bankId = bankId,
+        last4 = last4,
+        closingDay = closingDay,
+        dueDay = dueDay,
+    )
+
+    @Test
+    fun createDerivesSetupFlagAndQueuesTheProfile() = runBlocking {
+        val saved = profileService.create(
+            draft(type = ProfileType.UNSPECIFIED, name = "  Salary account  "),
+            TEST_NOW,
+        )
+        val profile = (saved as ProfileWriteResult.Saved).profile
+
+        assertEquals("Salary account", profile.name)
+        assertEquals(ProfileType.UNSPECIFIED, profile.type)
+        assertFalse(profile.autoCreated)
+        assertTrue("UNSPECIFIED is incomplete", profile.needsSetup)
+        assertNotNull(
+            database.outboxDao().findByEntity(OutboxEntityType.PROFILE, profile.id),
+        )
+
+        val duplicate = profileService.create(draft(type = ProfileType.DEBIT), TEST_NOW)
+        assertEquals(
+            listOf(ProfileValidationError.DUPLICATE_LAST4),
+            (duplicate as ProfileWriteResult.Invalid).errors,
+        )
+
+        val blank = profileService.create(draft(name = "   ", last4 = null), TEST_NOW)
+        assertTrue(
+            (blank as ProfileWriteResult.Invalid).errors
+                .contains(ProfileValidationError.NAME_REQUIRED),
+        )
+
+        val shortLast4 = profileService.create(
+            draft(bankId = "CIB", last4 = "12"),
+            TEST_NOW,
+        )
+        assertEquals(
+            listOf(ProfileValidationError.LAST4_INVALID),
+            (shortLast4 as ProfileWriteResult.Invalid).errors,
+        )
+
+        val cashType = profileService.create(draft(type = ProfileType.CASH), TEST_NOW)
+        assertTrue(
+            (cashType as ProfileWriteResult.Invalid).errors
+                .contains(ProfileValidationError.TYPE_INVALID),
+        )
+
+        val missingBank = profileService.create(draft(bankId = "NOPE"), TEST_NOW)
+        assertEquals(
+            listOf(ProfileValidationError.BANK_NOT_FOUND),
+            (missingBank as ProfileWriteResult.Invalid).errors,
+        )
+    }
+
+    @Test
+    fun creditDaysAreValidatedAndOnlyApplyToCredit() = runBlocking {
+        val badClosing = profileService.create(
+            draft(type = ProfileType.CREDIT, last4 = "1111", closingDay = 0, dueDay = 15),
+            TEST_NOW,
+        )
+        assertEquals(
+            listOf(ProfileValidationError.CLOSING_DAY_INVALID),
+            (badClosing as ProfileWriteResult.Invalid).errors,
+        )
+
+        val badDue = profileService.create(
+            draft(type = ProfileType.CREDIT, last4 = "2222", closingDay = 20, dueDay = 32),
+            TEST_NOW,
+        )
+        assertEquals(
+            listOf(ProfileValidationError.DUE_DAY_INVALID),
+            (badDue as ProfileWriteResult.Invalid).errors,
+        )
+
+        val debitWithDays = profileService.create(
+            draft(type = ProfileType.DEBIT, last4 = "3333", closingDay = 20, dueDay = 15),
+            TEST_NOW,
+        )
+        val profile = (debitWithDays as ProfileWriteResult.Saved).profile
+        assertNull(profile.closingDay)
+        assertNull(profile.dueDay)
+    }
+
+    @Test
+    fun updateClearsNeedsSetupOnlyWhenReadinessRulesPass() = runBlocking {
+        val created = requireNotNull(
+            profiles.findOrCreate("CIB", ProfileType.UNSPECIFIED, "4017", TEST_NOW),
+        )
+        assertTrue(created.needsSetup)
+
+        // Type alone is enough for a debit card.
+        val debit = profileService.update(
+            created.id,
+            draft(type = ProfileType.DEBIT),
+            TEST_NOW.plusSeconds(10),
+        )
+        val debitProfile = (debit as ProfileWriteResult.Saved).profile
+        assertFalse(debitProfile.needsSetup)
+        assertTrue("auto-created history is kept", debitProfile.autoCreated)
+
+        // Credit needs both billing days; an incomplete edit keeps it flagged.
+        val creditIncomplete = profileService.update(
+            created.id,
+            draft(type = ProfileType.CREDIT, last4 = "4017"),
+            TEST_NOW.plusSeconds(20),
+        )
+        assertTrue((creditIncomplete as ProfileWriteResult.Saved).profile.needsSetup)
+
+        val creditComplete = profileService.update(
+            created.id,
+            draft(type = ProfileType.CREDIT, last4 = "4017", closingDay = 20, dueDay = 15),
+            TEST_NOW.plusSeconds(30),
+        )
+        val complete = (creditComplete as ProfileWriteResult.Saved).profile
+        assertFalse(complete.needsSetup)
+        assertEquals(20, complete.closingDay)
+        assertEquals(15, complete.dueDay)
+    }
+
+    @Test
+    fun changedLast4IsANewCardAndDuplicateIsRejected() = runBlocking {
+        val first = (profileService.create(draft(last4 = "4017"), TEST_NOW) as
+            ProfileWriteResult.Saved).profile
+        val second = (profileService.create(
+            draft(name = "Second card", last4 = "9999"),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+
+        val duplicate = profileService.update(
+            second.id,
+            draft(name = "Second card", last4 = "4017"),
+            TEST_NOW.plusSeconds(10),
+        )
+        assertEquals(
+            listOf(ProfileValidationError.DUPLICATE_LAST4),
+            (duplicate as ProfileWriteResult.Invalid).errors,
+        )
+
+        val changed = profileService.update(
+            second.id,
+            draft(name = "Replacement card", last4 = "5555"),
+            TEST_NOW.plusSeconds(20),
+        )
+        val replacement = (changed as ProfileWriteResult.Saved).profile
+        assertEquals(second.id, replacement.id)
+        assertEquals("5555", replacement.last4)
+        assertEquals("No merge is suggested or performed", 3, profiles.count())
+        assertNotNull(profiles.findById(first.id))
+    }
+
+    @Test
+    fun cashCanOnlyBeRenamedAndCannotBeMergedOrDeleted() = runBlocking {
+        val cash = requireNotNull(profiles.findCash())
+        val other = (profileService.create(draft(last4 = "4017"), TEST_NOW) as
+            ProfileWriteResult.Saved).profile
+
+        val renamed = profileService.update(
+            cash.id,
+            draft(type = ProfileType.CREDIT, name = "Pocket cash", last4 = "9999"),
+            TEST_NOW.plusSeconds(10),
+        )
+        val savedCash = (renamed as ProfileWriteResult.Saved).profile
+        assertEquals("Pocket cash", savedCash.name)
+        assertEquals(ProfileType.CASH, savedCash.type)
+        assertNull(savedCash.bankId)
+        assertNull(savedCash.last4)
+        assertFalse(savedCash.needsSetup)
+
+        assertEquals(0, profileService.merge(cash.id, other.id, TEST_NOW))
+        assertEquals(0, profileService.merge(other.id, cash.id, TEST_NOW))
+        assertEquals(0, profileService.deleteToUnassigned(cash.id, TEST_NOW))
+        assertNotNull(profiles.findById(cash.id))
+        assertEquals(other.id, profiles.findById(other.id)?.id)
+    }
+
+    @Test
+    fun mergeMovesTransactionsAndRequeuesBothProfilesAndRows() = runBlocking {
+        val source = (profileService.create(
+            draft(name = "Old card", last4 = "1111"),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+        val target = (profileService.create(
+            draft(name = "New card", last4 = "2222"),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+        val moved = testTransaction(profileId = source.id)
+        val untouched = testTransaction(profileId = target.id)
+        database.transactionDao().insert(moved)
+        database.transactionDao().insert(untouched)
+
+        assertEquals(1, profileService.merge(source.id, target.id, TEST_NOW.plusSeconds(30)))
+
+        assertEquals(target.id, database.transactionDao().findById(moved.id)?.profileId)
+        assertNull(profiles.findById(source.id))
+        assertNotNull(database.profileDao().findById(source.id)?.deletedAt)
+
+        assertEquals(
+            OutboxState.PENDING,
+            database.outboxDao().findByEntity(OutboxEntityType.PROFILE, source.id)?.state,
+        )
+        assertEquals(
+            OutboxState.PENDING,
+            database.outboxDao().findByEntity(OutboxEntityType.PROFILE, target.id)?.state,
+        )
+        assertEquals(
+            OutboxState.PENDING,
+            database.outboxDao().findByEntity(OutboxEntityType.TRANSACTION, moved.id)?.state,
+        )
+    }
+
+    @Test
+    fun deleteMovesTransactionsToUnassignedAndRequeuesThem() = runBlocking {
+        val profile = (profileService.create(
+            draft(name = "Old card", last4 = "1111"),
+            TEST_NOW,
+        ) as ProfileWriteResult.Saved).profile
+        val transaction = testTransaction(profileId = profile.id)
+        database.transactionDao().insert(transaction)
+
+        assertEquals(
+            1,
+            profileService.deleteToUnassigned(profile.id, TEST_NOW.plusSeconds(30)),
+        )
+
+        assertNull(database.transactionDao().findById(transaction.id)?.profileId)
+        assertNull(profiles.findById(profile.id))
+        assertEquals(
+            OutboxState.PENDING,
+            database.outboxDao().findByEntity(OutboxEntityType.PROFILE, profile.id)?.state,
+        )
+        assertEquals(
+            OutboxState.PENDING,
+            database.outboxDao()
+                .findByEntity(OutboxEntityType.TRANSACTION, transaction.id)?.state,
+        )
+    }
+
+    @Test
+    fun bankEditUpdatesNameAndSenderIdsAndClearsNeedsSetup() = runBlocking {
+        val bank = banks.ensureAutoCreatedBank("VODA", TEST_NOW)
+        assertTrue(bank.needsSetup)
+
+        val result = bankService.save(
+            bankId = bank.id,
+            draft = BankDraft(
+                name = "  Vodafone Cash  ",
+                senders = listOf("VODA", "vf-cash"),
+            ),
+            now = TEST_NOW.plusSeconds(10),
+        )
+        val saved = result as BankWriteResult.Saved
+        assertEquals("Vodafone Cash", saved.bank.name)
+        assertTrue(saved.bank.autoCreated)
+        assertFalse(saved.bank.needsSetup)
+        assertEquals(listOf("VODA", "vf-cash"), saved.senders.map { it.sender })
+
+        val again = bankService.save(
+            bankId = bank.id,
+            draft = BankDraft(name = "Vodafone Cash", senders = listOf("VODA")),
+            now = TEST_NOW.plusSeconds(20),
+        )
+        assertEquals(listOf("VODA"), (again as BankWriteResult.Saved).senders.map { it.sender })
+        assertEquals(
+            listOf("VODA"),
+            banks.sendersFor(bank.id).map { it.sender },
+        )
+    }
+
+    @Test
+    fun bankSenderValidationRejectsBlankNameAndCrossBankDuplicates() = runBlocking {
+        val blank = bankService.save(
+            "CIB",
+            BankDraft(name = "   ", senders = listOf("CIB")),
+            TEST_NOW,
+        )
+        assertEquals(
+            listOf(BankValidationError.NAME_REQUIRED),
+            (blank as BankWriteResult.Invalid).errors,
+        )
+
+        val duplicateInList = bankService.save(
+            "CIB",
+            BankDraft(name = "CIB", senders = listOf("cib", " CIB ")),
+            TEST_NOW,
+        )
+        assertTrue(
+            (duplicateInList as BankWriteResult.Invalid).errors
+                .contains(BankValidationError.DUPLICATE_SENDER),
+        )
+
+        val ownedByOther = bankService.save(
+            "CIB",
+            BankDraft(name = "CIB", senders = listOf("CIB", "HSBC")),
+            TEST_NOW,
+        )
+        val conflict = ownedByOther as BankWriteResult.Invalid
+        assertTrue(conflict.errors.contains(BankValidationError.SENDER_OWNED_BY_OTHER))
+        assertEquals("HSBC", conflict.sender)
+        assertEquals("HSBC Egypt", conflict.owningBankName)
+    }
+
+    @Test
+    fun bankDeleteIsBlockedByLiveProfilesAndReleasesSendersOnceEmpty() = runBlocking {
+        val bank = banks.ensureAutoCreatedBank("VODA", TEST_NOW)
+        val profile = requireNotNull(
+            profiles.findOrCreate(bank.id, ProfileType.WALLET, "1111", TEST_NOW),
+        )
+
+        val blocked = bankService.delete(bank.id, TEST_NOW.plusSeconds(10))
+        assertEquals(BankDeleteResult.Blocked(1), blocked)
+        assertNotNull(banks.findById(bank.id))
+        assertNotNull(banks.findBySender("VODA"))
+
+        assertEquals(0, profiles.deleteToUnassigned(profile.id, TEST_NOW.plusSeconds(20)))
+        // The profile had no transactions; delete still removes the row.
+        assertEquals(BankDeleteResult.Deleted, bankService.delete(bank.id, TEST_NOW.plusSeconds(30)))
+
+        assertNull(banks.findBySender("VODA"))
+        assertTrue(banks.listBanks().none { it.id == bank.id })
+        assertTrue(banks.sendersFor(bank.id).isEmpty())
+
+        val recreated = banks.ensureAutoCreatedBank("VODA", TEST_NOW.plusSeconds(40))
+        assertFalse(bank.id == recreated.id)
+        assertEquals("VODA", recreated.name)
+        assertEquals(
+            listOf("VODA"),
+            banks.sendersFor(recreated.id).map { it.sender },
+        )
+    }
+
+    @Test
+    fun seededBankCountIsUnchangedByReadOnlyChecks() = runBlocking {
+        assertEquals(2, banks.count())
+        assertEquals(SeedData.CASH_PROFILE_ID, profiles.findCash()?.id)
+    }
+}

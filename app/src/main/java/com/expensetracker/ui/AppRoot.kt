@@ -31,6 +31,8 @@ import com.expensetracker.ui.budgets.BudgetsScreen
 import com.expensetracker.ui.budgets.BudgetsViewModel
 import com.expensetracker.ui.components.PlaceholderScreen
 import com.expensetracker.ui.dashboard.DashboardScreen
+import com.expensetracker.ui.profiles.BanksProfilesScreen
+import com.expensetracker.ui.profiles.ProfilesViewModel
 import com.expensetracker.ui.review.ReviewDetailViewModel
 import com.expensetracker.ui.review.ReviewQueueViewModel
 import com.expensetracker.ui.settings.SettingsDestination
@@ -109,6 +111,7 @@ fun AppRoot(
     budgetsViewModel: BudgetsViewModel,
     reviewQueueViewModel: ReviewQueueViewModel,
     reviewDetailViewModel: ReviewDetailViewModel,
+    profilesViewModel: ProfilesViewModel,
     notificationTarget: NotificationTarget? = null,
     onNotificationTargetConsumed: () -> Unit = {},
 ) {
@@ -146,6 +149,13 @@ fun AppRoot(
             )
         },
         notificationReviewItemId = reviewItemId,
+        banksProfilesContent = { modifier, onBack ->
+            BanksProfilesScreen(
+                viewModel = profilesViewModel,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
     )
 }
 
@@ -173,6 +183,13 @@ internal fun AppShell(
         )
     },
     notificationReviewItemId: String? = null,
+    banksProfilesContent: @Composable (Modifier, onBack: () -> Unit) -> Unit = { modifier, onBack ->
+        SettingsSubpagePlaceholder(
+            destination = SettingsDestination.BANKS_PROFILES,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    },
     startDestination: AppDestination = AppDestination.TRANSACTIONS,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(startDestination.ordinal) }
@@ -279,10 +296,13 @@ internal fun AppShell(
 
                     is SettingsRoute.Subpage -> {
                         val onBack = { settingsRoute = SettingsRoute.Root }
-                        if (route.destination == SettingsDestination.PARSER) {
-                            parserContent(contentModifier, onBack)
-                        } else {
-                            SettingsSubpagePlaceholder(
+                        when (route.destination) {
+                            SettingsDestination.PARSER -> parserContent(contentModifier, onBack)
+
+                            SettingsDestination.BANKS_PROFILES ->
+                                banksProfilesContent(contentModifier, onBack)
+
+                            else -> SettingsSubpagePlaceholder(
                                 destination = route.destination,
                                 onBack = onBack,
                                 modifier = contentModifier,

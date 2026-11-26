@@ -60,6 +60,30 @@ object RepositoryModule {
 
     @Provides
     @Singleton
+    fun provideProfileManagementService(
+        profileDao: ProfileDao,
+        bankDao: BankDao,
+        profileRepository: ProfileRepository,
+    ): ProfileManagementService = ProfileManagementService(
+        profileDao = profileDao,
+        bankDao = bankDao,
+        profileRepository = profileRepository,
+    )
+
+    @Provides
+    @Singleton
+    fun provideBankManagementService(
+        database: ExpensesDatabase,
+        bankDao: BankDao,
+        profileDao: ProfileDao,
+    ): BankManagementService = BankManagementService(
+        database = database,
+        bankDao = bankDao,
+        profileDao = profileDao,
+    )
+
+    @Provides
+    @Singleton
     fun provideCategoryRepository(
         categoryDao: CategoryDao,
         syncOutboxWriter: SyncOutboxWriter,

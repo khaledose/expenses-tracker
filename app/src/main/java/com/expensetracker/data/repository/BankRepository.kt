@@ -45,6 +45,10 @@ class BankRepository(
     suspend fun sendersFor(bankId: String): List<BankSender> =
         bankDao.sendersFor(bankId).map { it.toDomain() }
 
+    /** Observes every sender ID so the management list stays current. */
+    fun observeSenders(): Flow<List<BankSender>> =
+        bankDao.observeSenders().map { rows -> rows.map { it.toDomain() } }
+
     /** All configured raw sender ids, used to narrow an inbox read. */
     suspend fun listSenders(): List<String> = bankDao.listSenders()
 

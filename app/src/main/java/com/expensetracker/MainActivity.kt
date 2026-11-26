@@ -13,6 +13,7 @@ import com.expensetracker.notifications.NotificationIntentContract
 import com.expensetracker.notifications.NotificationTarget
 import com.expensetracker.ui.AppRoot
 import com.expensetracker.ui.budgets.BudgetsViewModel
+import com.expensetracker.ui.profiles.ProfilesViewModel
 import com.expensetracker.ui.review.ReviewDetailViewModel
 import com.expensetracker.ui.review.ReviewQueueViewModel
 import com.expensetracker.ui.settings.SettingsViewModel
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private val budgetsViewModel: BudgetsViewModel by viewModels()
     private val reviewQueueViewModel: ReviewQueueViewModel by viewModels()
     private val reviewDetailViewModel: ReviewDetailViewModel by viewModels()
+    private val profilesViewModel: ProfilesViewModel by viewModels()
 
     /**
      * The latest notification tap. Compose observes this; the surface that
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
                     budgetsViewModel = budgetsViewModel,
                     reviewQueueViewModel = reviewQueueViewModel,
                     reviewDetailViewModel = reviewDetailViewModel,
+                    profilesViewModel = profilesViewModel,
                     notificationTarget = notificationTarget,
                     onNotificationTargetConsumed = { notificationTarget = null },
                 )
