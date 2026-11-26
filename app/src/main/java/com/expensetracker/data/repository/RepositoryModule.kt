@@ -100,6 +100,21 @@ object RepositoryModule {
 
     @Provides
     @Singleton
+    fun provideMerchantManagementService(
+        merchantDao: MerchantDao,
+        categoryDao: CategoryDao,
+    ): MerchantManagementService = MerchantManagementService(
+        merchantDao = merchantDao,
+        categoryDao = categoryDao,
+    )
+
+    @Provides
+    @Singleton
+    fun provideMerchantUsageStore(transactionDao: TransactionDao): MerchantUsageStore =
+        RoomMerchantUsageStore(transactionDao)
+
+    @Provides
+    @Singleton
     fun provideSenderRouteResolver(
         bankDao: BankDao,
         profileDao: ProfileDao,

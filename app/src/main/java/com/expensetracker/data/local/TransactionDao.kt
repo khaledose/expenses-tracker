@@ -37,6 +37,12 @@ data class CategoryUsageRow(
     val count: Int,
 )
 
+/** Transactions currently attached to one merchant, for the Merchants list. */
+data class MerchantUsageRow(
+    val merchantId: String,
+    val count: Int,
+)
+
 /**
  * Processing-status projection. Excludes notes and raw SMS links; only the
  * parsed merchant, time, parse state, and sync state are safe to list.
@@ -265,6 +271,17 @@ interface TransactionDao {
 
     @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :categoryId")
     suspend fun countForCategory(categoryId: String): Int
+
+    /**
+     * Usage count per merchant for the Merchants list. Counts only the local
+     * `merchantId` link, so the projection never touches a merchant name or an
+     * SMS body.
+     */
+    @Query(
+        "SELECT merchantId, COUNT(*) AS count FROM transactions " +
+            "WHERE merchantId IS NOT NULL GROUP BY merchantId",
+    )
+    fun observeMerchantUsage(): Flow<List<MerchantUsageRow>>
 
     /**
      * Safety check used by delete/reassign tests and validation: no transaction
