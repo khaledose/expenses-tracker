@@ -17,12 +17,15 @@ import com.expensetracker.data.secret.SecretStore
 import com.expensetracker.data.settings.SettingsRepository
 import com.expensetracker.data.sync.SyncEndpointParser
 import com.expensetracker.data.sync.SyncEndpointResult
+import com.expensetracker.data.sync.SyncEngine
+import com.expensetracker.data.sync.SyncRunResult
 import com.expensetracker.data.sync.SyncScheduler
 import com.expensetracker.di.IoDispatcher
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.domain.model.StructuredOutputMode
 import com.expensetracker.ingest.SmsInboxImporter
+import com.expensetracker.ingest.SmsImportRange
 import com.expensetracker.ui.permissions.ReadSmsPermissionChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -54,6 +57,7 @@ class SettingsViewModel @Inject constructor(
     private val remoteModelCatalog: RemoteModelCatalog,
     private val statusStore: SetupStatusStore,
     private val syncScheduler: SyncScheduler,
+    private val syncEngine: SyncEngine,
     private val permissionChecker: SmsPermissionChecker,
     private val inboxImporter: SmsInboxImporter,
     private val readPermissionChecker: ReadSmsPermissionChecker,
@@ -72,6 +76,9 @@ class SettingsViewModel @Inject constructor(
 
     private var noticeSequence: Long = 0L
     private var startImportAfterPermission: Boolean = false
+
+    /** Test seam for the import window; production uses the system clock. */
+    internal var clock: java.time.Clock = java.time.Clock.systemUTC()
 
     init {
         viewModelScope.launch {
@@ -158,15 +165,17 @@ class SettingsViewModel @Inject constructor(
 
     /**
      * Imports older inbox messages through the same raw-first pipeline as live
-     * SMS. Every candidate is queued for [com.expensetracker.ingest.ProcessSmsWorker],
-     * so a long import never parses on the UI thread and re-running it is safe.
+     * SMS, limited to the selected preset window. Every candidate is queued for
+     * [com.expensetracker.ingest.ProcessSmsWorker], so a long import never
+     * parses on the UI thread and re-running it is safe.
      */
     fun importInbox() {
         if (_uiState.value.importing) return
+        val from = _uiState.value.importRange.from(clock)
         _uiState.update { it.copy(importing = true, importResult = null) }
         viewModelScope.launch {
             try {
-                val result = withContext(ioDispatcher) { inboxImporter.import() }
+                val result = withContext(ioDispatcher) { inboxImporter.import(from = from) }
                 _uiState.update { it.copy(importing = false, importResult = result) }
                 publishNotice(SettingsText.importSummary(result))
                 loadCounts()
@@ -182,6 +191,11 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** Selects the preset import window; the choice applies to the next import. */
+    fun selectImportRange(range: SmsImportRange) {
+        _uiState.update { it.copy(importRange = range) }
+    }
+
     fun selectParserType(type: ParserType) {
         viewModelScope.launch {
             try {
@@ -190,6 +204,43 @@ class SettingsViewModel @Inject constructor(
                 throw error
             } catch (_: Exception) {
                 publishNotice("Could not save the parser mode.", isError = true)
+            }
+        }
+    }
+
+    /** Rule/LLM confidence at or above which a parse is saved automatically. */
+    fun setConfidenceThreshold(value: Double) {
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    settingsRepository.setConfidenceThreshold(value)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not save the confidence threshold.", isError = true)
+            }
+        }
+    }
+
+    /** Whether an unknown financial sender may create a bank and card. */
+    fun setAutoCreateEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    settingsRepository.setAutoCreateEnabled(enabled)
+                }
+                publishNotice(
+                    if (enabled) {
+                        "Unknown financial senders can create banks and cards for review."
+                    } else {
+                        "Unknown senders are ignored; only configured banks are parsed."
+                    },
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not save the auto-create setting.", isError = true)
             }
         }
     }
@@ -420,6 +471,35 @@ class SettingsViewModel @Inject constructor(
                 publishNotice("Could not queue a sync.", isError = true)
             } finally {
                 _uiState.update { it.copy(syncBusy = false) }
+                loadCounts()
+            }
+        }
+    }
+
+    /**
+     * Runs one immediate sync pass and reports the terminal state. This uses the
+     * existing outbox contract; an empty queue still proves the endpoint and
+     * token are accepted.
+     */
+    fun testSyncConnection() {
+        if (_uiState.value.syncTestRunning) return
+        _uiState.update { it.copy(syncTestRunning = true, syncTestResult = null) }
+        viewModelScope.launch {
+            try {
+                val result = withContext(ioDispatcher) { syncEngine.syncOnce() }
+                _uiState.update { it.copy(syncTestRunning = false, syncTestResult = result) }
+                publishNotice(
+                    message = SettingsText.syncTestText(result),
+                    isError = result is SyncRunResult.AuthFailure ||
+                        result is SyncRunResult.Transient ||
+                        result is SyncRunResult.NotConfigured,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(syncTestRunning = false) }
+                publishNotice("Could not reach the sync server.", isError = true)
+            } finally {
                 loadCounts()
             }
         }

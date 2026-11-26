@@ -29,17 +29,27 @@ import com.expensetracker.notifications.NotificationDestination
 import com.expensetracker.notifications.NotificationTarget
 import com.expensetracker.ui.budgets.BudgetsScreen
 import com.expensetracker.ui.budgets.BudgetsViewModel
+import com.expensetracker.ui.categories.CategoriesScreen
+import com.expensetracker.ui.categories.CategoriesViewModel
 import com.expensetracker.ui.components.PlaceholderScreen
 import com.expensetracker.ui.dashboard.DashboardScreen
 import com.expensetracker.ui.profiles.BanksProfilesScreen
 import com.expensetracker.ui.profiles.ProfilesViewModel
 import com.expensetracker.ui.review.ReviewDetailViewModel
 import com.expensetracker.ui.review.ReviewQueueViewModel
+import com.expensetracker.ui.settings.DataManagementScreen
+import com.expensetracker.ui.settings.DataManagementViewModel
+import com.expensetracker.ui.settings.NotificationsScreen
+import com.expensetracker.ui.settings.NotificationsViewModel
+import com.expensetracker.ui.settings.ParserScreen
+import com.expensetracker.ui.settings.ProcessingStatusScreen
+import com.expensetracker.ui.settings.ProcessingStatusViewModel
 import com.expensetracker.ui.settings.SettingsDestination
 import com.expensetracker.ui.settings.SettingsHubScreen
-import com.expensetracker.ui.settings.SettingsScreen
 import com.expensetracker.ui.settings.SettingsSubpagePlaceholder
 import com.expensetracker.ui.settings.SettingsViewModel
+import com.expensetracker.ui.settings.SmsAccessScreen
+import com.expensetracker.ui.settings.SyncServerScreen
 import com.expensetracker.ui.transactions.TransactionsScreen
 import com.expensetracker.ui.transactions.TransactionsViewModel
 
@@ -112,6 +122,10 @@ fun AppRoot(
     reviewQueueViewModel: ReviewQueueViewModel,
     reviewDetailViewModel: ReviewDetailViewModel,
     profilesViewModel: ProfilesViewModel,
+    categoriesViewModel: CategoriesViewModel,
+    processingStatusViewModel: ProcessingStatusViewModel,
+    notificationsViewModel: NotificationsViewModel,
+    dataManagementViewModel: DataManagementViewModel,
     notificationTarget: NotificationTarget? = null,
     onNotificationTargetConsumed: () -> Unit = {},
 ) {
@@ -138,20 +152,59 @@ fun AppRoot(
         budgetsContent = { modifier ->
             BudgetsScreen(viewModel = budgetsViewModel, modifier = modifier)
         },
-        // Temporary T07 bridge: the existing setup surface stays reachable
-        // under Parser until T16 splits parser, sync, and status controls.
         parserContent = { modifier, onBack ->
-            SettingsScreen(
+            ParserScreen(
                 viewModel = settingsViewModel,
-                modifier = modifier,
-                title = SettingsDestination.PARSER.label,
                 onBack = onBack,
+                modifier = modifier,
             )
         },
         notificationReviewItemId = reviewItemId,
         banksProfilesContent = { modifier, onBack ->
             BanksProfilesScreen(
                 viewModel = profilesViewModel,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+        categoriesContent = { modifier, onBack ->
+            CategoriesScreen(
+                viewModel = categoriesViewModel,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+        smsAccessContent = { modifier, onBack ->
+            SmsAccessScreen(
+                viewModel = settingsViewModel,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+        syncServerContent = { modifier, onBack ->
+            SyncServerScreen(
+                viewModel = settingsViewModel,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+        processingStatusContent = { modifier, onBack ->
+            ProcessingStatusScreen(
+                viewModel = processingStatusViewModel,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+        notificationsContent = { modifier, onBack ->
+            NotificationsScreen(
+                viewModel = notificationsViewModel,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+        dataManagementContent = { modifier, onBack ->
+            DataManagementScreen(
+                viewModel = dataManagementViewModel,
                 onBack = onBack,
                 modifier = modifier,
             )
@@ -190,6 +243,51 @@ internal fun AppShell(
             modifier = modifier,
         )
     },
+    categoriesContent: @Composable (Modifier, onBack: () -> Unit) -> Unit = { modifier, onBack ->
+        SettingsSubpagePlaceholder(
+            destination = SettingsDestination.CATEGORIES,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    },
+    smsAccessContent: @Composable (Modifier, onBack: () -> Unit) -> Unit = { modifier, onBack ->
+        SettingsSubpagePlaceholder(
+            destination = SettingsDestination.SMS_ACCESS,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    },
+    syncServerContent: @Composable (Modifier, onBack: () -> Unit) -> Unit = { modifier, onBack ->
+        SettingsSubpagePlaceholder(
+            destination = SettingsDestination.SYNC_SERVER,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    },
+    processingStatusContent: @Composable (Modifier, onBack: () -> Unit) -> Unit =
+        { modifier, onBack ->
+            SettingsSubpagePlaceholder(
+                destination = SettingsDestination.PROCESSING_STATUS,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+    notificationsContent: @Composable (Modifier, onBack: () -> Unit) -> Unit =
+        { modifier, onBack ->
+            SettingsSubpagePlaceholder(
+                destination = SettingsDestination.NOTIFICATIONS,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+    dataManagementContent: @Composable (Modifier, onBack: () -> Unit) -> Unit =
+        { modifier, onBack ->
+            SettingsSubpagePlaceholder(
+                destination = SettingsDestination.DATA_MANAGEMENT,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
     startDestination: AppDestination = AppDestination.TRANSACTIONS,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(startDestination.ordinal) }
@@ -297,16 +395,28 @@ internal fun AppShell(
                     is SettingsRoute.Subpage -> {
                         val onBack = { settingsRoute = SettingsRoute.Root }
                         when (route.destination) {
+                            SettingsDestination.SMS_ACCESS ->
+                                smsAccessContent(contentModifier, onBack)
+
                             SettingsDestination.PARSER -> parserContent(contentModifier, onBack)
+
+                            SettingsDestination.SYNC_SERVER ->
+                                syncServerContent(contentModifier, onBack)
+
+                            SettingsDestination.PROCESSING_STATUS ->
+                                processingStatusContent(contentModifier, onBack)
+
+                            SettingsDestination.CATEGORIES ->
+                                categoriesContent(contentModifier, onBack)
 
                             SettingsDestination.BANKS_PROFILES ->
                                 banksProfilesContent(contentModifier, onBack)
 
-                            else -> SettingsSubpagePlaceholder(
-                                destination = route.destination,
-                                onBack = onBack,
-                                modifier = contentModifier,
-                            )
+                            SettingsDestination.NOTIFICATIONS ->
+                                notificationsContent(contentModifier, onBack)
+
+                            SettingsDestination.DATA_MANAGEMENT ->
+                                dataManagementContent(contentModifier, onBack)
                         }
                     }
                 }

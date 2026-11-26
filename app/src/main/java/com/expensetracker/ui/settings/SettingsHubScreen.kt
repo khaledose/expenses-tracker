@@ -29,8 +29,7 @@ import com.expensetracker.ui.components.PlaceholderScreen
 /**
  * The eight destinations behind Settings. Labels are sentence case to match the
  * rest of the app; each carries its own stable interaction and screen tag.
- * Parser is the only destination with a live screen during T07; the rest are
- * placeholders owned by later v5 tasks.
+ * Every destination is a real subpage as of T16.
  */
 enum class SettingsDestination(
     val label: String,
@@ -58,7 +57,7 @@ enum class SettingsDestination(
     ),
     PROCESSING_STATUS(
         label = "Processing & sync status",
-        supporting = "Queue counts, blocked rows, and last run.",
+        supporting = "Six counters and the rows behind each one.",
         itemTag = "settings_item_processing_status",
         screenTag = "screen_processing_status",
     ),
@@ -82,7 +81,7 @@ enum class SettingsDestination(
     ),
     DATA_MANAGEMENT(
         label = "Data management",
-        supporting = "Delete local transactions, profiles, categories, and settings.",
+        supporting = "Delete local data and restore safe defaults.",
         itemTag = "settings_item_data_management",
         screenTag = "screen_data_management",
     ),
@@ -166,8 +165,9 @@ private fun SettingsHubRow(
 }
 
 /**
- * Placeholder for a Settings destination that a later task owns. Parser is
- * routed to the existing SettingsScreen by the shell instead.
+ * Placeholder for a Settings destination that is not wired in a shell test.
+ * Every destination has a real screen in the app; the default keeps AppShell
+ * composable tests independent of the feature ViewModels.
  */
 @Composable
 internal fun SettingsSubpagePlaceholder(

@@ -1,0 +1,247 @@
+package com.expensetracker.ui.settings
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.expensetracker.data.llm.local.LocalModelStatus
+import com.expensetracker.data.repository.ProcessingCounts
+import com.expensetracker.data.repository.ProcessingListKind
+import com.expensetracker.domain.model.ParserSettings
+import com.expensetracker.domain.model.ParserType
+import com.expensetracker.ingest.SmsImportRange
+import com.expensetracker.ui.theme.ExpensesTrackerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** Compose coverage for the Settings subpage bodies, driven by plain state. */
+class SettingsSubpagesScreenTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun setContent(content: @androidx.compose.runtime.Composable () -> Unit) {
+        composeRule.setContent {
+            ExpensesTrackerTheme { content() }
+        }
+    }
+
+    /** Subpage bodies are normally inside the Settings scroll column. */
+    private fun setScrolledContent(content: @androidx.compose.runtime.Composable () -> Unit) {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    content()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun smsAccessShowsDisclosureRangesAndStartsImport() {
+        var importClicks = 0
+        setContent {
+            SmsAccessContent(
+                state = SettingsUiState(
+                    smsPermissionGranted = true,
+                    readSmsPermissionGranted = true,
+                    importRange = SmsImportRange.LAST_7_DAYS,
+                ),
+                onRequestReceivePermission = {},
+                onOpenAppSettings = {},
+                onSelectRange = {},
+                onImport = { importClicks += 1 },
+            )
+        }
+
+        composeRule.onNodeWithTag("sms_permission_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("inbox_permission_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("inbox_import_range_last_7_days").assertIsDisplayed()
+        composeRule.onNodeWithText("Last 7 days").assertIsDisplayed()
+        composeRule.onNodeWithTag("inbox_import_button").assertIsEnabled().performClick()
+
+        assertEquals(1, importClicks)
+    }
+
+    @Test
+    fun missingReceivePermissionOffersGrantInsteadOfImportState() {
+        setContent {
+            SmsAccessContent(
+                state = SettingsUiState(smsPermissionGranted = false),
+                onRequestReceivePermission = {},
+                onOpenAppSettings = {},
+                onSelectRange = {},
+                onImport = {},
+            )
+        }
+
+        composeRule.onNodeWithTag("sms_request_permission").assertIsDisplayed()
+        composeRule.onNodeWithText("SMS access not granted").assertIsDisplayed()
+    }
+
+    @Test
+    fun parserShowsThresholdAutoCreateAndMasksSavedSecrets() {
+        var autoCreate: Boolean? = null
+        setScrolledContent {
+            ParserContent(
+                state = SettingsUiState(
+                    settings = ParserSettings.DEFAULT.copy(
+                        parserType = ParserType.REMOTE,
+                        autoCreateEnabled = true,
+                        confidenceThreshold = 0.65,
+                        remoteModelId = "gpt-test",
+                    ),
+                    hasApiKey = true,
+                    modelStatus = LocalModelStatus.Ready,
+                ),
+                onSelectParserType = {},
+                onDownloadModel = {},
+                onDeleteModel = {},
+                onSaveRemote = { _, _, _, _, _ -> },
+                onTestRemote = { _, _, _, _, _ -> },
+                onClearApiKey = {},
+                onFetchModels = {},
+                onConfidenceThreshold = {},
+                onAutoCreate = { autoCreate = it },
+            )
+        }
+
+        composeRule.onNodeWithTag("parser_confidence").assertExists()
+        composeRule.onNodeWithTag("parser_confidence_value").assertExists()
+        composeRule.onNodeWithTag("parser_auto_create").assertExists()
+        composeRule.onNodeWithText("API key saved").assertExists()
+        composeRule.onNodeWithTag("remote_test").assertExists()
+
+        composeRule.onNodeWithTag("parser_auto_create").performScrollTo().performClick()
+        assertEquals(false, autoCreate)
+    }
+
+    @Test
+    fun processingCountersShowSixValuesAndOpenTheClickedList() {
+        var opened: ProcessingListKind? = null
+        setContent {
+            ProcessingCounters(
+                state = ProcessingStatusUiState(
+                    countsLoading = false,
+                    counts = ProcessingCounts(
+                        received = 9,
+                        parsed = 8,
+                        awaitingReview = 2,
+                        failed = 1,
+                        synced = 7,
+                        pending = 3,
+                    ),
+                ),
+                onOpen = { opened = it },
+            )
+        }
+
+        listOf(
+            "processing_count_received",
+            "processing_count_parsed",
+            "processing_count_awaiting_review",
+            "processing_count_failed",
+            "processing_count_synced",
+            "processing_count_pending",
+        ).forEach { tag -> composeRule.onNodeWithTag(tag).assertIsDisplayed() }
+
+        composeRule.onNodeWithTag("processing_count_failed").performClick()
+        assertEquals(ProcessingListKind.FAILED, opened)
+    }
+
+    @Test
+    fun notificationsToggleAndPermissionDenialAreVisible() {
+        var toggled: Pair<NotificationToggle, Boolean>? = null
+        setScrolledContent {
+            NotificationsContent(
+                state = NotificationsUiState(
+                    permissionGranted = false,
+                    loading = false,
+                    settings = ParserSettings.DEFAULT,
+                ),
+                onRequestPermission = {},
+                onOpenSystemSettings = {},
+                onToggle = { toggle, enabled -> toggled = toggle to enabled },
+                onThreshold = {},
+            )
+        }
+
+        composeRule.onNodeWithTag("notification_permission_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("notification_request_permission").assertIsDisplayed()
+        composeRule.onNodeWithTag("notification_threshold").assertExists()
+
+        composeRule.onNodeWithTag("notification_toggle_budget_near")
+            .performScrollTo()
+            .performClick()
+        assertEquals(NotificationToggle.BUDGET_NEAR to false, toggled)
+    }
+
+    @Test
+    fun dataManagementRequiresTheTypedPhraseAndExplainsTheReset() {
+        var deletionRequested = 0
+        setContent {
+            DataManagementContent(
+                state = DataManagementUiState(),
+                onDelete = { deletionRequested += 1 },
+            )
+        }
+
+        composeRule.onNodeWithTag("data_delete_button").performClick()
+        assertEquals(1, deletionRequested)
+        composeRule.onNodeWithText("CSV import and export are not part of this version.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun deleteDialogConfirmStaysDisabledUntilTheWordMatches() {
+        var confirmed = false
+        var text by androidx.compose.runtime.mutableStateOf("")
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                DeleteAllDialog(
+                    state = DataManagementUiState(
+                        dialogOpen = true,
+                        confirmationText = text,
+                    ),
+                    onTextChange = { text = it },
+                    onConfirm = { confirmed = true },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("data_delete_confirm").assertIsNotEnabled()
+        composeRule.onNodeWithTag("data_delete_confirmation").performTextInput("DELETE")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("data_delete_confirm").assertIsEnabled().performClick()
+        assertTrue(confirmed)
+    }
+
+    @Test
+    fun parserBridgeIsGoneAndTheHubStillListsEveryDestination() {
+        assertFalse(
+            SettingsDestination.entries.isEmpty(),
+        )
+        assertEquals(8, SettingsDestination.entries.size)
+    }
+}

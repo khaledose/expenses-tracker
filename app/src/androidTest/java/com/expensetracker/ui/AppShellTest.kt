@@ -248,6 +248,98 @@ class AppShellTest {
     }
 
     @Test
+    fun categoriesDestinationUsesTheInjectedScreenAndBackReturnsToTheHub() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                AppShell(
+                    transactionsContent = { modifier, _, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_transactions"),
+                        ) { Text("Transactions") }
+                    },
+                    parserContent = { _, _ -> },
+                    categoriesContent = { modifier, onBack ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_categories"),
+                        ) {
+                            AppTopAppBar(
+                                title = SettingsDestination.CATEGORIES.label,
+                                navigationIcon = { AppBackButton(onBack = onBack) },
+                            )
+                            Text("Categories")
+                        }
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.onNodeWithTag(SettingsDestination.CATEGORIES.itemTag).performClick()
+        composeRule.onNodeWithTag("test_categories").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithTag("screen_settings_hub").assertIsDisplayed()
+
+        pressSystemBack()
+        composeRule.onNodeWithTag("test_transactions").assertIsDisplayed()
+    }
+
+    @Test
+    fun everySubpageContentSlotIsReachedFromTheHub() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                AppShell(
+                    transactionsContent = { modifier, _, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_transactions"),
+                        ) { Text("Transactions") }
+                    },
+                    parserContent = { modifier, onBack ->
+                        TaggedSubpage("test_parser_slot", "Parser", modifier, onBack)
+                    },
+                    smsAccessContent = { modifier, onBack ->
+                        TaggedSubpage("test_sms_slot", "SMS access", modifier, onBack)
+                    },
+                    syncServerContent = { modifier, onBack ->
+                        TaggedSubpage("test_sync_slot", "Sync server", modifier, onBack)
+                    },
+                    processingStatusContent = { modifier, onBack ->
+                        TaggedSubpage("test_status_slot", "Status", modifier, onBack)
+                    },
+                    notificationsContent = { modifier, onBack ->
+                        TaggedSubpage("test_notifications_slot", "Notifications", modifier, onBack)
+                    },
+                    dataManagementContent = { modifier, onBack ->
+                        TaggedSubpage("test_data_slot", "Data", modifier, onBack)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        val slots = mapOf(
+            SettingsDestination.SMS_ACCESS to "test_sms_slot",
+            SettingsDestination.PARSER to "test_parser_slot",
+            SettingsDestination.SYNC_SERVER to "test_sync_slot",
+            SettingsDestination.PROCESSING_STATUS to "test_status_slot",
+            SettingsDestination.NOTIFICATIONS to "test_notifications_slot",
+            SettingsDestination.DATA_MANAGEMENT to "test_data_slot",
+        )
+        slots.forEach { (destination, tag) ->
+            composeRule.onNodeWithTag(destination.itemTag).performClick()
+            composeRule.onNodeWithTag(tag).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            composeRule.onNodeWithTag("screen_settings_hub").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun selectedTabAndSettingsSubpageSurviveStateRestoration() {
         val restorationTester = StateRestorationTester(composeRule)
         restorationTester.setContent {
@@ -288,5 +380,25 @@ class AppShellTest {
         composeRule.onNodeWithTag("screen_categories").assertIsDisplayed()
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag("screen_categories").assertIsDisplayed()
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun TaggedSubpage(
+    tag: String,
+    title: String,
+    modifier: Modifier,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(tag),
+    ) {
+        AppTopAppBar(
+            title = title,
+            navigationIcon = { AppBackButton(onBack = onBack) },
+        )
+        Text(title)
     }
 }

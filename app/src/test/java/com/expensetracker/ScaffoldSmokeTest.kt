@@ -13,10 +13,10 @@ class ScaffoldSmokeTest {
     }
 
     @Test
-    fun setupScreenHasCopy() {
-        assertTrue(SettingsText.TITLE.isNotBlank())
-        assertTrue(SettingsText.SUBTITLE.isNotBlank())
+    fun settingsSubpagesHaveCopy() {
         assertTrue(SettingsText.SMS_DISCLOSURE.isNotBlank())
-        assertTrue(SettingsText.STATUS_NO_CONTENT_NOTE.isNotBlank())
+        assertTrue(SettingsText.READ_SMS_PROMINENT_DISCLOSURE.isNotBlank())
+        assertTrue(SettingsText.SYNC_SECTION_SUBTITLE.isNotBlank())
+        assertTrue(SettingsText.SYNC_NOT_CONFIGURED.isNotBlank())
     }
 }

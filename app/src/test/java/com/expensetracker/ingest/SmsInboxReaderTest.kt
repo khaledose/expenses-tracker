@@ -76,6 +76,23 @@ class SmsInboxReaderTest {
     }
 
     @Test
+    fun dateWindowDropsOlderAllowlistedMessagesBeforeReadingTheBody() {
+        val cursor = MatrixCursor(columns)
+        cursor.addRow(arrayOf<Any?>(1L, "CIB", "old body", 1_000L, null))
+        cursor.addRow(arrayOf<Any?>(2L, "CIB", "boundary body", 5_000L, null))
+        cursor.addRow(arrayOf<Any?>(3L, "HSBC", "new body", 9_000L, null))
+
+        val result = readInboxCursor(
+            cursor,
+            listOf("CIB", "HSBC"),
+            limit = 10,
+            from = Instant.ofEpochMilli(5_000L),
+        )
+
+        assertEquals(listOf("boundary body", "new body"), result.messages.map { it.body })
+    }
+
+    @Test
     fun unknownSendersAreOnlyIncludedWhenRequestedAndOnlyWhenFinancial() {
         val cursor = MatrixCursor(columns)
         cursor.addRow(arrayOf<Any?>(1L, "CIB", "known body", 5_000L, null))

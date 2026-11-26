@@ -396,6 +396,11 @@ cards; never use arbitrary shadows for decoration.
 - Top app bar "Settings"; a flat list of the eight destinations with a short
   supporting line and chevron. No nested cards.
 - Subpages use a top app bar with the destination name and a back icon.
+- Subpages share `SettingsSubpage` (top app bar + back + one scroll column) and
+  `SettingsSection` (titleSmall heading, at most one supporting line, 12 dp
+  content rhythm, hairline divider between sections; the last section omits the
+  divider). Status is textual via `SettingsStatusLine`; color is a secondary
+  signal only.
 - Secret fields are masked and never seeded from storage.
 
 ### Notifications

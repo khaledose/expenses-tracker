@@ -10,6 +10,7 @@ import com.expensetracker.data.llm.remote.RemoteEndpointError
 import com.expensetracker.data.llm.remote.RemoteEndpointParser
 import com.expensetracker.data.llm.remote.RemoteEndpointResult
 import com.expensetracker.data.sync.SyncEndpointError
+import com.expensetracker.data.sync.SyncRunResult
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.StructuredOutputMode
 import com.expensetracker.ingest.InboxImportResult
@@ -24,18 +25,17 @@ import kotlin.math.roundToInt
  */
 object SettingsText {
 
-    const val SCREEN_TITLE = "Settings"
-
-    // Legacy labels kept only because ScaffoldSmokeTest still asserts them; the
-    // screen now renders SCREEN_TITLE in its app bar.
-    const val TITLE = "Expenses Tracker"
-    const val SUBTITLE = "Setup & settings"
-
-    const val SMS_SECTION_TITLE = "SMS access"
     const val SMS_DISCLOSURE =
-        "Reads only CIB and HSBC transaction messages; other senders, OTP, and promotions are " +
-            "ignored. Raw messages stay encrypted on this device, and READ_SMS is optional: it is " +
-            "used only to import older messages."
+        "Reads only transaction messages from configured bank senders and strong financial " +
+            "messages from unknown senders when auto-create is on; OTP and promotions are " +
+            "ignored. Raw messages stay encrypted on this device, and READ_SMS is optional: " +
+            "it is used only to import older messages."
+
+    const val READ_SMS_PROMINENT_DISCLOSURE =
+        "Expenses Tracker reads your SMS inbox only when you tap Import messages. It uses " +
+            "READ_SMS to find bank transaction messages in the selected date range; other " +
+            "messages are skipped. Message text leaves the device only if you configure API " +
+            "parsing and give consent on the Parser page."
     const val SMS_PERMISSION_GRANTED = "SMS access granted"
     const val SMS_PERMISSION_MISSING = "SMS access not granted"
     const val SMS_PERMANENT_DENIAL =
@@ -43,7 +43,7 @@ object SettingsText {
 
     const val IMPORT_SECTION_TITLE = "Import existing messages"
     const val IMPORT_DISCLOSURE =
-        "Scans the inbox for earlier CIB and HSBC transaction messages and queues them for parsing."
+        "Scans the inbox for earlier bank transaction messages and queues them for parsing."
     const val READ_PERMISSION_GRANTED = "Inbox access granted"
     const val READ_PERMISSION_MISSING = "Inbox access not granted"
     const val READ_PERMISSION_DENIED =
@@ -52,7 +52,6 @@ object SettingsText {
     const val IMPORT_BUTTON = "Import messages"
     const val READ_PERMISSION_BUTTON = "Allow inbox access"
 
-    const val PARSER_SECTION_TITLE = "Parser"
     const val PARSER_SECTION_SUBTITLE = "Rules always run first; the selected provider fills gaps."
     const val LOCAL_MODE_NOTE =
         "On-device parsing keeps message text on this phone; bank rules are used when the model " +
@@ -67,13 +66,6 @@ object SettingsText {
     const val SYNC_SECTION_SUBTITLE =
         "Parsed transactions are queued in an encrypted outbox and uploaded when the network is available."
     const val SYNC_NOT_CONFIGURED = "Sync is disabled until a base URL and token are saved."
-
-    const val STATUS_SECTION_TITLE = "Status"
-
-    // Kept for ScaffoldSmokeTest; the screen no longer renders this note.
-    const val STATUS_NO_CONTENT_NOTE =
-        "Only aggregate counts are shown on this screen. The Transactions page renders parsed " +
-            "merchant, amount, category, and sync-status fields."
 
     fun formatBytes(bytes: Long): String {
         if (bytes < 1024L) return "$bytes B"
@@ -197,9 +189,17 @@ object SettingsText {
     fun syncReady(settings: ParserSettings, hasSyncToken: Boolean): Boolean =
         settings.syncBaseUrl.isNotBlank() && hasSyncToken
 
+    fun syncTestText(result: SyncRunResult): String = when (result) {
+        SyncRunResult.Completed -> "Connection OK - the outbox was accepted."
+        SyncRunResult.HasMore -> "Connection OK - more rows are waiting; sync continues automatically."
+        SyncRunResult.Transient -> "Connection failed - the server or network did not answer. Retry later."
+        SyncRunResult.AuthFailure -> "Connection failed - the server rejected the token."
+        SyncRunResult.NotConfigured -> "Connection failed - save a base URL and token first."
+    }
+
     fun importSummary(result: InboxImportResult): String {
         if (result.scanned == 0) {
-            return "No CIB or HSBC messages were found in the inbox."
+            return "No matching bank messages were found in the inbox."
         }
         val detail = buildList {
             add("${result.queued} queued for parsing")
@@ -213,7 +213,7 @@ object SettingsText {
         } else {
             ""
         }
-        return "Scanned ${result.scanned} CIB/HSBC message(s): " +
+        return "Scanned ${result.scanned} message(s): " +
             "${detail.joinToString(", ")}.$truncated"
     }
 }
