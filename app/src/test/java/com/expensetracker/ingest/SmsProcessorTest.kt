@@ -10,7 +10,6 @@ import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.parse.Fixtures
 import com.expensetracker.domain.parse.ParseFailureCode
 import com.expensetracker.domain.parse.llm.LlmParser
-import com.expensetracker.testing.InMemoryPreferencesDataStore
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,7 +30,9 @@ class SmsProcessorTest {
     private lateinit var repository: TransactionRepository
     private lateinit var ingestor: SmsIngestor
     private lateinit var syncScheduler: RecordingSyncScheduler
+    private lateinit var settings: SettingsRepository
     private val provider = FakeLlmParserProvider()
+    private val profileEvents = RecordingProfileEventSink()
 
     @Before
     fun setUp() {
@@ -47,7 +48,14 @@ class SmsProcessorTest {
             transactionDao = database.transactionDao(),
             outboxDao = database.outboxDao(),
         )
-        ingestor = SmsIngestor(repository, SmsTestSupport.bankConfigRepository())
+        settings = SmsTestSupport.settingsRepository()
+        ingestor = SmsIngestor(
+            database = database,
+            repository = repository,
+            bankResolver = SmsTestSupport.bankResolver(database),
+            bankRepository = SmsTestSupport.bankRepository(database),
+            settingsRepository = settings,
+        )
         syncScheduler = RecordingSyncScheduler()
     }
 
@@ -199,12 +207,32 @@ class SmsProcessorTest {
     }
 
     private fun processor(): DefaultSmsProcessor = DefaultSmsProcessor(
+        database = database,
         repository = repository,
-        bankConfigRepository = SmsTestSupport.bankConfigRepository(),
-        settingsRepository = SettingsRepository(InMemoryPreferencesDataStore()),
+        bankResolver = SmsTestSupport.bankResolver(database),
+        settingsRepository = settings,
         llmParserProvider = provider,
         syncScheduler = syncScheduler,
+        profileRepository = com.expensetracker.data.repository.ProfileRepository(
+            database = database,
+            profileDao = database.profileDao(),
+            bankDao = database.bankDao(),
+        ),
+        categoryRepository = com.expensetracker.data.repository.CategoryRepository(
+            database.categoryDao(),
+        ),
+        profileEventSink = profileEvents,
     )
+
+    private class RecordingProfileEventSink : com.expensetracker.domain.events.ProfileEventSink {
+        val events = mutableListOf<com.expensetracker.domain.events.ProfileCreatedEvent>()
+
+        override suspend fun onProfileCreated(
+            event: com.expensetracker.domain.events.ProfileCreatedEvent,
+        ) {
+            events += event
+        }
+    }
 
     private class RecordingSyncScheduler : SyncScheduler {
         var calls: Int = 0

@@ -44,6 +44,24 @@ object MerchantExtractor {
         clean(CIB_DEBIT.find(body)?.groupValues?.get(1))
             ?: clean(CIB_DEBIT_FALLBACK.find(body)?.groupValues?.get(1))
 
+    // Generic forms: "at Cafe X on ...", "at Cafe X.", "عند Cafe X في ...",
+    // "لدى Cafe X بتاريخ ...". The look-ahead keeps dates, times, and the
+    // following balance clause out of the merchant value.
+    private val GENERIC_AT = Regex(
+        """(?i)\bat\s+(.+?)(?=\s+on\s+\d|\s+at\s+\d{1,2}:\d{2}|[.;،]|\s+with\s+card|$)""",
+    )
+    private val GENERIC_AT_AR = Regex(
+        """(?i)عند\s+(.+?)(?=\s+في\s+\d|\s+بتاريخ|[،.;]|$)""",
+    )
+    private val GENERIC_LADA = Regex(
+        """(?i)لدى\s+(.+?)(?=\s+في\s+\d|\s+بتاريخ|[،.;]|$)""",
+    )
+
+    fun generic(body: String): String? =
+        clean(GENERIC_AT.find(body)?.groupValues?.get(1))
+            ?: clean(GENERIC_AT_AR.find(body)?.groupValues?.get(1))
+            ?: clean(GENERIC_LADA.find(body)?.groupValues?.get(1))
+
     private val TIME_ONLY = Regex("""\d{1,2}:\d{2}""")
     private val DIGITS_ONLY = Regex("""\d+""")
 

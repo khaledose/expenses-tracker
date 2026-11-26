@@ -8,6 +8,8 @@ import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -25,6 +27,7 @@ class SmsInboxImporterTest {
     private lateinit var scheduler: RecordingSmsWorkScheduler
     private lateinit var ingestor: SmsIngestor
     private lateinit var importer: SmsInboxImporter
+    private lateinit var settings: com.expensetracker.data.settings.SettingsRepository
 
     @Before
     fun setUp() {
@@ -41,7 +44,14 @@ class SmsInboxImporterTest {
             outboxDao = database.outboxDao(),
         )
         scheduler = RecordingSmsWorkScheduler()
-        ingestor = SmsIngestor(repository, SmsTestSupport.bankConfigRepository())
+        settings = SmsTestSupport.settingsRepository()
+        ingestor = SmsIngestor(
+            database = database,
+            repository = repository,
+            bankResolver = SmsTestSupport.bankResolver(database),
+            bankRepository = SmsTestSupport.bankRepository(database),
+            settingsRepository = settings,
+        )
     }
 
     @After
@@ -51,6 +61,7 @@ class SmsInboxImporterTest {
 
     @Test
     fun importStoresAllowlistedMessagesAndCountsEveryOutcome() = runBlocking {
+        settings.setAutoCreateEnabled(false)
         val messages = listOf(
             inbox(1, Fixtures.CIB_CREDIT_CARD),
             inbox(2, Fixtures.HSBC_CREDIT_CARD),
@@ -72,12 +83,7 @@ class SmsInboxImporterTest {
         val reader = FakeSmsInboxReader(
             SmsInboxReadResult(messages = messages, truncated = true),
         )
-        importer = DefaultSmsInboxImporter(
-            reader = reader,
-            bankConfigRepository = SmsTestSupport.bankConfigRepository(),
-            ingestor = ingestor,
-            workScheduler = scheduler,
-        )
+        importer = importerFor(reader)
 
         val result = importer.import(limit = 50)
 
@@ -105,12 +111,7 @@ class SmsInboxImporterTest {
                 truncated = false,
             ),
         )
-        importer = DefaultSmsInboxImporter(
-            reader = reader,
-            bankConfigRepository = SmsTestSupport.bankConfigRepository(),
-            ingestor = ingestor,
-            workScheduler = scheduler,
-        )
+        importer = importerFor(reader)
 
         val first = importer.import()
         val second = importer.import()
@@ -133,12 +134,7 @@ class SmsInboxImporterTest {
                 truncated = false,
             ),
         )
-        importer = DefaultSmsInboxImporter(
-            reader = reader,
-            bankConfigRepository = SmsTestSupport.bankConfigRepository(),
-            ingestor = ingestor,
-            workScheduler = scheduler,
-        )
+        importer = importerFor(reader)
 
         val first = importer.import() as InboxImportResult
         val rawSmsId = scheduler.enqueuedIds.single()
@@ -157,18 +153,67 @@ class SmsInboxImporterTest {
     }
 
     @Test
+    fun autoCreateOnImportsAQualifiedUnknownSender() = runBlocking {
+        val message = SmsInboxMessage(
+            providerId = 97,
+            sender = "NBE",
+            body = "Card ending 1234 was debited EGP 250.00 at CAFE on 24/11/2026 18:45",
+            receivedAt = Instant.parse("2026-11-24T16:45:00Z"),
+            subscriptionId = null,
+        )
+        val reader = FakeSmsInboxReader(SmsInboxReadResult(listOf(message), truncated = false))
+        importer = importerFor(reader)
+
+        val result = importer.import()
+
+        assertEquals(1, result.queued)
+        assertEquals(0, result.unknownSender)
+        assertEquals(true, reader.lastIncludeUnknownSenders)
+        assertNotNull(SmsTestSupport.bankRepository(database).findBySender("NBE"))
+        assertEquals(1, repository.rawSmsCount())
+    }
+
+    @Test
+    fun autoCreateOffDoesNotAskForOrImportUnknownSenders() = runBlocking {
+        settings.setAutoCreateEnabled(false)
+        val message = SmsInboxMessage(
+            providerId = 98,
+            sender = "NBE",
+            body = "Card ending 1234 was debited EGP 250.00 at CAFE on 24/11/2026 18:45",
+            receivedAt = Instant.parse("2026-11-24T16:45:00Z"),
+            subscriptionId = null,
+        )
+        val reader = FakeSmsInboxReader(SmsInboxReadResult(listOf(message), truncated = false))
+        importer = importerFor(reader)
+
+        val result = importer.import()
+
+        assertEquals(1, result.unknownSender)
+        assertEquals(0, result.queued)
+        assertEquals(false, reader.lastIncludeUnknownSenders)
+        assertNull(SmsTestSupport.bankRepository(database).findBySender("NBE"))
+        assertEquals(0, repository.rawSmsCount())
+    }
+
+    @Test
     fun emptyInboxReturnsZeroedResult() = runBlocking {
-        importer = DefaultSmsInboxImporter(
-            reader = FakeSmsInboxReader(SmsInboxReadResult(emptyList(), truncated = false)),
-            bankConfigRepository = SmsTestSupport.bankConfigRepository(),
-            ingestor = ingestor,
-            workScheduler = scheduler,
+        importer = importerFor(
+            FakeSmsInboxReader(SmsInboxReadResult(emptyList(), truncated = false)),
         )
 
         val result = importer.import()
 
         assertEquals(InboxImportResult(), result)
     }
+
+    private fun importerFor(reader: SmsInboxReader): SmsInboxImporter = DefaultSmsInboxImporter(
+        reader = reader,
+        bankConfigRepository = SmsTestSupport.bankConfigRepository(),
+        bankRepository = SmsTestSupport.bankRepository(database),
+        settingsRepository = settings,
+        ingestor = ingestor,
+        workScheduler = scheduler,
+    )
 
     private fun inbox(providerId: Long, fixtureId: String): SmsInboxMessage =
         SmsInboxMessage(
@@ -185,10 +230,16 @@ private class FakeSmsInboxReader(
 ) : SmsInboxReader {
     var lastSenders: Collection<String>? = null
     var lastLimit: Int? = null
+    var lastIncludeUnknownSenders: Boolean? = null
 
-    override suspend fun read(senders: Collection<String>, limit: Int): SmsInboxReadResult {
+    override suspend fun read(
+        senders: Collection<String>,
+        limit: Int,
+        includeUnknownSenders: Boolean,
+    ): SmsInboxReadResult {
         lastSenders = senders
         lastLimit = limit
+        lastIncludeUnknownSenders = includeUnknownSenders
         return result
     }
 }

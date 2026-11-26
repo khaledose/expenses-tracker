@@ -76,6 +76,90 @@ class SmsInboxReaderTest {
     }
 
     @Test
+    fun unknownSendersAreOnlyIncludedWhenRequestedAndOnlyWhenFinancial() {
+        val cursor = MatrixCursor(columns)
+        cursor.addRow(arrayOf<Any?>(1L, "CIB", "known body", 5_000L, null))
+        cursor.addRow(
+            arrayOf<Any?>(
+                2L,
+                "NBE",
+                "Card ending 1234 was debited EGP 250.00 at CAFE on 24/11/2026 18:45",
+                4_000L,
+                null,
+            ),
+        )
+        cursor.addRow(
+            arrayOf<Any?>(
+                3L,
+                "OTP-SENDER",
+                "Your verification code is 4821 for EGP 200.00 on 24/11/2026",
+                3_000L,
+                null,
+            ),
+        )
+        cursor.addRow(
+            arrayOf<Any?>(
+                4L,
+                "PROMO",
+                "Exclusive offer: get EGP 100.00 cashback on 24/11/2026. Apply now!",
+                2_000L,
+                null,
+            ),
+        )
+        cursor.addRow(
+            arrayOf<Any?>(5L, "BALANCE", "Your available balance is EGP 4,500.00", 1_000L, null),
+        )
+
+        val knownOnly = readInboxCursor(cursor, listOf("CIB"), limit = 10)
+        assertEquals(listOf("known body"), knownOnly.messages.map { it.body })
+
+        cursor.moveToPosition(-1)
+        val withUnknown = readInboxCursor(
+            cursor,
+            listOf("CIB"),
+            limit = 10,
+            includeUnknownSenders = true,
+        )
+        assertEquals(
+            listOf("known body", "Card ending 1234 was debited EGP 250.00 at CAFE on 24/11/2026 18:45"),
+            withUnknown.messages.map { it.body },
+        )
+    }
+
+    @Test
+    fun unknownCandidatesCountTowardTheScanLimit() {
+        val cursor = MatrixCursor(columns)
+        cursor.addRow(
+            arrayOf<Any?>(
+                1L,
+                "NBE",
+                "Card 1234 debited EGP 10.00 at CAFE on 24/11/2026",
+                2_000L,
+                null,
+            ),
+        )
+        cursor.addRow(
+            arrayOf<Any?>(
+                2L,
+                "BANK2",
+                "Card 5678 debited EGP 20.00 at SHOP on 24/11/2026",
+                1_000L,
+                null,
+            ),
+        )
+
+        val result = readInboxCursor(
+            cursor,
+            emptyList(),
+            limit = 1,
+            includeUnknownSenders = true,
+        )
+
+        assertEquals(1, result.messages.size)
+        assertTrue(result.truncated)
+    }
+
+    @Test
     fun blankOrNonPositiveInputsReadNothing() {
         val cursor = MatrixCursor(columns)
         cursor.addRow(arrayOf<Any?>(1L, "CIB", "one", 1_000L, null))

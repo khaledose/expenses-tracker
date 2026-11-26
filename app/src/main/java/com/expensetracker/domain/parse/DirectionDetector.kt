@@ -15,6 +15,21 @@ object DirectionDetector {
         "تم خصم",
         "من حسابك",
         "تم إرسال",
+        // Generic wording used by banks without a locked template.
+        "debited",
+        "debit of",
+        "withdrawn",
+        "withdrawal",
+        "spent",
+        "purchase",
+        "paid",
+        "payment",
+        "deducted",
+        "تم الشراء",
+        "شراء",
+        "سحب",
+        "دفع",
+        "حوالة",
     )
 
     private val CREDIT_INDICATORS = listOf(
@@ -23,6 +38,16 @@ object DirectionDetector {
         "إلى حسابك",
         "تم استلام",
         "تم إضافة",
+        // Generic wording used by banks without a locked template.
+        "credited",
+        "credit of",
+        "received",
+        "deposited",
+        "deposit",
+        "incoming transfer",
+        "تم إيداع",
+        "إيداع",
+        "ايداع",
     )
 
     fun detect(body: String): Direction {

@@ -27,6 +27,7 @@ class SmsIngestorTest {
     private lateinit var database: ExpensesDatabase
     private lateinit var repository: TransactionRepository
     private lateinit var ingestor: SmsIngestor
+    private lateinit var settings: com.expensetracker.data.settings.SettingsRepository
 
     @Before
     fun setUp() {
@@ -42,7 +43,14 @@ class SmsIngestorTest {
             transactionDao = database.transactionDao(),
             outboxDao = database.outboxDao(),
         )
-        ingestor = SmsIngestor(repository, SmsTestSupport.bankConfigRepository())
+        settings = SmsTestSupport.settingsRepository()
+        ingestor = SmsIngestor(
+            database = database,
+            repository = repository,
+            bankResolver = SmsTestSupport.bankResolver(database),
+            bankRepository = SmsTestSupport.bankRepository(database),
+            settingsRepository = settings,
+        )
     }
 
     @After
@@ -76,7 +84,9 @@ class SmsIngestorTest {
     }
 
     @Test
-    fun unknownSenderIsDroppedBeforeStorage() = runBlocking {
+    fun unknownSenderIsDroppedBeforeStorageWhenAutoCreateIsOff() = runBlocking {
+        settings.setAutoCreateEnabled(false)
+
         val result = ingestor.ingest(
             SmsPayload(
                 sender = "OTHERBANK",
@@ -87,10 +97,12 @@ class SmsIngestorTest {
 
         assertEquals(SmsIngestResult.UnknownSender, result)
         assertEquals(0, repository.rawSmsCount())
+        assertEquals(0, SmsTestSupport.bankRepository(database).count())
     }
 
     @Test
     fun senderMatchingIsTrimmedCaseInsensitiveAndExact() = runBlocking {
+        settings.setAutoCreateEnabled(false)
         val body = Fixtures.body(Fixtures.HSBC_CREDIT_CARD)
         val receivedAt = Fixtures.receivedAt(Fixtures.HSBC_CREDIT_CARD)
 

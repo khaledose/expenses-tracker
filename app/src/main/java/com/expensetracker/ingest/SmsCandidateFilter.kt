@@ -68,6 +68,10 @@ object SmsCandidateFilter {
 
     fun isCandidate(body: String): Boolean = classify(body) is SmsCandidate.Transaction
 
+    /** True when the normalized body contains a spending/transfer verb. */
+    fun hasTransactionVerb(body: String): Boolean =
+        TRANSACTION_VERB.containsMatchIn(SmsNormalizer.normalize(body).lowercase(Locale.ROOT))
+
     // Arabic indicators deliberately use substring matching: Java's `\b` is
     // defined over ASCII word characters and does not work for Arabic script.
     private val OTP = Regex(

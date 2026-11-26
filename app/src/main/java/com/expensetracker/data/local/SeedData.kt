@@ -55,6 +55,17 @@ object SeedData {
         banks.firstOrNull { it.id.equals(bankId, ignoreCase = true) }?.name ?: bankId
 
     /**
+     * Stable bank id for an auto-created sender. Derived from the normalized
+     * sender so a retry targets the same row. [disambiguator] is only used for
+     * the rare case where the readable slug is already owned by another bank.
+     */
+    fun autoBankId(normalizedSender: String, disambiguator: Int = 0): String {
+        val slug = sanitize(normalizedSender).trim('-').ifEmpty { "sender" }
+        val base = "auto-$slug"
+        return if (disambiguator == 0) base else "$base-$disambiguator"
+    }
+
+    /**
      * Deterministic id for a profile backfilled from existing transactions.
      * Stable across a re-run, which keeps the migration idempotent.
      */

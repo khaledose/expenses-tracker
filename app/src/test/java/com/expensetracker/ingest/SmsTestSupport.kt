@@ -4,6 +4,10 @@ import com.expensetracker.data.config.BankConfigJsonSource
 import com.expensetracker.data.config.BankConfigLoader
 import com.expensetracker.data.config.BankConfigParser
 import com.expensetracker.data.config.BankConfigRepository
+import com.expensetracker.data.config.BankResolver
+import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.repository.BankRepository
+import com.expensetracker.data.settings.SettingsRepository
 import com.expensetracker.domain.config.BankDirectory
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
@@ -15,6 +19,7 @@ import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.SmsFingerprint
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.TransactionDraft
+import com.expensetracker.testing.InMemoryPreferencesDataStore
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -33,6 +38,15 @@ internal object SmsTestSupport {
     fun bankConfigRepository(): BankConfigRepository = BankConfigRepository(
         BankConfigLoader(BankConfigJsonSource { File(BANKS_ASSET).readText() }),
     )
+
+    fun bankRepository(database: ExpensesDatabase): BankRepository =
+        BankRepository(database, database.bankDao())
+
+    fun settingsRepository(): SettingsRepository =
+        SettingsRepository(InMemoryPreferencesDataStore())
+
+    fun bankResolver(database: ExpensesDatabase): BankResolver =
+        BankResolver(bankRepository(database), bankConfigRepository())
 
     fun rawDraft(
         body: String,
