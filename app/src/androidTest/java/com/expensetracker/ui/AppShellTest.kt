@@ -38,7 +38,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, _, onOpenSettings ->
+                    transactionsContent = { modifier, _, onOpenSettings, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
