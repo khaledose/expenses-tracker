@@ -42,6 +42,7 @@ interface SmsInboxReader {
         senders: Collection<String>,
         limit: Int = DEFAULT_LIMIT,
         includeUnknownSenders: Boolean = false,
+        from: Instant? = null,
     ): SmsInboxReadResult
 
     companion object {
@@ -71,6 +72,7 @@ class AndroidSmsInboxReader @Inject constructor(
         senders: Collection<String>,
         limit: Int,
         includeUnknownSenders: Boolean,
+        from: Instant?,
     ): SmsInboxReadResult = withContext(ioDispatcher) {
         if (limit <= 0 || (senders.isEmpty() && !includeUnknownSenders)) {
             return@withContext SmsInboxReadResult(emptyList(), truncated = false)
@@ -91,7 +93,7 @@ class AndroidSmsInboxReader @Inject constructor(
             "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC",
         ) ?: return@withContext SmsInboxReadResult(emptyList(), truncated = false)
 
-        cursor.use { readInboxCursor(it, senders, limit, includeUnknownSenders) }
+        cursor.use { readInboxCursor(it, senders, limit, includeUnknownSenders, from) }
     }
 }
 
@@ -100,6 +102,7 @@ internal fun readInboxCursor(
     senders: Collection<String>,
     limit: Int,
     includeUnknownSenders: Boolean = false,
+    from: Instant? = null,
 ): SmsInboxReadResult {
     if (limit <= 0) return SmsInboxReadResult(emptyList(), truncated = false)
 
@@ -124,6 +127,11 @@ internal fun readInboxCursor(
         val sender = cursor.getString(addressIndex)?.trim().orEmpty()
         val knownSender = BankDirectory.normalizeSender(sender) in allowed
         if (!knownSender && !includeUnknownSenders) continue
+
+        // The window is applied before the body is read, so an old message is
+        // never even held in memory during a scoped import.
+        val receivedMillis = cursor.getLong(dateIndex)
+        if (from != null && receivedMillis < from.toEpochMilli()) continue
 
         val body = cursor.getString(bodyIndex)
         if (body.isNullOrBlank()) continue

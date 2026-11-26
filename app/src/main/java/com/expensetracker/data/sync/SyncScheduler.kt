@@ -27,6 +27,12 @@ interface SyncScheduler {
     suspend fun scheduleNow()
 
     fun ensurePeriodic() = Unit
+
+    /**
+     * Cancels one-time and periodic sync work. Used by the Data management
+     * reset; the caller re-arms the periodic safety net afterwards.
+     */
+    fun cancelAll() = Unit
 }
 
 /**
@@ -58,6 +64,11 @@ class WorkManagerSyncScheduler @Inject constructor(
             ExistingPeriodicWorkPolicy.KEEP,
             buildPeriodicRequest(),
         )
+    }
+
+    override fun cancelAll() {
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_NOW_WORK)
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_WORK)
     }
 
     internal fun buildNowRequest(): OneTimeWorkRequest =

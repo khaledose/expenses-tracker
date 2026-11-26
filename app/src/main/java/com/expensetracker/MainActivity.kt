@@ -13,9 +13,13 @@ import com.expensetracker.notifications.NotificationIntentContract
 import com.expensetracker.notifications.NotificationTarget
 import com.expensetracker.ui.AppRoot
 import com.expensetracker.ui.budgets.BudgetsViewModel
+import com.expensetracker.ui.categories.CategoriesViewModel
 import com.expensetracker.ui.profiles.ProfilesViewModel
 import com.expensetracker.ui.review.ReviewDetailViewModel
 import com.expensetracker.ui.review.ReviewQueueViewModel
+import com.expensetracker.ui.settings.DataManagementViewModel
+import com.expensetracker.ui.settings.NotificationsViewModel
+import com.expensetracker.ui.settings.ProcessingStatusViewModel
 import com.expensetracker.ui.settings.SettingsViewModel
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import com.expensetracker.ui.transactions.TransactionsViewModel
@@ -35,6 +39,10 @@ class MainActivity : ComponentActivity() {
     private val reviewQueueViewModel: ReviewQueueViewModel by viewModels()
     private val reviewDetailViewModel: ReviewDetailViewModel by viewModels()
     private val profilesViewModel: ProfilesViewModel by viewModels()
+    private val categoriesViewModel: CategoriesViewModel by viewModels()
+    private val processingStatusViewModel: ProcessingStatusViewModel by viewModels()
+    private val notificationsViewModel: NotificationsViewModel by viewModels()
+    private val dataManagementViewModel: DataManagementViewModel by viewModels()
 
     /**
      * The latest notification tap. Compose observes this; the surface that
@@ -55,6 +63,10 @@ class MainActivity : ComponentActivity() {
                     reviewQueueViewModel = reviewQueueViewModel,
                     reviewDetailViewModel = reviewDetailViewModel,
                     profilesViewModel = profilesViewModel,
+                    categoriesViewModel = categoriesViewModel,
+                    processingStatusViewModel = processingStatusViewModel,
+                    notificationsViewModel = notificationsViewModel,
+                    dataManagementViewModel = dataManagementViewModel,
                     notificationTarget = notificationTarget,
                     onNotificationTargetConsumed = { notificationTarget = null },
                 )

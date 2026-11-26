@@ -142,6 +142,42 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[KEY_DAILY_CHECK_ENABLED] = value }
     }
 
+    /**
+     * Removes every non-secret preference so the next read returns
+     * [ParserSettings.DEFAULT]. Used only by the Data management reset, which
+     * also clears [com.expensetracker.data.secret.SecretStore].
+     */
+    suspend fun clearAllSettings() {
+        dataStore.edit { preferences -> preferences.clear() }
+    }
+
+    /**
+     * Persists the notification toggles and threshold in one edit so a reset or
+     * bulk change cannot be observed half-applied.
+     */
+    suspend fun setNotificationPreferences(
+        budgetNearLimitEnabled: Boolean,
+        budgetExceededEnabled: Boolean,
+        invoiceDueEnabled: Boolean,
+        reviewAddedEnabled: Boolean,
+        parserFailureEnabled: Boolean,
+        newCardEnabled: Boolean,
+        thresholdPercent: Int,
+        dailyCheckEnabled: Boolean,
+    ) {
+        dataStore.edit { preferences ->
+            preferences[KEY_BUDGET_NEAR_LIMIT_ENABLED] = budgetNearLimitEnabled
+            preferences[KEY_BUDGET_EXCEEDED_ENABLED] = budgetExceededEnabled
+            preferences[KEY_INVOICE_DUE_ENABLED] = invoiceDueEnabled
+            preferences[KEY_REVIEW_ADDED_ENABLED] = reviewAddedEnabled
+            preferences[KEY_PARSER_FAILURE_ENABLED] = parserFailureEnabled
+            preferences[KEY_NEW_CARD_ENABLED] = newCardEnabled
+            preferences[KEY_NOTIFICATION_THRESHOLD_PERCENT] =
+                ParserSettings.normalizeThresholdPercent(thresholdPercent)
+            preferences[KEY_DAILY_CHECK_ENABLED] = dailyCheckEnabled
+        }
+    }
+
     private fun Preferences.toParserSettings(): ParserSettings {
         val defaults = ParserSettings.DEFAULT
         return ParserSettings(

@@ -35,6 +35,18 @@ data class CategoryUsageRow(
 )
 
 /**
+ * Processing-status projection. Excludes notes and raw SMS links; only the
+ * parsed merchant, time, parse state, and sync state are safe to list.
+ */
+data class TransactionStatusRow(
+    val id: String,
+    val merchant: String?,
+    val occurredAt: Instant,
+    val parseStatus: ParseStatus,
+    val syncState: OutboxState?,
+)
+
+/**
  * Budget spend aggregate for one category and one period window.
  *
  * [debitMinor] is the D8 spend figure (debits only, transfers and cash
@@ -73,6 +85,26 @@ interface TransactionDao {
 
     @Query("SELECT COUNT(*) FROM transactions WHERE parseStatus = :parseStatus")
     suspend fun countByParseStatus(parseStatus: ParseStatus): Int
+
+    /**
+     * Newest parsed transactions with their sync state, for the Processing &
+     * sync status list. Deliberately omits notes and all raw SMS columns.
+     */
+    @Query(
+        """
+        SELECT t.id AS id,
+               t.merchant AS merchant,
+               t.occurredAt AS occurredAt,
+               t.parseStatus AS parseStatus,
+               o.state AS syncState
+        FROM transactions t
+        LEFT JOIN outbox o
+               ON o.entityType = 'TRANSACTION' AND o.entityId = t.id
+        ORDER BY t.occurredAt DESC, t.createdAt DESC, t.id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeStatusRows(limit: Int): Flow<List<TransactionStatusRow>>
 
     /**
      * One page of the filtered feed, newest first. LEFT JOINs keep a

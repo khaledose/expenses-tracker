@@ -12,10 +12,12 @@ import com.expensetracker.data.local.RejectedMessageDao
 import com.expensetracker.data.local.ReviewDao
 import com.expensetracker.data.local.TransactionDao
 import com.expensetracker.data.sync.SyncOutboxWriter
+import com.expensetracker.notifications.DailyNotificationScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -162,6 +164,42 @@ object RepositoryModule {
     ): TransactionEditorOptionsStore = RoomTransactionEditorOptionsStore(
         profileDao = profileDao,
         categoryDao = categoryDao,
+    )
+
+    @Provides
+    @Singleton
+    fun provideProcessingStatusStore(
+        rawSmsDao: RawSmsDao,
+        reviewDao: ReviewDao,
+        transactionDao: TransactionDao,
+        outboxDao: OutboxDao,
+    ): ProcessingStatusStore = RoomProcessingStatusStore(
+        rawSmsDao = rawSmsDao,
+        reviewDao = reviewDao,
+        transactionDao = transactionDao,
+        outboxDao = outboxDao,
+    )
+
+    @Provides
+    @Singleton
+    fun provideDataReset(
+        @ApplicationContext context: android.content.Context,
+        database: ExpensesDatabase,
+        settingsRepository: com.expensetracker.data.settings.SettingsRepository,
+        secretStore: com.expensetracker.data.secret.SecretStore,
+        localModelManager: com.expensetracker.data.llm.local.LocalModelManager,
+        dedupeStore: com.expensetracker.data.notifications.NotificationDedupeStore,
+        syncScheduler: com.expensetracker.data.sync.SyncScheduler,
+        dailyNotificationScheduler: DailyNotificationScheduler,
+    ): DataReset = DefaultDataReset(
+        context = context,
+        database = database,
+        settingsRepository = settingsRepository,
+        secretStore = secretStore,
+        localModelManager = localModelManager,
+        dedupeStore = dedupeStore,
+        syncScheduler = syncScheduler,
+        dailyNotificationScheduler = dailyNotificationScheduler,
     )
 }
 

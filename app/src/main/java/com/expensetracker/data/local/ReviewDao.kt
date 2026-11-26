@@ -4,7 +4,23 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.expensetracker.domain.model.ReviewReason
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
+
+/**
+ * Review row with the safe sender/time projection. Never includes the SMS
+ * body, so a review list cannot accidentally render message text.
+ */
+data class ReviewStatusRow(
+    val id: String,
+    val rawSmsId: Long,
+    val sender: String,
+    val receivedAt: Instant,
+    val reason: ReviewReason,
+    val confidence: Double,
+    val createdAt: Instant,
+)
 
 @Dao
 interface ReviewDao {
@@ -33,6 +49,27 @@ interface ReviewDao {
 
     @Query("SELECT COUNT(*) FROM review_items")
     fun observeCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM review_items WHERE reason = :reason")
+    fun observeCountByReason(reason: ReviewReason): Flow<Int>
+
+    @Query(
+        """
+        SELECT v.id AS id,
+               v.rawSmsId AS rawSmsId,
+               r.sender AS sender,
+               r.receivedAt AS receivedAt,
+               v.reason AS reason,
+               v.confidence AS confidence,
+               v.createdAt AS createdAt
+        FROM review_items v
+        INNER JOIN raw_sms r ON r.id = v.rawSmsId
+        WHERE v.reason = :reason
+        ORDER BY v.createdAt DESC, v.id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeStatusRows(reason: ReviewReason, limit: Int): Flow<List<ReviewStatusRow>>
 
     @Query("DELETE FROM review_items WHERE id = :id")
     suspend fun deleteById(id: String): Int

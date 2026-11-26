@@ -3,6 +3,7 @@ package com.expensetracker.ingest
 import com.expensetracker.data.config.BankConfigRepository
 import com.expensetracker.data.repository.BankRepository
 import com.expensetracker.data.settings.SettingsRepository
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -26,7 +27,14 @@ data class InboxImportResult(
 }
 
 interface SmsInboxImporter {
-    suspend fun import(limit: Int = SmsInboxReader.DEFAULT_LIMIT): InboxImportResult
+    /**
+     * @param from inclusive lower bound on the message timestamp, or null for
+     * the whole inbox. The reader applies it before any body is stored.
+     */
+    suspend fun import(
+        limit: Int = SmsInboxReader.DEFAULT_LIMIT,
+        from: Instant? = null,
+    ): InboxImportResult
 }
 
 /**
@@ -49,14 +57,14 @@ class DefaultSmsInboxImporter @Inject constructor(
     private val workScheduler: SmsWorkScheduler,
 ) : SmsInboxImporter {
 
-    override suspend fun import(limit: Int): InboxImportResult {
+    override suspend fun import(limit: Int, from: Instant?): InboxImportResult {
         // Seeded asset senders plus any sender bound to a DB bank (auto-created
         // banks from earlier messages). Unknown senders are only read when
         // auto-create is enabled; the reader applies the candidate filter.
         val allowedSenders =
             (bankConfigRepository.directory().senders + bankRepository.listSenders()).distinct()
         val includeUnknown = settingsRepository.settings.first().autoCreateEnabled
-        val read = reader.read(allowedSenders, limit, includeUnknown)
+        val read = reader.read(allowedSenders, limit, includeUnknown, from)
 
         var queued = 0
         var alreadyQueued = 0

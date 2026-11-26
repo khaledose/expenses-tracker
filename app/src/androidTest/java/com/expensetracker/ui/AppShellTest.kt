@@ -4,7 +4,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -22,7 +21,6 @@ import com.expensetracker.ui.components.AppBackButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.settings.SettingsDestination
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -40,7 +38,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, onOpenSettings, _ ->
+                    transactionsContent = { modifier, _, _, onOpenSettings ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -250,44 +248,95 @@ class AppShellTest {
     }
 
     @Test
-    fun invoiceSetupOpensBanksProfilesAndStagesTheProfileEditor() {
-        val requested = mutableListOf<String>()
+    fun categoriesDestinationUsesTheInjectedScreenAndBackReturnsToTheHub() {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, _, openProfileEditor ->
+                    transactionsContent = { modifier, _, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
                                 .testTag("test_transactions"),
-                        ) {
-                            TextButton(
-                                onClick = { openProfileEditor("profile-1") },
-                                modifier = Modifier.testTag("test_open_profile_editor"),
-                            ) {
-                                Text("Set billing days")
-                            }
-                        }
+                        ) { Text("Transactions") }
                     },
                     parserContent = { _, _ -> },
-                    banksProfilesContent = { modifier, _ ->
+                    categoriesContent = { modifier, onBack ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
-                                .testTag("test_banks_profiles"),
+                                .testTag("test_categories"),
                         ) {
-                            Text("Banks & profiles")
+                            AppTopAppBar(
+                                title = SettingsDestination.CATEGORIES.label,
+                                navigationIcon = { AppBackButton(onBack = onBack) },
+                            )
+                            Text("Categories")
                         }
                     },
-                    onOpenProfileEditor = { requested += it },
                 )
             }
         }
 
-        composeRule.onNodeWithTag("test_open_profile_editor").performClick()
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.onNodeWithTag(SettingsDestination.CATEGORIES.itemTag).performClick()
+        composeRule.onNodeWithTag("test_categories").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("test_banks_profiles").assertIsDisplayed()
-        assertEquals(listOf("profile-1"), requested)
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithTag("screen_settings_hub").assertIsDisplayed()
+
+        pressSystemBack()
+        composeRule.onNodeWithTag("test_transactions").assertIsDisplayed()
+    }
+
+    @Test
+    fun everySubpageContentSlotIsReachedFromTheHub() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                AppShell(
+                    transactionsContent = { modifier, _, _, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_transactions"),
+                        ) { Text("Transactions") }
+                    },
+                    parserContent = { modifier, onBack ->
+                        TaggedSubpage("test_parser_slot", "Parser", modifier, onBack)
+                    },
+                    smsAccessContent = { modifier, onBack ->
+                        TaggedSubpage("test_sms_slot", "SMS access", modifier, onBack)
+                    },
+                    syncServerContent = { modifier, onBack ->
+                        TaggedSubpage("test_sync_slot", "Sync server", modifier, onBack)
+                    },
+                    processingStatusContent = { modifier, onBack ->
+                        TaggedSubpage("test_status_slot", "Status", modifier, onBack)
+                    },
+                    notificationsContent = { modifier, onBack ->
+                        TaggedSubpage("test_notifications_slot", "Notifications", modifier, onBack)
+                    },
+                    dataManagementContent = { modifier, onBack ->
+                        TaggedSubpage("test_data_slot", "Data", modifier, onBack)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        val slots = mapOf(
+            SettingsDestination.SMS_ACCESS to "test_sms_slot",
+            SettingsDestination.PARSER to "test_parser_slot",
+            SettingsDestination.SYNC_SERVER to "test_sync_slot",
+            SettingsDestination.PROCESSING_STATUS to "test_status_slot",
+            SettingsDestination.NOTIFICATIONS to "test_notifications_slot",
+            SettingsDestination.DATA_MANAGEMENT to "test_data_slot",
+        )
+        slots.forEach { (destination, tag) ->
+            composeRule.onNodeWithTag(destination.itemTag).performClick()
+            composeRule.onNodeWithTag(tag).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            composeRule.onNodeWithTag("screen_settings_hub").assertIsDisplayed()
+        }
     }
 
     @Test
@@ -331,5 +380,25 @@ class AppShellTest {
         composeRule.onNodeWithTag("screen_categories").assertIsDisplayed()
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag("screen_categories").assertIsDisplayed()
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun TaggedSubpage(
+    tag: String,
+    title: String,
+    modifier: Modifier,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(tag),
+    ) {
+        AppTopAppBar(
+            title = title,
+            navigationIcon = { AppBackButton(onBack = onBack) },
+        )
+        Text(title)
     }
 }

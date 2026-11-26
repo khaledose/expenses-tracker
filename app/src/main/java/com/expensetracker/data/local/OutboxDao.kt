@@ -108,6 +108,13 @@ interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox WHERE state = :state")
     fun observeCountByState(state: OutboxState): Flow<Int>
 
+    /** Newest outbox rows in one state, for the sync status list. */
+    @Query(
+        "SELECT * FROM outbox WHERE state = :state " +
+            "ORDER BY createdAt DESC, id DESC LIMIT :limit",
+    )
+    fun observeByState(state: OutboxState, limit: Int): Flow<List<OutboxEntity>>
+
     @Query("SELECT COUNT(*) FROM outbox")
     suspend fun count(): Int
 }

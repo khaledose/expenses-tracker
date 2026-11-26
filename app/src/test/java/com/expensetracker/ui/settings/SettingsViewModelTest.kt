@@ -14,6 +14,8 @@ import com.expensetracker.data.llm.remote.RemoteModelCatalog
 import com.expensetracker.data.repository.SetupCounts
 import com.expensetracker.data.repository.SetupStatusStore
 import com.expensetracker.data.settings.SettingsRepository
+import com.expensetracker.data.sync.SyncEngine
+import com.expensetracker.data.sync.SyncRunResult
 import com.expensetracker.data.sync.SyncScheduler
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.ParserType
@@ -57,6 +59,7 @@ class SettingsViewModelTest {
     private lateinit var capabilityGate: FakeDeviceCapabilityGate
     private lateinit var statusStore: FakeSetupStatusStore
     private lateinit var syncScheduler: FakeSyncScheduler
+    private lateinit var syncEngine: FakeSyncEngine
     private lateinit var permissionChecker: FakeSmsPermissionChecker
     private lateinit var readPermissionChecker: FakeReadSmsPermissionChecker
     private lateinit var inboxImporter: FakeSmsInboxImporter
@@ -70,6 +73,7 @@ class SettingsViewModelTest {
         capabilityGate = FakeDeviceCapabilityGate()
         statusStore = FakeSetupStatusStore()
         syncScheduler = FakeSyncScheduler()
+        syncEngine = FakeSyncEngine()
         permissionChecker = FakeSmsPermissionChecker()
         readPermissionChecker = FakeReadSmsPermissionChecker()
         inboxImporter = FakeSmsInboxImporter()
@@ -90,6 +94,7 @@ class SettingsViewModelTest {
         remoteModelCatalog = remoteCatalog,
         statusStore = statusStore,
         syncScheduler = syncScheduler,
+        syncEngine = syncEngine,
         permissionChecker = permissionChecker,
         inboxImporter = inboxImporter,
         readPermissionChecker = readPermissionChecker,
@@ -484,6 +489,66 @@ class SettingsViewModelTest {
             viewModel.dismissNotice(notice.id)
             assertNull(viewModel.uiState.value.notice)
         }
+
+    @Test
+    fun selectedImportRangeBoundsTheImportAndNoSecretEntersState() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            viewModel.clock = java.time.Clock.fixed(
+                java.time.Instant.parse("2026-11-25T10:00:00Z"),
+                java.time.ZoneOffset.UTC,
+            )
+
+            viewModel.selectImportRange(com.expensetracker.ingest.SmsImportRange.LAST_7_DAYS)
+            viewModel.importInbox()
+            advanceUntilIdle()
+
+            assertEquals(
+                java.time.Instant.parse("2026-11-18T22:00:00Z"),
+                inboxImporter.lastFrom,
+            )
+            assertEquals(1, inboxImporter.importCalls)
+
+            secretStore.setRemoteLlmApiKey("super-secret-key")
+            secretStore.setSyncToken("super-secret-token")
+            viewModel.onResume()
+            advanceUntilIdle()
+            val rendered = viewModel.uiState.value.toString()
+            assertFalse(rendered.contains("super-secret-key"))
+            assertFalse(rendered.contains("super-secret-token"))
+        }
+
+    @Test
+    fun confidenceAndAutoCreatePreferencesArePersisted() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+
+            viewModel.setConfidenceThreshold(1.4)
+            viewModel.setAutoCreateEnabled(false)
+            advanceUntilIdle()
+
+            val saved = settingsRepository.settings.first()
+            assertEquals(1.0, saved.confidenceThreshold, 0.0)
+            assertEquals(false, saved.autoCreateEnabled)
+        }
+
+    @Test
+    fun testSyncConnectionRunsOnePassAndReportsTheResult() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            syncEngine.result = com.expensetracker.data.sync.SyncRunResult.AuthFailure
+
+            viewModel.testSyncConnection()
+            advanceUntilIdle()
+
+            assertEquals(1, syncEngine.calls)
+            assertEquals(
+                com.expensetracker.data.sync.SyncRunResult.AuthFailure,
+                viewModel.uiState.value.syncTestResult,
+            )
+            assertFalse(viewModel.uiState.value.syncTestRunning)
+            assertTrue(viewModel.uiState.value.notice?.isError == true)
+        }
 }
 
 private class FakeLocalModelManager : LocalModelManager {
@@ -569,10 +634,25 @@ private class FakeSmsInboxImporter : SmsInboxImporter {
     var result: InboxImportResult = InboxImportResult()
     var failure: Exception? = null
     var importCalls: Int = 0
+    var lastFrom: java.time.Instant? = null
 
-    override suspend fun import(limit: Int): InboxImportResult {
+    override suspend fun import(
+        limit: Int,
+        from: java.time.Instant?,
+    ): InboxImportResult {
         importCalls += 1
+        lastFrom = from
         failure?.let { throw it }
+        return result
+    }
+}
+
+private class FakeSyncEngine : SyncEngine {
+    var result: SyncRunResult = SyncRunResult.Completed
+    var calls: Int = 0
+
+    override suspend fun syncOnce(): SyncRunResult {
+        calls += 1
         return result
     }
 }

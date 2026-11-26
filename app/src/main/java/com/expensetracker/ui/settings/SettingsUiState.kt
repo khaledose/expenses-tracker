@@ -5,7 +5,9 @@ import com.expensetracker.data.llm.local.LocalModelStatus
 import com.expensetracker.data.llm.remote.RemoteConnectionTestResult
 import com.expensetracker.data.repository.SetupCounts
 import com.expensetracker.domain.model.ParserSettings
+import com.expensetracker.data.sync.SyncRunResult
 import com.expensetracker.ingest.InboxImportResult
+import com.expensetracker.ingest.SmsImportRange
 
 /**
  * One-shot user feedback rendered as a snackbar. [id] makes repeated identical
@@ -29,6 +31,7 @@ data class SettingsUiState(
     val readPermissionRequested: Boolean = false,
     val importing: Boolean = false,
     val importResult: InboxImportResult? = null,
+    val importRange: SmsImportRange = SmsImportRange.DEFAULT,
     val deviceCapability: DeviceCapabilityAssessment? = null,
     val modelStatus: LocalModelStatus = LocalModelStatus.NotDownloaded,
     val localModelId: String = ParserSettings.DEFAULT_LOCAL_MODEL_ID,
@@ -45,5 +48,7 @@ data class SettingsUiState(
     val remoteSaveVersion: Long = 0L,
     val syncBusy: Boolean = false,
     val syncSaveVersion: Long = 0L,
+    val syncTestRunning: Boolean = false,
+    val syncTestResult: SyncRunResult? = null,
     val notice: UiNotice? = null,
 )

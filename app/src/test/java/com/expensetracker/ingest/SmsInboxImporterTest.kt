@@ -231,15 +231,18 @@ private class FakeSmsInboxReader(
     var lastSenders: Collection<String>? = null
     var lastLimit: Int? = null
     var lastIncludeUnknownSenders: Boolean? = null
+    var lastFrom: java.time.Instant? = null
 
     override suspend fun read(
         senders: Collection<String>,
         limit: Int,
         includeUnknownSenders: Boolean,
+        from: java.time.Instant?,
     ): SmsInboxReadResult {
         lastSenders = senders
         lastLimit = limit
         lastIncludeUnknownSenders = includeUnknownSenders
+        lastFrom = from
         return result
     }
 }

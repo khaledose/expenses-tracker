@@ -198,7 +198,7 @@ class SettingsTextTest {
             ),
         )
 
-        assertTrue(summary.contains("Scanned 10 CIB/HSBC message(s)"))
+        assertTrue(summary.contains("Scanned 10 message(s)"))
         assertTrue(summary.contains("3 queued for parsing"))
         assertTrue(summary.contains("2 already waiting"))
         assertTrue(summary.contains("1 already imported"))
@@ -209,7 +209,7 @@ class SettingsTextTest {
     @Test
     fun emptyImportHasItsOwnSummary() {
         assertEquals(
-            "No CIB or HSBC messages were found in the inbox.",
+            "No matching bank messages were found in the inbox.",
             SettingsText.importSummary(InboxImportResult()),
         )
     }
