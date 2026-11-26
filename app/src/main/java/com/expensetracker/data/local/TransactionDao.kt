@@ -25,6 +25,18 @@ data class TransactionWithSyncRow(
     val syncNextAttemptAt: Instant?,
 )
 
+/**
+ * Budget spend aggregate for one category and one period window.
+ *
+ * [debitMinor] is the D8 spend figure (debits only, transfers and cash
+ * withdrawals excluded by name); [creditMinor] is income in the same category,
+ * shown separately because credits never reduce spend.
+ */
+data class BudgetSpendRow(
+    val debitMinor: Long,
+    val creditMinor: Long,
+)
+
 @Dao
 interface TransactionDao {
 
@@ -105,4 +117,42 @@ interface TransactionDao {
     /** Banks that actually have rows, so the filter never offers an empty option. */
     @Query("SELECT DISTINCT bankId FROM transactions WHERE bankId IS NOT NULL ORDER BY bankId ASC")
     fun observeBankIds(): Flow<List<String>>
+
+    /**
+     * Changes whenever a transaction is inserted or corrected. Budget progress
+     * observes this so a new or edited debit moves the bar without polling.
+     */
+    @Query("SELECT MAX(updatedAt) FROM transactions")
+    fun observeLastUpdatedAt(): Flow<Instant?>
+
+    /**
+     * D8 spend window: `[fromInstant, toExclusiveInstant)` in bank-local time,
+     * debit-only, for one category. Transfers and cash withdrawals are excluded
+     * because cash is counted when it is spent. Enum names are passed as bind
+     * arguments so the exclusion follows [com.expensetracker.domain.model.Category]
+     * rather than a copy of the names in SQL.
+     */
+    @Query(
+        """
+        SELECT
+            COALESCE(SUM(CASE
+                WHEN direction = 'DEBIT'
+                 AND category NOT IN (:excludedCategory, :excludedCategoryTwo)
+                THEN amountMinor ELSE 0 END), 0) AS debitMinor,
+            COALESCE(SUM(CASE
+                WHEN direction = 'CREDIT'
+                THEN amountMinor ELSE 0 END), 0) AS creditMinor
+        FROM transactions
+        WHERE categoryId = :categoryId
+          AND occurredAt >= :fromInstant
+          AND occurredAt < :toExclusiveInstant
+        """,
+    )
+    suspend fun budgetSpend(
+        categoryId: String,
+        fromInstant: Instant,
+        toExclusiveInstant: Instant,
+        excludedCategory: String,
+        excludedCategoryTwo: String,
+    ): BudgetSpendRow
 }

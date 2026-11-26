@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.annotation.DrawableRes
 import com.expensetracker.R
 
 /**
@@ -31,6 +32,7 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     showIcon: Boolean = true,
+    @DrawableRes iconRes: Int = R.drawable.ic_inbox,
 ) {
     Box(
         modifier = modifier
@@ -45,7 +47,7 @@ fun EmptyState(
         ) {
             if (showIcon) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_inbox),
+                    painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(40.dp),
