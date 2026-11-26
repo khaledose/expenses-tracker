@@ -3,7 +3,7 @@
 ## Current branch
 
 - Integration: `v5/integration`
-- Latest merge commit: `7375bb5` (T11)
+- Latest merge commit: `ca7d2af` (T10) + evidence `e535e76`
 - Baseline tag: `v5-baseline`
 - Main checkout: `D:\Projects\expenses-tracker`
 
@@ -22,29 +22,25 @@
 | T06 review queue | build/test/connected/smoke |
 | T04 multi-entity sync | build/test/connected/smoke; integration conflicts resolved |
 | T11 transactions feed | build/test/connected/smoke; integration conflicts resolved |
+| T09 Banks & Profiles | build/test + full integration device gate |
+| T10 Categories | build/test + full integration device gate; route unwired (T15) |
 
-Integration build + unit tests are green. Post-T11 full device gate:
-51 tests, 0 failures, 1 pre-existing local-model skip, smoke PASS
-(`docs/validation/v5-post-T11-integration/`).
+Integration build + unit tests are green. Post-T10 full device gate:
+75 tests, 0 failures, 1 pre-existing local-model skip, smoke PASS
+(`docs/validation/v5-post-T10-integration/`).
 
 ## Running
 
-- **T09** Banks & Profiles —
-  `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T09-profiles`,
-  branch `v5/T09-profiles`.
-- **T10** Categories (UI not wired; T15 owns the route) —
-  `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T10-categories`,
-  branch `v5/T10-categories`.
+None at handover time.
 
 ## Next tasks
 
-1. Merge T09/T10 when green; run the full integration device gate when the
-   emulator is idle.
-2. T12 manual entry/editor (after T09 + T10).
-3. T14 billing/invoice (after T09 + T11).
-4. T15 settings subpages (after T09/T10/T13), then T16 dashboard
-   (after T11/T13/T14).
-5. T17 full E2E, T18 docs.
+1. T12 manual entry/editor (T11 + T09 + T10 are merged).
+2. T14 billing/invoice (T09 + T11 are merged).
+3. T15 settings subpages (T09/T10/T13 are merged; wires Categories route and
+   replaces the temporary Parser bridge).
+4. T16 dashboard after T14.
+5. T17 full E2E, then T18 docs.
 
 ## Known follow-ups
 
