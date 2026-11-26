@@ -72,6 +72,7 @@ class IngestionV2Test {
         )
         categories = CategoryRepository(database.categoryDao())
         settings = SettingsRepository(InMemoryPreferencesDataStore())
+        runBlocking { settings.setConfidenceThreshold(0.1) }
         val resolver = BankResolver(banks, SmsTestSupport.bankConfigRepository())
 
         ingestor = SmsIngestor(
@@ -92,7 +93,14 @@ class IngestionV2Test {
             },
             profileRepository = profiles,
             categoryRepository = categories,
+            reviewRepository = com.expensetracker.data.repository.ReviewRepository(
+                database.reviewDao(),
+            ),
+            rejectedMessageRepository = com.expensetracker.data.repository
+                .RejectedMessageRepository(database.rejectedMessageDao()),
+            rawSmsDao = database.rawSmsDao(),
             profileEventSink = events,
+            reviewEventSink = NoOpReviewEventSink,
         )
     }
 

@@ -33,4 +33,8 @@ abstract class SmsModule {
     @Binds
     @Singleton
     abstract fun bindSmsInboxImporter(importer: DefaultSmsInboxImporter): SmsInboxImporter
+
+    @Binds
+    @Singleton
+    abstract fun bindReviewEventSink(sink: NotificationReviewEventSink): ReviewEventSink
 }

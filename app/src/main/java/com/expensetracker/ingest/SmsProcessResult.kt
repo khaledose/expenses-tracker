@@ -1,5 +1,6 @@
 package com.expensetracker.ingest
 
+import com.expensetracker.domain.model.ReviewReason
 import com.expensetracker.domain.parse.ParseFailure
 import java.util.UUID
 
@@ -28,4 +29,20 @@ sealed interface SmsProcessResult {
         val rawSmsId: Long,
         val failure: ParseFailure?,
     ) : SmsProcessResult
+
+    /**
+     * The message is durable in the review queue and no transaction exists.
+     * [reviewItemId] is stable until the user approves or rejects it.
+     */
+    data class QueuedForReview(
+        val rawSmsId: Long,
+        val reviewItemId: String,
+        val reason: ReviewReason,
+    ) : SmsProcessResult
+
+    /**
+     * The message matches a rejected tombstone. It was skipped before parsing
+     * and its raw row was removed.
+     */
+    data class SkippedRejected(val rawSmsId: Long) : SmsProcessResult
 }

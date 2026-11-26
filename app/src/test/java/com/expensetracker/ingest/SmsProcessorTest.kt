@@ -33,6 +33,7 @@ class SmsProcessorTest {
     private lateinit var settings: SettingsRepository
     private val provider = FakeLlmParserProvider()
     private val profileEvents = RecordingProfileEventSink()
+    private val reviewEvents = RecordingReviewEventSink()
 
     @Before
     fun setUp() {
@@ -57,6 +58,9 @@ class SmsProcessorTest {
             settingsRepository = settings,
         )
         syncScheduler = RecordingSyncScheduler()
+        // T05 fixture persistence tests run below the review threshold; T06
+        // covers below/at/above routing in ReviewRoutingTest.
+        runBlocking { settings.setConfidenceThreshold(0.1) }
     }
 
     @After
@@ -122,7 +126,7 @@ class SmsProcessorTest {
     }
 
     @Test
-    fun parseFailureLeavesTheRawRowAndDoesNotRetry() = runBlocking {
+    fun parseFailureCreatesOneReviewItemAndDoesNotRetry() = runBlocking {
         val rawId = repository.insertRawSms(
             SmsTestSupport.rawDraft(
                 sender = "CIB",
@@ -135,17 +139,19 @@ class SmsProcessorTest {
         val first = processor.process(rawId)
         val second = processor.process(rawId)
 
-        assertTrue(first is SmsProcessResult.ParseFailed)
+        assertTrue(first is SmsProcessResult.QueuedForReview)
         assertEquals(
-            ParseFailureCode.UNKNOWN_TEMPLATE,
-            (first as SmsProcessResult.ParseFailed).failure?.code,
+            com.expensetracker.domain.model.ReviewReason.PARSE_FAILURE,
+            (first as SmsProcessResult.QueuedForReview).reason,
         )
-        assertTrue(second is SmsProcessResult.ParseFailed)
+        assertEquals(first.reviewItemId, (second as SmsProcessResult.QueuedForReview).reviewItemId)
         assertNotNull(repository.findRawSms(rawId))
         assertEquals(1, repository.rawSmsCount())
+        assertEquals(1, database.reviewDao().count())
         assertEquals(0, repository.transactionCount())
         assertEquals(0, repository.outboxCount(OutboxState.PENDING))
         assertEquals(0, syncScheduler.calls)
+        assertEquals(1, reviewEvents.parserFailures.size)
     }
 
     @Test
@@ -221,7 +227,15 @@ class SmsProcessorTest {
         categoryRepository = com.expensetracker.data.repository.CategoryRepository(
             database.categoryDao(),
         ),
+        reviewRepository = com.expensetracker.data.repository.ReviewRepository(
+            database.reviewDao(),
+        ),
+        rejectedMessageRepository = com.expensetracker.data.repository.RejectedMessageRepository(
+            database.rejectedMessageDao(),
+        ),
+        rawSmsDao = database.rawSmsDao(),
         profileEventSink = profileEvents,
+        reviewEventSink = reviewEvents,
     )
 
     private class RecordingProfileEventSink : com.expensetracker.domain.events.ProfileEventSink {
@@ -231,6 +245,19 @@ class SmsProcessorTest {
             event: com.expensetracker.domain.events.ProfileCreatedEvent,
         ) {
             events += event
+        }
+    }
+
+    private class RecordingReviewEventSink : ReviewEventSink {
+        val reviewAdded = mutableListOf<ReviewAddedEvent>()
+        val parserFailures = mutableListOf<ParserFailureEvent>()
+
+        override suspend fun onReviewAdded(event: ReviewAddedEvent) {
+            reviewAdded += event
+        }
+
+        override suspend fun onParserFailure(event: ParserFailureEvent) {
+            parserFailures += event
         }
     }
 
