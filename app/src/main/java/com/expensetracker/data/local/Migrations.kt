@@ -201,7 +201,7 @@ internal fun rebuildProfilesForBillingDates(db: SupportSQLiteDatabase, today: Lo
     )
 
     rows.forEach { row ->
-        val anchor: BillingAnchor? = if (row.type == "CREDIT") {
+        val anchor: BillingAnchor? = if (row.type == "CREDIT" && row.deletedAt == null) {
             BillingCycleCalculator.anchorFromLegacyDays(
                 closingDay = row.closingDay,
                 dueDay = row.dueDay,
@@ -248,7 +248,8 @@ internal fun rebuildProfilesForBillingDates(db: SupportSQLiteDatabase, today: Lo
     )
 }
 
-private fun createProfileGroups(db: SupportSQLiteDatabase) {    db.execSQL(
+private fun createProfileGroups(db: SupportSQLiteDatabase) {
+    db.execSQL(
         """
         CREATE TABLE IF NOT EXISTS `profile_groups` (
             `id` TEXT NOT NULL,
