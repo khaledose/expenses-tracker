@@ -44,6 +44,10 @@ bank, instrument suffix, category, parse confidence) and the outbox sync state.
 A user can correct those parsed fields; the raw SMS body is never shown in the
 correction dialog. The app never renders or logs raw SMS bodies.
 
+Profile groups, wallet sender overrides, and merchant aliases/default categories
+are local-only metadata. They never enter the sync payload. Merchant names come
+from parsed transactions, not from raw SMS bodies.
+
 ## Sync
 
 Only parsed transaction fields are uploaded to the user-configured sync API:

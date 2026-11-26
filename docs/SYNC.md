@@ -41,6 +41,12 @@ On each run the engine inserts PENDING rows (insert-or-ignore) for live
 categories and profiles that have no row yet. This bootstraps seeded rows and
 rows created before v3 without re-queuing already-synced entities.
 
+v6 keeps the wire contract unchanged: `profiles` are the wallet/card level, not
+the new top-level profile groups. Global sender IDs, wallet sender overrides,
+merchant rows, merchant aliases, and default categories stay local. Transactions
+continue to send the raw `merchant` string, so an alias edit does not rewrite
+already-synced rows or require a server change.
+
 ## Batch API
 
 The chosen contract is **three additive endpoints**, not one combined envelope:

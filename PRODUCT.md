@@ -28,12 +28,15 @@ the amount, the date, the profile/card, the category, and whether the row
 reached the sync API. They sometimes need to correct a parse or approve a
 low-confidence result.
 
-## Scope (v5)
+## Scope (v6)
 
-- Profiles for cash, debit, credit, prepaid, wallet, and unspecified cards;
-  transactions can be Unassigned.
+- Two-level Profiles: top-level Cash, bank, mobile-wallet, or other account;
+  child wallets/cards. Non-cash profiles own global sender IDs; a wallet can
+  override with one sender ID. Cash supports multiple wallets.
 - Automatic bank/card creation from recognized financial SMS, with a parser
   toggle and setup flags.
+- Merchant mappings created from transactions: raw name, display alias, and a
+  default category that applies to future automatic rows. Managed in Settings.
 - Review queue for low-confidence and failed parses; approve or reject.
 - Manual transaction entry.
 - Category management with icon/color.

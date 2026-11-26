@@ -364,3 +364,14 @@ End-to-end:
 - Offline transaction syncs after connectivity returns; no duplicates after retry.
 - App launches to the transaction feed with the bottom dock; the setup page remains reachable and usable.
 - Importing the same inbox twice creates no duplicate transactions.
+
+## v6 — Profiles and Merchants
+
+- Profiles are two-level: a Cash/bank/mobile-wallet/other group owns global
+  sender IDs; wallets/cards under it can override with one sender ID.
+- Merchants are local mappings auto-created from transaction writes, with a
+  display alias and default category.
+- Schema v4 adds `profile_groups`, `profile_sender_overrides`, `merchants`,
+  `profiles.groupId`, and `transactions.merchantId`.
+- Profile groups/senders and merchant mappings stay local; the existing sync
+  wire contract is unchanged.

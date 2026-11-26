@@ -118,3 +118,17 @@ Deliverable:
 Acceptance: build and unit tests pass; re-importing is idempotent; the four
 locked fixtures keep passing; the app launches to the feed and Settings remains
 reachable.
+
+## v6 — Profiles hierarchy and Merchants
+
+Deliverable:
+
+- Settings item renamed Profiles; two-level groups + wallets/cards, global sender
+  IDs, one wallet override, Cash multiple wallets.
+- Merchants settings surface with alias and default category; automatic merchant
+  creation on transaction writes and category precedence on future automatic
+  rows.
+- Schema v4 with migration/backfill and preserved CIB/HSBC fixtures.
+
+Acceptance: build/unit/connected/smoke pass; manual Profiles + Merchants E2E
+passes; see `docs/validation/v6-e2e.md`.

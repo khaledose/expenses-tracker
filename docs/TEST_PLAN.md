@@ -1,4 +1,21 @@
-# End-to-End Test Plan (Phase 7)
+# End-to-End Test Plan
+
+## v6 Profiles + Merchants
+
+1. Fresh install; Settings → Profiles shows Cash, CIB, and HSBC.
+2. Create a Mobile wallet profile with global sender `VODA`; add a wallet with
+   override sender `VODA-VIP`.
+3. Send a synthetic financial SMS from `VODA-VIP`; verify it lands on that wallet
+   and not on another profile.
+4. Open Settings → Merchants; edit the auto-created merchant alias and category.
+5. Send a second SMS from the same merchant; verify the feed shows the alias and
+   the merchant category automatically, while the first row keeps its original
+   category.
+6. Capture Profiles/Merchants in light, dark, and font scale 1.3; assert no raw
+   SMS body in logcat or sync and no crash.
+
+# Phase 7 E2E
+
 
 ## Prerequisites
 

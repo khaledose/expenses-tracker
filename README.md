@@ -27,6 +27,11 @@ leads to setup/settings.
   through the full local history, and a full-screen correction editor with
   Material date/time pickers. Older CIB/HSBC inbox messages can be imported from
   Settings on demand.
+- Settings → Profiles manages two levels: Cash/bank/mobile-wallet/other profiles
+  with global sender IDs, and their wallets/cards with an optional sender
+  override. Cash can hold multiple wallets.
+- Settings → Merchants manages the merchant mappings created from transactions:
+  a display alias and a default category used by future automatic rows.
 - Ships a complete light/dark Material 3 theme; the design contract is
   `DESIGN.md`.
 

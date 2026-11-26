@@ -497,3 +497,20 @@ ememberSaveable state inside AppShell: an index for
   `sub:<enum name>`, so renaming a destination is a state-restoration boundary.
   The rename is acceptable in this round because the destination id also changes
   in the product; no migration of a saved route is attempted.
+
+## v6 T01/T04 - Profiles, senders, and merchants
+
+- **`profiles` stays the wallet level.** Top-level groups live in
+  `profile_groups`; transactions keep `profileId` pointing at a wallet. This
+  preserves existing sync client ids and avoids a second transaction rewrite.
+- **Global senders stay in `bank_senders`; overrides use
+  `profile_sender_overrides`.** Every non-cash group gets an internal parser bank
+  when it first needs a sender. Uniqueness is enforced across both tables by the
+  management service because SQLite cannot express a cross-table unique index.
+- **Merchant identity is `normalizedMerchant`.** The raw name is kept for sync,
+  the alias is local display, and the default category applies only to future
+  automatic rows. Manual/review categories are explicit for that row and never
+  rewrite the mapping.
+- **Merchant rows and profile groups are local-only.** The sync wire contract
+  remains transactions/profiles(wallets)/categories. Sender IDs, overrides,
+  aliases, and merchant categories never cross the API.

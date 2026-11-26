@@ -1,15 +1,16 @@
 # Agent Working Agreement
 
-This repository is an Android app: bank-SMS expense ingestion with an on-device or remote LLM parser, local encrypted storage, profiles/categories/budgets, and an outbox-based sync engine. The current product round is v5; see `docs/REQUIREMENTS_V5_PLAN.md`.
+This repository is an Android app: bank-SMS expense ingestion with an on-device or remote LLM parser, local encrypted storage, two-level profiles/merchant mappings/categories/budgets, and an outbox-based sync engine. The current product round is v6; see `docs/REQUIREMENTS_V6_PROFILES_MERCHANTS.md`.
 
 Read these first:
 
-1. `PRODUCT.md` — product truth and v5 scope.
+1. `PRODUCT.md` — product truth and v6 scope.
 2. `DESIGN.md` — the Impeccable/Material 3 design system. Every UI change must align with it.
-3. `docs/REQUIREMENTS_V5_PLAN.md` — v5 review, decisions, tasks, and gates.
-4. `docs/IMPLEMENTATION_PLAN.md` — original product and technical decisions.
-5. `docs/PHASES.md` — phase boundaries and acceptance criteria.
-6. `docs/SAMPLES.md` — the four locked CIB/HSBC fixtures.
+3. `docs/REQUIREMENTS_V6_PROFILES_MERCHANTS.md` — v6 review, decisions, tasks, and gates.
+4. `docs/REQUIREMENTS_V5_PLAN.md` — v5 review, decisions, tasks, and gates.
+5. `docs/IMPLEMENTATION_PLAN.md` — original product and technical decisions.
+6. `docs/PHASES.md` — phase boundaries and acceptance criteria.
+7. `docs/SAMPLES.md` — the four locked CIB/HSBC fixtures.
 
 ## Environment
 

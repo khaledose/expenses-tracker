@@ -1,6 +1,7 @@
 # Requirements v6 — Profiles hierarchy and Merchants
 
-Status: **approved for execution**, 2026-11-26.
+Status: **implemented and validated**, 2026-11-26. Final evidence:
+`docs/validation/v6-e2e.md`.
 
 Baseline: `v5/integration` at the checkpoint commit containing the T09
 sender-picker work. Baseline gates on `emulator-5554`:
@@ -11,6 +12,16 @@ sender-picker work. Baseline gates on `emulator-5554`:
 | `scripts/test.ps1` | PASS |
 | `scripts/connected-test.ps1` | PASS (102 tests, 1 skipped: local model not downloaded) |
 | `scripts/emulator-smoke.ps1 -Task v6-baseline` | PASS |
+
+Final v6 integration gates:
+
+| Gate | Result |
+| --- | --- |
+| `scripts/build.ps1` | PASS |
+| unit tests | PASS |
+| connected tests on `emulator-5554` | PASS — 118 tests, 1 skipped, 0 failed |
+| `scripts/emulator-smoke.ps1 -Task v6-final` | PASS |
+| Profiles/Merchants manual E2E | PASS |
 
 ## 1. Locked product decisions
 
