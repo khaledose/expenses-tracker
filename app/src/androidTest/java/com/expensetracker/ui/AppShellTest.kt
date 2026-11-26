@@ -141,6 +141,55 @@ class AppShellTest {
     }
 
     @Test
+    fun banksProfilesDestinationUsesTheInjectedScreenAndBackReturnsToTheHub() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                AppShell(
+                    transactionsContent = { modifier, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_transactions"),
+                        ) { Text("Transactions") }
+                    },
+                    parserContent = { modifier, onBack ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag(SettingsDestination.PARSER.screenTag),
+                        ) {
+                            AppTopAppBar(
+                                title = SettingsDestination.PARSER.label,
+                                navigationIcon = { AppBackButton(onBack = onBack) },
+                            )
+                        }
+                    },
+                    banksProfilesContent = { modifier, onBack ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_banks_profiles"),
+                        ) {
+                            AppTopAppBar(
+                                title = SettingsDestination.BANKS_PROFILES.label,
+                                navigationIcon = { AppBackButton(onBack = onBack) },
+                            )
+                            Text("Banks & profiles")
+                        }
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.onNodeWithTag(SettingsDestination.BANKS_PROFILES.itemTag).performClick()
+        composeRule.onNodeWithTag("test_banks_profiles").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithTag("screen_settings_hub").assertIsDisplayed()
+    }
+
+    @Test
     fun selectedTabAndSettingsSubpageSurviveStateRestoration() {
         val restorationTester = StateRestorationTester(composeRule)
         restorationTester.setContent {

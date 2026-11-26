@@ -21,13 +21,17 @@ internal val TEST_NOW: Instant = Instant.parse("2026-11-25T10:00:00Z")
 internal fun seededInMemoryDatabase(
     now: Instant = TEST_NOW,
     seed: Boolean = true,
+    queryExecutor: java.util.concurrent.Executor? = null,
+    transactionExecutor: java.util.concurrent.Executor? = null,
 ): ExpensesDatabase {
-    val database = Room.inMemoryDatabaseBuilder(
+    val builder = Room.inMemoryDatabaseBuilder(
         RuntimeEnvironment.getApplication(),
         ExpensesDatabase::class.java,
     )
         .allowMainThreadQueries()
-        .build()
+    if (queryExecutor != null) builder.setQueryExecutor(queryExecutor)
+    if (transactionExecutor != null) builder.setTransactionExecutor(transactionExecutor)
+    val database = builder.build()
     if (seed) {
         DatabaseSeeder.seed(database.openHelper.writableDatabase, now.toEpochMilli())
     }

@@ -163,4 +163,8 @@ interface TransactionDao {
     /** Transaction ids currently assigned to a category; used for reassign re-queue. */
     @Query("SELECT id FROM transactions WHERE categoryId = :categoryId")
     suspend fun idsForCategory(categoryId: String): List<String>
+
+    /** Rows with no profile, shown as the Unassigned summary on Banks & profiles. */
+    @Query("SELECT COUNT(*) FROM transactions WHERE profileId IS NULL")
+    fun observeUnassignedProfileCount(): Flow<Int>
 }

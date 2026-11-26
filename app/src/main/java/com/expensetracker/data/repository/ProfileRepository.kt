@@ -122,6 +122,17 @@ class ProfileRepository(
         true
     }
 
+    /**
+     * Inserts a user-created profile and queues it for sync. Uniqueness and
+     * needs-setup derivation are owned by
+     * [com.expensetracker.data.repository.ProfileManagementService].
+     */
+    suspend fun insert(profile: Profile): Boolean = database.withTransaction {
+        profileDao.insert(profile.toEntity())
+        syncOutboxWriter.enqueueProfile(profile.id, profile.updatedAt)
+        true
+    }
+
     suspend fun setNeedsSetup(
         id: String,
         needsSetup: Boolean,

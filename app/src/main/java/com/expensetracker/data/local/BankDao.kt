@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -50,8 +51,20 @@ interface BankDao {
     @Query("SELECT * FROM bank_senders WHERE bankId = :bankId ORDER BY sender ASC")
     suspend fun sendersFor(bankId: String): List<BankSenderEntity>
 
+    /** Observed so the Banks & profiles list refreshes when an ID is added or removed. */
+    @Query("SELECT * FROM bank_senders ORDER BY sender ASC")
+    fun observeSenders(): Flow<List<BankSenderEntity>>
+
     @Query("SELECT * FROM bank_senders WHERE normalizedSender = :normalizedSender LIMIT 1")
     suspend fun findSender(normalizedSender: String): BankSenderEntity?
+
+    @Query(
+        "DELETE FROM bank_senders WHERE bankId = :bankId AND normalizedSender = :normalizedSender",
+    )
+    suspend fun removeSender(bankId: String, normalizedSender: String): Int
+
+    @Query("DELETE FROM bank_senders WHERE bankId = :bankId")
+    suspend fun deleteSendersForBank(bankId: String): Int
 
     /** Raw sender ids for inbox narrowing (seeded and auto-created banks). */
     @Query("SELECT sender FROM bank_senders ORDER BY sender ASC")
@@ -67,4 +80,8 @@ interface BankDao {
 
     @Query("SELECT COUNT(*) FROM banks WHERE deletedAt IS NULL")
     suspend fun count(): Int
+
+    /** Soft-delete tombstone; sender IDs are removed by the management service. */
+    @Query("UPDATE banks SET deletedAt = :deletedAt, updatedAt = :now WHERE id = :id")
+    suspend fun softDelete(id: String, deletedAt: Instant, now: Instant): Int
 }
