@@ -27,9 +27,12 @@ import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.PlaceholderScreen
 
 /**
- * The eight destinations behind Settings. Labels are sentence case to match the
- * rest of the app; each carries its own stable interaction and screen tag.
- * Every destination is a real subpage as of T16.
+ * The nine destinations behind Settings, in display order. Labels are sentence
+ * case to match the rest of the app; each carries its own stable interaction and
+ * screen tag. Every destination is a real subpage.
+ *
+ * Profiles and Merchants are siblings: a Profile is a cash/bank/wallet group
+ * with its cards, while a Merchant is a transaction-derived payee alias.
  */
 enum class SettingsDestination(
     val label: String,
@@ -61,17 +64,23 @@ enum class SettingsDestination(
         itemTag = "settings_item_processing_status",
         screenTag = "screen_processing_status",
     ),
+    PROFILES(
+        label = "Profiles",
+        supporting = "Cash, banks, mobile wallets, and their cards/wallets.",
+        itemTag = "settings_item_profiles",
+        screenTag = "screen_profiles",
+    ),
+    MERCHANTS(
+        label = "Merchants",
+        supporting = "Aliases and default categories for merchants.",
+        itemTag = "settings_item_merchants",
+        screenTag = "screen_merchants",
+    ),
     CATEGORIES(
         label = "Categories",
         supporting = "Names, icons, and colors for spending.",
         itemTag = "settings_item_categories",
         screenTag = "screen_categories",
-    ),
-    BANKS_PROFILES(
-        label = "Banks & profiles",
-        supporting = "Sender IDs, cards, accounts, and cash.",
-        itemTag = "settings_item_banks_profiles",
-        screenTag = "screen_banks_profiles",
     ),
     NOTIFICATIONS(
         label = "Notifications",

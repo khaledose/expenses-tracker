@@ -385,13 +385,49 @@ cards; never use arbitrary shadows for decoration.
 - Ended fixed budgets remain visible with an "Ended" label and no active
   progress animation.
 
-### Banks & Profiles and Categories
+### Profiles, Merchants, and Categories
 
-- Settings subpages with grouped flat lists and dividers.
+Three Settings subpages built from grouped flat lists and inset dividers.
+
+**Profiles.** A durable two-level list, never a flat wallet list:
+
+- Level 1 is the profile group: Cash, a bank, a mobile wallet, or Other. Its
+  header row shows the group name, type, global sender IDs (or "No sender IDs"),
+  wallet count, and auto-created/needs-setup badges. Tapping it opens the group
+  editor; a trailing add action adds a wallet to that group.
+- Level 2 rows are the wallets/cards inside the group. Each shows the wallet
+  name, type, masked last-4, credit closing/due days, setup state, and an
+  `Override · <sender>` line when a wallet override exists.
+- Non-Cash groups own one or more global sender IDs; uniqueness is enforced
+  across every group and wallet override. A wallet may hold at most one sender
+  override, chosen with radio-style single selection in the inbox picker, and
+  that override wins over the group's global senders.
+- Cash is seeded, type-locked, and sender-less. It supports multiple wallets,
+  keeps at least one, and its seeded wallet cannot be deleted.
+- Order is Cash, banks, mobile wallets, Other. Unassigned is a summary row, not
+  a profile. Badges stay textual plus color, never color alone.
+- Deletion explains its destination: wallets block group deletion until the
+  group is empty, deleting a wallet moves its transactions to Unassigned, and
+  merge is offered only between wallets in the same group.
+
+**Merchants.** A searchable flat list of transaction-derived payees:
+
+- Row primary text is the alias when one exists, otherwise the merchant name.
+  The supporting line is the mapped category and live transaction count; a small
+  `Raw: <name>` line appears only when an alias differs from the raw name.
+- Tapping a row opens a Material dialog with a read-only name, an optional alias
+  (blank clears it), and `CategoryPicker`. The category mapping applies to
+  future automatic rows; editing one transaction never rewrites the merchant.
+- There is no delete action in this round. Merchant names, aliases, and category
+  mappings stay local; the list never reads or shows raw SMS text.
+- The empty state explains that merchants appear automatically from
+  transactions.
+
+**Shared rules.**
+
 - Auto-created or needs-setup entries carry a tertiary badge and a short
   supporting line. Do not use a warning icon as the only signal.
-- Profile rows show type, bank, last4 (masked), and setup state. Category rows
-  show icon/color, name, and usage count.
+- Category rows show icon/color, name, and usage count.
 - Category choices reuse `CategoryPicker` (swatch + name, optional explicit
   "None"); the authored icon/color palette lives in `CategoryVisuals`.
 - Destructive actions require a confirmation dialog and explain where
@@ -399,8 +435,10 @@ cards; never use arbitrary shadows for decoration.
 
 ### Settings hub
 
-- Top app bar "Settings"; a flat list of the eight destinations with a short
-  supporting line and chevron. No nested cards.
+- Top app bar "Settings"; a flat list of the nine destinations with a short
+  supporting line and chevron. No nested cards. Order: SMS access, Parser, Sync
+  server, Processing & sync status, Profiles, Merchants, Categories,
+  Notifications, Data management.
 - Subpages use a top app bar with the destination name and a back icon.
 - Subpages share `SettingsSubpage` (top app bar + back + one scroll column) and
   `SettingsSection` (titleSmall heading, at most one supporting line, 12 dp

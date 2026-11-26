@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.expensetracker.ui.components.AppBackButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.settings.SettingsDestination
@@ -108,7 +109,7 @@ class AppShellTest {
         composeRule.onNodeWithTag("nav_settings").performClick()
 
         SettingsDestination.entries.forEach { destination ->
-            composeRule.onNodeWithTag(destination.itemTag).performClick()
+            composeRule.onNodeWithTag(destination.itemTag).performScrollTo().performClick()
             composeRule.onNodeWithTag(destination.screenTag).assertIsDisplayed()
 
             composeRule.onNodeWithContentDescription("Back").performClick()
@@ -120,7 +121,7 @@ class AppShellTest {
     fun systemBackReturnsToTheHubThenToTheStartTab() {
         setShell()
         composeRule.onNodeWithTag("nav_settings").performClick()
-        composeRule.onNodeWithTag(SettingsDestination.CATEGORIES.itemTag).performClick()
+        composeRule.onNodeWithTag(SettingsDestination.CATEGORIES.itemTag).performScrollTo().performClick()
         composeRule.onNodeWithTag("screen_categories").assertIsDisplayed()
 
         pressSystemBack()
@@ -134,7 +135,9 @@ class AppShellTest {
     fun reselectingSettingsReturnsToTheHub() {
         setShell()
         composeRule.onNodeWithTag("nav_settings").performClick()
-        composeRule.onNodeWithTag(SettingsDestination.NOTIFICATIONS.itemTag).performClick()
+        composeRule.onNodeWithTag(SettingsDestination.NOTIFICATIONS.itemTag)
+            .performScrollTo()
+            .performClick()
         composeRule.onNodeWithTag("screen_notifications").assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_settings").performClick()
@@ -199,7 +202,28 @@ class AppShellTest {
     }
 
     @Test
-    fun banksProfilesDestinationUsesTheInjectedScreenAndBackReturnsToTheHub() {
+    fun settingsHubListsNineDestinationsIncludingProfilesAndMerchants() {
+        setShell()
+        composeRule.onNodeWithTag("nav_settings").performClick()
+
+        composeRule.onAllNodes(
+            hasClickAction() and hasAnyAncestor(hasTestTag("screen_settings_hub")),
+        ).assertCountEquals(9)
+
+        // The four setup surfaces, then Profiles and Merchants before the
+        // remaining reference lists.
+        composeRule.onNodeWithTag(SettingsDestination.PROFILES.itemTag).assertExists()
+        composeRule.onNodeWithTag(SettingsDestination.MERCHANTS.itemTag).assertExists()
+        composeRule.onNodeWithTag(SettingsDestination.PROFILES.itemTag)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(SettingsDestination.MERCHANTS.itemTag)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun profilesAndMerchantsUseTheirInjectedScreensAndBackReturnsToTheHub() {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
@@ -210,41 +234,45 @@ class AppShellTest {
                                 .testTag("test_transactions"),
                         ) { Text("Transactions") }
                     },
-                    parserContent = { modifier, onBack ->
-                        Column(
-                            modifier = modifier
-                                .fillMaxSize()
-                                .testTag(SettingsDestination.PARSER.screenTag),
-                        ) {
-                            AppTopAppBar(
-                                title = SettingsDestination.PARSER.label,
-                                navigationIcon = { AppBackButton(onBack = onBack) },
-                            )
-                        }
+                    parserContent = { _, _ -> },
+                    profilesContent = { modifier, onBack ->
+                        TaggedSubpage(
+                            "test_profiles",
+                            SettingsDestination.PROFILES.label,
+                            modifier,
+                            onBack,
+                        )
                     },
-                    banksProfilesContent = { modifier, onBack ->
-                        Column(
-                            modifier = modifier
-                                .fillMaxSize()
-                                .testTag("test_banks_profiles"),
-                        ) {
-                            AppTopAppBar(
-                                title = SettingsDestination.BANKS_PROFILES.label,
-                                navigationIcon = { AppBackButton(onBack = onBack) },
-                            )
-                            Text("Banks & profiles")
-                        }
+                    merchantsContent = { modifier, onBack ->
+                        TaggedSubpage(
+                            "test_merchants",
+                            SettingsDestination.MERCHANTS.label,
+                            modifier,
+                            onBack,
+                        )
                     },
                 )
             }
         }
 
         composeRule.onNodeWithTag("nav_settings").performClick()
-        composeRule.onNodeWithTag(SettingsDestination.BANKS_PROFILES.itemTag).performClick()
-        composeRule.onNodeWithTag("test_banks_profiles").assertIsDisplayed()
 
+        composeRule.onNodeWithTag(SettingsDestination.PROFILES.itemTag)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("test_profiles").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithTag("screen_settings_hub").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(SettingsDestination.MERCHANTS.itemTag)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("test_merchants").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithTag("screen_settings_hub").assertIsDisplayed()
+
+        pressSystemBack()
+        composeRule.onNodeWithTag("test_transactions").assertIsDisplayed()
     }
 
     @Test
@@ -278,7 +306,7 @@ class AppShellTest {
         }
 
         composeRule.onNodeWithTag("nav_settings").performClick()
-        composeRule.onNodeWithTag(SettingsDestination.CATEGORIES.itemTag).performClick()
+        composeRule.onNodeWithTag(SettingsDestination.CATEGORIES.itemTag).performScrollTo().performClick()
         composeRule.onNodeWithTag("test_categories").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Back").performClick()
@@ -332,7 +360,7 @@ class AppShellTest {
             SettingsDestination.DATA_MANAGEMENT to "test_data_slot",
         )
         slots.forEach { (destination, tag) ->
-            composeRule.onNodeWithTag(destination.itemTag).performClick()
+            composeRule.onNodeWithTag(destination.itemTag).performScrollTo().performClick()
             composeRule.onNodeWithTag(tag).assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Back").performClick()
             composeRule.onNodeWithTag("screen_settings_hub").assertIsDisplayed()
@@ -376,10 +404,16 @@ class AppShellTest {
         composeRule.onNodeWithTag("screen_budgets").assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_settings").performClick()
-        composeRule.onNodeWithTag(SettingsDestination.CATEGORIES.itemTag).performClick()
+        composeRule.onNodeWithTag(SettingsDestination.CATEGORIES.itemTag).performScrollTo().performClick()
         composeRule.onNodeWithTag("screen_categories").assertIsDisplayed()
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag("screen_categories").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithTag(SettingsDestination.MERCHANTS.itemTag).performScrollTo().performClick()
+        composeRule.onNodeWithTag(SettingsDestination.MERCHANTS.screenTag).assertIsDisplayed()
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag(SettingsDestination.MERCHANTS.screenTag).assertIsDisplayed()
     }
 }
 

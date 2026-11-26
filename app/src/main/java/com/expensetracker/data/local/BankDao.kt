@@ -51,7 +51,7 @@ interface BankDao {
     @Query("SELECT * FROM bank_senders WHERE bankId = :bankId ORDER BY sender ASC")
     suspend fun sendersFor(bankId: String): List<BankSenderEntity>
 
-    /** Observed so the Banks & profiles list refreshes when an ID is added or removed. */
+    /** Observed so the Profiles list refreshes when an ID is added or removed. */
     @Query("SELECT * FROM bank_senders ORDER BY sender ASC")
     fun observeSenders(): Flow<List<BankSenderEntity>>
 
