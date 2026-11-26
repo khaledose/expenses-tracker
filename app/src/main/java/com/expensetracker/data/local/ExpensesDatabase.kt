@@ -53,6 +53,8 @@ abstract class ExpensesDatabase : RoomDatabase() {
 
     abstract fun merchantDao(): MerchantDao
 
+    abstract fun dashboardDao(): DashboardDao
+
     companion object {
         const val DATABASE_NAME: String = "expenses.db"
     }
