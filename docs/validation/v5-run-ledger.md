@@ -8,12 +8,12 @@ A fresh orchestrator session must read this file before resuming.
 | T00 Baseline + harness | `master` / `v5-baseline` | `D:\Projects\expenses-tracker` | `0d79d4e` | merged | build/test/connected PASS | orchestrator | 0 |
 | T01 Core schema v2 | `v5/T01-schema` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T01-schema` | `0d79d4e` | running | — | — | 0 |
 | T02 Core repositories | `v5/T02-repositories` | absorbed into T01 | `0d79d4e` | closed | — | — | 0 |
-| T03 Settings v2 | `v5/T03-settings` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T03-settings` | `0d79d4e` | running | — | — | 0 |
+| T03 Settings v2 | `v5/T03-settings` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T03-settings` | `0d79d4e` | merged | build/test/connected/smoke PASS | orchestrator | 0 |
 | T04 Outbox/sync v2 | `v5/T04-sync` | TBD | `v5/integration` | queued | — | — | 0 |
 | T05 Ingestion v2 | `v5/T05-ingestion` | TBD | `v5/integration` | queued | — | — | 0 |
 | T06 Review queue | `v5/T06-review` | TBD | `v5/integration` | queued | — | — | 0 |
-| T07 App shell | `v5/T07-shell` | TBD | `v5/integration` | queued | — | — | 0 |
-| T08 Notifications | `v5/T08-notifications` | TBD | `v5/integration` | queued | — | — | 0 |
+| T07 App shell | `v5/T07-shell` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T07-shell` | `1ff4d25` | running | — | — | 0 |
+| T08 Notifications | `v5/T08-notifications` | `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T08-notifications` | `1ff4d25` | running | — | — | 0 |
 | T09 Banks & profiles | `v5/T09-profiles` | TBD | `v5/integration` | queued | — | — | 0 |
 | T10 Categories | `v5/T10-categories` | TBD | `v5/integration` | queued | — | — | 0 |
 | T11 Feed v2 | `v5/T11-feed` | TBD | `v5/integration` | queued | — | — | 0 |
