@@ -92,4 +92,7 @@ object DatabaseModule {
 
     @Provides
     fun provideMerchantDao(database: ExpensesDatabase): MerchantDao = database.merchantDao()
+
+    @Provides
+    fun provideDashboardDao(database: ExpensesDatabase): DashboardDao = database.dashboardDao()
 }
