@@ -11,33 +11,49 @@ object ProfilesText {
     const val TITLE: String = "Profiles"
     const val ADD_PROFILE: String = "Add profile"
     const val ADD_WALLET: String = "Add wallet"
-    const val SUPPORT: String =
-        "Cash, banks, and mobile wallets. Sender IDs route bank SMS to a profile."
+    const val EDIT_PROFILE: String = "Edit profile"
+    const val EDIT_WALLET: String = "Edit wallet"
+    const val EDIT: String = "Edit"
     const val AUTO_CREATED: String = "Auto-created"
     const val NEEDS_SETUP: String = "Needs setup"
     const val UNASSIGNED: String = "Unassigned"
+    const val NO_PROFILES_TITLE: String = "No profiles yet"
     const val NO_PROFILES: String =
-        "No profiles yet. Create a profile to group the cards and wallets you use."
-    const val NO_SENDERS: String = "No sender IDs"
-    const val CASH_LOCKED: String = "Cash is built in. Only its name can be changed."
+        "Create a profile to group the cards and wallets you use."
+    const val NO_WALLETS: String =
+        "No wallets yet. Use + to add the first card or wallet."
+    const val NO_SENDER: String = "No sender ID"
+    const val NOT_USED_FOR_CASH: String = "Not used for Cash"
+    const val CASH_LOCKED: String = "Cash is built in. Its type cannot be changed."
+    const val CASH_WALLET_LOCKED: String = "Cash wallets are always Cash."
+
+    // Detail value rows, in the fixed order the surface uses.
+    const val PROFILE_NAME_LABEL: String = "Profile name"
+    const val PROFILE_TYPE_LABEL: String = "Type"
+    const val SENDER_ID_LABEL: String = "Sender ID"
+    const val SENDER_SUPPORT: String =
+        "One sender ID per profile. It must be unique across profiles and wallet overrides."
+
     const val GROUP_NAME_LABEL: String = "Profile name"
     const val GROUP_TYPE_LABEL: String = "Type"
     const val WALLET_NAME_LABEL: String = "Wallet name"
     const val WALLET_TYPE_LABEL: String = "Type"
+    const val WALLET_TYPE_SUPPORT: String = "Filtered by the profile this wallet belongs to."
     const val PROFILE_LAST4_LABEL: String = "Last 4 digits"
+    const val PROFILE_LAST4_SUPPORT: String = "Optional. Four digits, shown as •••• 1234."
     const val CLOSING_DATE_LABEL: String = "Closing date"
     const val DUE_DATE_LABEL: String = "Due date"
+    const val BILLING_SECTION: String = "Billing dates"
+    const val BILLING_SUPPORT: String =
+        "Set both dates. The statement repeats monthly from this anchor."
     const val CHOOSE_DATE: String = "Choose a date"
     const val NOT_SET: String = "Not set"
     const val SENDER_INPUT_LABEL: String = "Add a sender ID"
     const val ADD_SENDER: String = "Add"
     const val CHOOSE_FROM_INBOX: String = "Choose from inbox"
-    const val SENDERS_SECTION: String = "SMS sender IDs"
-    const val SENDERS_SUPPORT: String =
-        "Matched to this profile; unique across profiles and wallet overrides."
     const val OVERRIDE_SECTION: String = "Sender override"
     const val OVERRIDE_SUPPORT: String =
-        "Optional. This wallet's sender wins over the profile's sender IDs."
+        "Optional. This wallet's sender wins over the profile's sender ID."
     const val OVERRIDE_INPUT_LABEL: String = "Add an override sender"
     const val REMOVE: String = "Remove"
     const val SAVE: String = "Save changes"
@@ -50,7 +66,7 @@ object ProfilesText {
     const val MERGE: String = "Merge"
     const val DELETE_PROFILE_TITLE: String = "Delete this profile?"
     const val DELETE_PROFILE_MESSAGE: String =
-        "This removes the profile and stops routing its sender IDs. " +
+        "This removes the profile and stops routing its sender ID. " +
             "Delete or move its wallets first."
     const val DELETE_WALLET_TITLE: String = "Delete this wallet?"
     const val DELETE_WALLET_MESSAGE: String =
@@ -59,8 +75,6 @@ object ProfilesText {
     const val MERGE_TITLE: String = "Merge this wallet?"
     const val NO_MERGE_TARGETS: String =
         "Add another wallet to this profile first, then merge into it."
-    const val PROTECTED_CASH: String =
-        "The built-in Cash wallet cannot be deleted. Rename it instead."
 
     // Inbox sender picker. The copy intentionally says only sender IDs and
     // dates are read, because the scan never projects the SMS body column.
@@ -102,8 +116,16 @@ object ProfilesText {
         else -> "$count wallets"
     }
 
+    fun walletsHeading(count: Int): String = "Wallets · $count"
+
+    fun transactionCountLabel(count: Int): String = when (count) {
+        0 -> "No transactions"
+        1 -> "1 transaction"
+        else -> "$count transactions"
+    }
+
     fun pickerAddLabel(count: Int): String = when (count) {
-        0 -> "Add senders"
+        0 -> "Add sender"
         1 -> "Add 1 sender"
         else -> "Add $count senders"
     }
