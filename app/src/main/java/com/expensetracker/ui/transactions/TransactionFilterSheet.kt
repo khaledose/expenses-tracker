@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -228,30 +229,10 @@ internal fun TransactionFilterSheetContent(
                 )
             }
 
-            // T14 hook: hidden until billing windows exist, so this task never
-            // guesses at closing-day math.
-            if (state.availableInvoicePeriods.isNotEmpty()) {
-                SectionHeader(
-                    title = TransactionsText.INVOICE_SECTION,
-                    supporting = TransactionsText.INVOICE_SECTION_SUPPORTING,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    state.availableInvoicePeriods.forEach { period ->
-                        FilterChip(
-                            selected = state.filter.invoicePeriod == period,
-                            onClick = { actions.selectInvoicePeriod(period) },
-                            label = { Text(period.label) },
-                            modifier = Modifier.testTag(
-                                "filter_invoice_${period.profileId}_${period.from}",
-                            ),
-                        )
-                    }
-                }
-            }
+            // T14: invoice windows are concrete dates supplied by the billing
+            // module. With no window, the section explains why in one line
+            // instead of disappearing silently.
+            InvoicePeriodSection(state = state, actions = actions)
 
             Row(
                 modifier = Modifier
@@ -274,6 +255,115 @@ internal fun TransactionFilterSheetContent(
                 }
             }
         }
+}
+
+/**
+ * T14 invoice section: two chips at most (current and previous cycle), or one
+ * short explanation when the selected profile cannot have an invoice window.
+ * The setup row is the only path that adds an action, and it goes to the
+ * profile editor rather than asking the user to find it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InvoicePeriodSection(
+    state: TransactionsUiState,
+    actions: TransactionsActions,
+) {
+    val hint = state.invoiceFilterHint
+    if (state.availableInvoicePeriods.isEmpty() && hint == null) return
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("invoice_filter_section"),
+    ) {
+        SectionHeader(
+            title = TransactionsText.INVOICE_SECTION,
+            supporting = if (state.availableInvoicePeriods.isNotEmpty()) {
+                TransactionsText.INVOICE_SECTION_SUPPORTING
+            } else {
+                null
+            },
+        )
+
+        if (state.availableInvoicePeriods.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.availableInvoicePeriods.forEach { period ->
+                    FilterChip(
+                        selected = state.filter.invoicePeriod == period,
+                        onClick = { actions.selectInvoicePeriod(period) },
+                        label = { Text(period.label) },
+                        modifier = Modifier.testTag(
+                            "filter_invoice_${period.profileId}_${period.from}",
+                        ),
+                    )
+                }
+            }
+            val dueDate = (
+                state.filter.invoicePeriod ?: state.availableInvoicePeriods.firstOrNull()
+                )?.dueDate
+            if (dueDate != null) {
+                Text(
+                    text = TransactionsText.invoiceDueLabel(dueDate),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .testTag("invoice_filter_due"),
+                )
+            }
+        } else {
+            when (hint) {
+                InvoiceFilterHint.SelectCreditProfile -> InvoiceHintText(
+                    text = TransactionsText.INVOICE_SELECT_PROFILE,
+                    tag = "invoice_hint_all_profiles",
+                )
+
+                InvoiceFilterHint.Unassigned -> InvoiceHintText(
+                    text = TransactionsText.INVOICE_UNASSIGNED,
+                    tag = "invoice_hint_unassigned",
+                )
+
+                is InvoiceFilterHint.NotCredit -> InvoiceHintText(
+                    text = TransactionsText.invoiceNotCredit(hint.profileName),
+                    tag = "invoice_hint_not_credit",
+                )
+
+                is InvoiceFilterHint.SetupRequired -> {
+                    Text(
+                        text = TransactionsText.invoiceSetupMessage(hint.profileName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.testTag("invoice_setup_prompt"),
+                    )
+                    TextButton(
+                        onClick = { actions.openBillingSetup(hint.profileId) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("invoice_setup_action"),
+                    ) {
+                        Text(TransactionsText.SET_BILLING_DAYS)
+                    }
+                }
+
+                null -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun InvoiceHintText(text: String, tag: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(tag),
+    )
 }
 
 private fun presetLabel(preset: DateRangePreset): String = when (preset) {

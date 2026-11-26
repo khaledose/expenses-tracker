@@ -2,12 +2,15 @@ package com.expensetracker.ui.transactions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.expensetracker.data.repository.InvoiceProfile
+import com.expensetracker.data.repository.InvoiceRepository
 import com.expensetracker.data.repository.ReviewQueueStore
 import com.expensetracker.data.repository.TransactionEditor
 import com.expensetracker.data.repository.TransactionFeedStore
 import com.expensetracker.data.repository.TransactionFilterOptionsStore
 import com.expensetracker.data.sync.SyncScheduler
 import com.expensetracker.di.IoDispatcher
+import com.expensetracker.domain.billing.BillingClock
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.InvoicePeriod
@@ -47,6 +50,8 @@ import kotlinx.coroutines.withContext
 class TransactionsViewModel @Inject constructor(
     private val feedStore: TransactionFeedStore,
     private val filterOptionsStore: TransactionFilterOptionsStore,
+    private val invoiceRepository: InvoiceRepository,
+    private val billingClock: BillingClock,
     private val reviewQueueStore: ReviewQueueStore,
     private val editor: TransactionEditor,
     private val syncScheduler: SyncScheduler,
@@ -69,6 +74,9 @@ class TransactionsViewModel @Inject constructor(
     val uiState: StateFlow<TransactionsUiState> = _uiState.asStateFlow()
 
     private val query = MutableStateFlow(FeedQuery(TransactionFilter.ALL, PAGE_SIZE))
+
+    /** Live profiles for invoice availability; no Room access in the ViewModel. */
+    private var invoiceProfiles: List<InvoiceProfile> = emptyList()
 
     private var noticeSequence: Long = 0L
 
@@ -116,6 +124,17 @@ class TransactionsViewModel @Inject constructor(
                 }
         }
         viewModelScope.launch {
+            // The invoice section is advisory; a profile read failure hides the
+            // chips rather than breaking the feed.
+            invoiceRepository.observeProfiles()
+                .flowOn(ioDispatcher)
+                .catch { emit(emptyList()) }
+                .collect { profiles ->
+                    invoiceProfiles = profiles
+                    refreshInvoiceState()
+                }
+        }
+        viewModelScope.launch {
             // The banner is advisory, so a failed count must never blank the
             // feed or show a stale number: it falls back to zero.
             reviewQueueStore.observeCount()
@@ -125,6 +144,7 @@ class TransactionsViewModel @Inject constructor(
                     _uiState.update { it.copy(pendingReviewCount = count.coerceAtLeast(0)) }
                 }
         }
+        refreshInvoiceState()
     }
 
     fun loadMore() {
@@ -155,9 +175,16 @@ class TransactionsViewModel @Inject constructor(
     /**
      * T14 entry point. Passing null clears the invoice window and returns to
      * the plain date range; T11 never computes the window itself.
+     *
+     * A window is only accepted for the profile that produced it, so a stale
+     * callback cannot silently apply another card's statement to this feed.
      */
     fun selectInvoicePeriod(period: InvoicePeriod?) {
         val current = _uiState.value.filter
+        if (period != null) {
+            val selectedProfileId = (current.profile as? ProfileFilter.Selected)?.profileId
+            if (period.profileId != selectedProfileId) return
+        }
         val next = if (period == null) {
             current.withoutInvoicePeriod()
         } else {
@@ -268,6 +295,26 @@ class TransactionsViewModel @Inject constructor(
             )
         }
         query.value = FeedQuery(filter, PAGE_SIZE)
+        refreshInvoiceState()
+    }
+
+    /**
+     * Recomputes the invoice section for the current profile selection and
+     * today's bank-local date. Cheap and side-effect free: it only reads the
+     * already-collected profile list.
+     */
+    private fun refreshInvoiceState() {
+        val availability = InvoiceFilterResolver.resolve(
+            profileFilter = _uiState.value.filter.profile,
+            profiles = invoiceProfiles,
+            today = billingClock.today(),
+        )
+        _uiState.update {
+            it.copy(
+                availableInvoicePeriods = availability.periods,
+                invoiceFilterHint = availability.hint,
+            )
+        }
     }
 
     private fun publishNotice(message: String, isError: Boolean = false) {

@@ -63,7 +63,11 @@ object TransactionsText {
     const val CATEGORY_SECTION = "Category"
     const val PERIOD_SECTION = "Period"
     const val INVOICE_SECTION = "Invoice period"
-    const val INVOICE_SECTION_SUPPORTING = "Available after a credit profile has billing days."
+    const val INVOICE_SECTION_SUPPORTING = "Current and previous statement cycles."
+    const val INVOICE_SELECT_PROFILE =
+        "Choose one credit card to filter by its statement cycle."
+    const val INVOICE_UNASSIGNED = "Unassigned transactions have no invoice cycle."
+    const val SET_BILLING_DAYS = "Set billing days"
     const val FILTER_ACTION = "Filters"
     const val FILTER_ACTION_ACTIVE = "Filters, active"
     const val SYNC_NOW = "Sync now"
@@ -237,6 +241,15 @@ object TransactionsText {
     fun bankChipLabel(bankId: String): String = "$BANK_SECTION: $bankId"
 
     fun invoiceChipLabel(label: String): String = "$INVOICE_SECTION: $label"
+
+    fun invoiceNotCredit(profileName: String): String =
+        "$profileName is not a credit card. Invoice periods are for credit cards only."
+
+    fun invoiceSetupMessage(profileName: String): String =
+        "$profileName needs closing and due days before invoice periods can be shown."
+
+    /** Supporting line under the invoice chips, e.g. "Due 15 Dec 2026". */
+    fun invoiceDueLabel(dueDate: LocalDate): String = "Due ${dueDate.format(DATE_LONG)}"
 
     /** Date group header: Today, Yesterday, or "25 November 2026". */
     fun headerLabel(date: LocalDate, today: LocalDate): String = when (date) {

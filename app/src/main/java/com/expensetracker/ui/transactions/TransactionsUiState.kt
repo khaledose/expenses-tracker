@@ -33,10 +33,12 @@ data class TransactionsUiState(
     /** Pending review items; drives the Needs Review banner. */
     val pendingReviewCount: Int = 0,
     /**
-     * T14 hook. The billing module will populate invoice windows once a credit
-     * profile has closing/due days; until then the sheet hides the section.
+     * T14 hook. The billing module populates invoice windows once a credit
+     * profile has closing/due days; until then the sheet shows [invoiceFilterHint].
      */
     val availableInvoicePeriods: List<InvoicePeriod> = emptyList(),
+    /** Why invoice chips are absent: all profiles, non-credit, or setup needed. */
+    val invoiceFilterHint: InvoiceFilterHint? = null,
     val syncBusy: Boolean = false,
     val savingEdit: Boolean = false,
     val notice: TransactionsNotice? = null,

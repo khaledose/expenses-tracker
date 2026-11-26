@@ -339,6 +339,12 @@ cards; never use arbitrary shadows for decoration.
   the status that needs attention (Pending, Blocked, Review). Synced shows no
   status.
 - Filters open in a modal bottom sheet, not permanently on screen.
+- Invoice period: only offered when exactly one credit profile is selected and
+  that profile has closing and due days. Show the current and previous
+  statement-cycle chips plus the selected cycle's due date. For all profiles,
+  Unassigned, non-credit profiles, or missing days, keep the section to one
+  short explanation; missing days also get one "Set billing days" action that
+  opens that profile's editor.
 - Pagination loads the next page automatically; keep a fallback load-more button.
 
 ### Transaction editor
