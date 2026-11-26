@@ -9,6 +9,10 @@ Expenses Tracker processes bank transaction messages locally on the device.
 - If the user chooses **Import existing messages**, the app reads the SMS inbox
   to find earlier messages from those same two senders. Every other sender is
   skipped while scanning and is never stored, parsed, or uploaded.
+- If the user chooses **Choose from inbox** in a bank editor, the app lists
+  sender IDs, message counts, and message dates from the inbox. That scan never
+  requests the message body column, so it does not read, show, store, log, or
+  transmit message text.
 - Messages from other senders, OTPs, balance-only alerts, and marketing are
   ignored before storage.
 

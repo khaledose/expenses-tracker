@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -21,6 +22,7 @@ import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,6 +110,7 @@ class ProfilesScreenTest {
         unassignedCount: Int = 3,
         profileForm: ProfileFormState? = null,
         bankForm: BankFormState? = null,
+        senderPicker: SenderPickerState? = null,
     ) = ProfilesUiState(
         loading = false,
         groups = ProfileRows.build(banks, profiles, senders),
@@ -117,6 +120,7 @@ class ProfilesScreenTest {
         unassignedCount = unassignedCount,
         profileForm = profileForm,
         bankForm = bankForm,
+        senderPicker = senderPicker,
     )
 
     private fun setContent(initial: ProfilesUiState): MutableState<ProfilesUiState> {
@@ -453,5 +457,155 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("bank_delete_confirm").performClick()
 
         assertEquals(true, deleted)
+    }
+
+    @Test
+    fun bankEditorOpensTheInboxPickerAndAddsSelectedChannels() {
+        val form = BankFormState(
+            bankId = "CIB",
+            name = "Commercial International Bank (CIB)",
+            senders = listOf("CIB"),
+        )
+        val picker = SenderPickerState(
+            channels = listOf(
+                SenderChannelOption(
+                    address = "CIB",
+                    normalizedAddress = "CIB",
+                    messageCount = 4,
+                    lastReceivedAt = now,
+                    alreadyOnThisBank = true,
+                ),
+                SenderChannelOption(
+                    address = "CIBANK",
+                    normalizedAddress = "CIBANK",
+                    messageCount = 2,
+                    lastReceivedAt = now,
+                ),
+                SenderChannelOption(
+                    address = "HSBC",
+                    normalizedAddress = "HSBC",
+                    messageCount = 9,
+                    lastReceivedAt = now,
+                    ownedByBankName = "HSBC Egypt",
+                ),
+            ),
+        )
+        val holder = mutableStateOf(state(bankForm = form, senderPicker = picker))
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                ProfilesContent(
+                    state = holder.value,
+                    onBack = {},
+                    onRequestInboxPermission = {},
+                    actions = ProfilesActions(
+                        onToggleSenderChannel = { normalized ->
+                            val current = holder.value.senderPicker
+                            if (current != null) {
+                                val selected = if (normalized in current.selected) {
+                                    current.selected - normalized
+                                } else {
+                                    current.selected + normalized
+                                }
+                                holder.value = holder.value.copy(
+                                    senderPicker = current.copy(selected = selected),
+                                )
+                            }
+                        },
+                        onAddSelectedSenders = {
+                            val current = holder.value.senderPicker
+                            val bank = holder.value.bankForm
+                            if (current != null && bank != null) {
+                                val additions = current.channels
+                                    .filter { it.normalizedAddress in current.selected }
+                                    .map { it.address }
+                                holder.value = holder.value.copy(
+                                    bankForm = bank.copy(
+                                        senders = (bank.senders + additions).sorted(),
+                                    ),
+                                    senderPicker = null,
+                                )
+                            }
+                        },
+                        onCloseSenderPicker = {
+                            holder.value = holder.value.copy(senderPicker = null)
+                        },
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("sender_picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("sender_picker_row_CIB").assertIsDisplayed()
+        composeRule.onNodeWithTag("sender_picker_row_CIBANK").assertIsDisplayed()
+        composeRule.onNodeWithText("Used by HSBC Egypt").assertIsDisplayed()
+        composeRule.onNodeWithTag("sender_picker_add").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("sender_picker_row_CIB").performClick()
+        composeRule.onNodeWithTag("sender_picker_add").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("sender_picker_row_CIBANK").performClick()
+        composeRule.onNodeWithTag("sender_picker_add").assertIsEnabled()
+        composeRule.onNodeWithText("Add 1 sender").assertIsDisplayed()
+        composeRule.onNodeWithTag("sender_picker_add").performClick()
+
+        composeRule.onNodeWithTag("sender_picker").assertDoesNotExist()
+        composeRule.onNodeWithTag("bank_form").assertIsDisplayed()
+        composeRule.onNodeWithTag("bank_sender_row_CIBANK").assertIsDisplayed()
+    }
+
+    @Test
+    fun senderPickerShowsProminentDisclosureBeforeRequestingPermission() {
+        var requested = false
+        val holder = mutableStateOf(
+            state(
+                bankForm = BankFormState(bankId = "CIB", name = "CIB"),
+                senderPicker = SenderPickerState(needsPermission = true),
+            ),
+        )
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                ProfilesContent(
+                    state = holder.value,
+                    onBack = {},
+                    onRequestInboxPermission = { requested = true },
+                    actions = ProfilesActions(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Allow inbox access?").assertIsDisplayed()
+        composeRule
+            .onNodeWithText(
+                "To list sender IDs, Expenses Tracker reads sender IDs and dates from your " +
+                    "SMS inbox. It does not read, show, or store message text in this step. " +
+                    "Nothing leaves your device.",
+            )
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("sender_picker_permission_allow").performClick()
+
+        assertTrue(requested)
+    }
+
+    @Test
+    fun senderPickerEmptyStatePointsBackToManualEntry() {
+        val holder = mutableStateOf(
+            state(
+                bankForm = BankFormState(bankId = "CIB", name = "CIB"),
+                senderPicker = SenderPickerState(),
+            ),
+        )
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                ProfilesContent(
+                    state = holder.value,
+                    onBack = {},
+                    actions = ProfilesActions(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("sender_picker_empty").assertIsDisplayed()
+        composeRule.onNodeWithText("No messages in this inbox yet.").assertIsDisplayed()
+        composeRule.onNodeWithText("Type the sender ID instead.").assertIsDisplayed()
     }
 }

@@ -32,6 +32,12 @@ abstract class SmsModule {
 
     @Binds
     @Singleton
+    abstract fun bindSmsSenderDirectory(
+        directory: AndroidSmsSenderDirectory,
+    ): SmsSenderDirectory
+
+    @Binds
+    @Singleton
     abstract fun bindSmsInboxImporter(importer: DefaultSmsInboxImporter): SmsInboxImporter
 
     @Binds

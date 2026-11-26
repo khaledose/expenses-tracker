@@ -1,6 +1,9 @@
 package com.expensetracker.ui.profiles
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expensetracker.R
 import com.expensetracker.domain.model.Bank
@@ -88,6 +93,12 @@ data class ProfilesActions(
     val onSenderInput: (String) -> Unit = {},
     val onAddSender: () -> Unit = {},
     val onRemoveSender: (String) -> Unit = {},
+    val onOpenSenderPicker: () -> Unit = {},
+    val onCloseSenderPicker: () -> Unit = {},
+    val onSenderQuery: (String) -> Unit = {},
+    val onToggleSenderChannel: (String) -> Unit = {},
+    val onAddSelectedSenders: () -> Unit = {},
+    val onRetrySenderChannels: () -> Unit = {},
     val onSaveBank: () -> Unit = {},
     val onDeleteBank: () -> Unit = {},
 )
@@ -99,6 +110,14 @@ fun BanksProfilesScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val readLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted -> viewModel.onSenderPickerPermissionResult(granted) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshSenderPickerPermission()
+    }
+
     ProfilesContent(
         state = state,
         actions = ProfilesActions(
@@ -120,10 +139,19 @@ fun BanksProfilesScreen(
             onSenderInput = viewModel::setSenderInput,
             onAddSender = viewModel::addSender,
             onRemoveSender = viewModel::removeSender,
+            onOpenSenderPicker = viewModel::openSenderPicker,
+            onCloseSenderPicker = viewModel::closeSenderPicker,
+            onSenderQuery = viewModel::setSenderQuery,
+            onToggleSenderChannel = viewModel::toggleSenderChannel,
+            onAddSelectedSenders = viewModel::addSelectedSenders,
+            onRetrySenderChannels = viewModel::retrySenderChannels,
             onSaveBank = viewModel::saveBank,
             onDeleteBank = viewModel::deleteCurrentBank,
         ),
         onBack = onBack,
+        onRequestInboxPermission = {
+            readLauncher.launch(Manifest.permission.READ_SMS)
+        },
         modifier = modifier,
     )
 }
@@ -135,9 +163,13 @@ internal fun ProfilesContent(
     actions: ProfilesActions,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onRequestInboxPermission: () -> Unit = {},
 ) {
     BackHandler(enabled = state.profileForm != null) { actions.onDismissProfile() }
-    BackHandler(enabled = state.bankForm != null) { actions.onDismissBank() }
+    BackHandler(enabled = state.bankForm != null && state.senderPicker == null) {
+        actions.onDismissBank()
+    }
+    BackHandler(enabled = state.senderPicker != null) { actions.onCloseSenderPicker() }
 
     ProfilesList(
         state = state,
@@ -160,12 +192,25 @@ internal fun ProfilesContent(
     }
 
     state.bankForm?.let { form ->
-        BankEditorDialog(
-            form = form,
-            saving = state.saving,
-            onDismiss = actions.onDismissBank,
-            actions = actions,
-        )
+        val picker = state.senderPicker
+        if (picker != null) {
+            SenderPickerDialog(
+                state = picker,
+                onClose = actions.onCloseSenderPicker,
+                onQuery = actions.onSenderQuery,
+                onToggle = actions.onToggleSenderChannel,
+                onAdd = actions.onAddSelectedSenders,
+                onRequestPermission = onRequestInboxPermission,
+                onRetry = actions.onRetrySenderChannels,
+            )
+        } else {
+            BankEditorDialog(
+                form = form,
+                saving = state.saving,
+                onDismiss = actions.onDismissBank,
+                actions = actions,
+            )
+        }
     }
 }
 
@@ -974,6 +1019,26 @@ private fun BankEditorDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.testTag("bank_form_sender_error"),
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = actions.onOpenSenderPicker,
+                        enabled = !saving,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("bank_form_pick_sender"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_inbox),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = ProfilesText.CHOOSE_FROM_INBOX,
+                            modifier = Modifier.padding(start = 8.dp),
                         )
                     }
 

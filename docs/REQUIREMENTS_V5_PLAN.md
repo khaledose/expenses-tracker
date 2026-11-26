@@ -571,6 +571,11 @@ base branch, owned files, acceptance tests, and handover rule.
   needs-setup state. Cash cannot be deleted/merged.
 - Bank editor: name, sender IDs, flag. Block bank deletion while profiles
   reference it.
+- Follow-up: **Choose from inbox** lists distinct sender IDs, message counts,
+  and last dates so the user does not type an ID. The scan projects no message
+  body, requests `READ_SMS` only on tap after a prominent disclosure, and keeps
+  manual typing as the fallback. See
+  `docs/validation/v5-T09-sender-picker.md`.
 - Reusable `ProfilePicker` for the editor/review.
 - Tests: CRUD, merge, delete reassign, uniqueness, flags, UI; emulator flow.
 

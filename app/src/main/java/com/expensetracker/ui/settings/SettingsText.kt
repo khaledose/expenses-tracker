@@ -29,13 +29,15 @@ object SettingsText {
         "Reads only transaction messages from configured bank senders and strong financial " +
             "messages from unknown senders when auto-create is on; OTP and promotions are " +
             "ignored. Raw messages stay encrypted on this device, and READ_SMS is optional: " +
-            "it is used only to import older messages."
+            "it is used only to import older messages and to list sender IDs when you choose " +
+            "a bank channel from the inbox."
 
     const val READ_SMS_PROMINENT_DISCLOSURE =
-        "Expenses Tracker reads your SMS inbox only when you tap Import messages. It uses " +
-            "READ_SMS to find bank transaction messages in the selected date range; other " +
-            "messages are skipped. Message text leaves the device only if you configure API " +
-            "parsing and give consent on the Parser page."
+        "Expenses Tracker reads your SMS inbox only when you tap Import messages or Choose " +
+            "from inbox. Import uses READ_SMS to find bank transaction messages in the " +
+            "selected date range; channel selection reads sender IDs and dates only, never " +
+            "message text. Message text leaves the device only if you configure API parsing " +
+            "and give consent on the Parser page."
     const val SMS_PERMISSION_GRANTED = "SMS access granted"
     const val SMS_PERMISSION_MISSING = "SMS access not granted"
     const val SMS_PERMANENT_DENIAL =

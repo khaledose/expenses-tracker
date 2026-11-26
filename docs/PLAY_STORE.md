@@ -2,11 +2,16 @@
 
 ## SMS permission
 
-The app requests `RECEIVE_SMS` for live bank notifications and `READ_SMS` only
-for the optional inbox import on the Settings page. It does not request
-`SEND_SMS` or default-SMS-handler access. `READ_SMS` is requested at runtime only
-after the user taps the import action and after a prominent disclosure. Denying
-it leaves live ingestion fully usable.
+The app requests `RECEIVE_SMS` for live bank notifications and `READ_SMS` for
+two optional actions: importing older inbox messages on the Settings page, and
+listing sender IDs in the bank editor's **Choose from inbox** picker. It does not
+request `SEND_SMS` or default-SMS-handler access. `READ_SMS` is requested at
+runtime only after the user taps the relevant action and after a prominent
+disclosure. Denying it leaves live ingestion fully usable.
+
+The sender picker deliberately scans only sender IDs and dates; it never
+projects the SMS body column. This keeps channel selection outside the
+message-content path and gives the reviewer a concrete, verifiable limit.
 
 Google Play's SMS/Call Log policy lists **SMS-based money management** (for
 example budgeting apps) as a possible exception, but it requires:

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -75,21 +76,75 @@ class ProfilesScreenshotTest {
         capture("profiles_font1.3.png", Shot(dark = false, fontScale = 1.3f))
     }
 
+    /**
+     * The picker is a dialog window, so the activity density override used by
+     * the list screenshots does not reach it. Large-font evidence for this
+     * surface is captured from the installed app instead.
+     */
+    @Test
+    fun capturesSenderPickerInLightAndDark() {
+        composeRule.setContent {
+            val shot = config.value
+            ExpensesTrackerTheme(darkTheme = shot.dark) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = LocalDensity.current.density,
+                        fontScale = shot.fontScale,
+                    ),
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        ProfilesContent(
+                            state = pickerState(),
+                            actions = ProfilesActions(),
+                            onBack = {},
+                            modifier = Modifier,
+                        )
+                    }
+                }
+            }
+        }
+
+        captureDialog("sender_picker_light.png", Shot(dark = false, fontScale = 1f))
+        captureDialog("sender_picker_dark.png", Shot(dark = true, fontScale = 1f))
+    }
+
     private fun capture(name: String, shot: Shot) {
         config.value = shot
         composeRule.waitForIdle()
+        val file = screenshotFile(name)
+        file.outputStream().use { output ->
+            composeRule.onRoot().captureToImage().asAndroidBitmap()
+                .compress(Bitmap.CompressFormat.PNG, 100, output)
+        }
+        assertTrue("Missing screenshot $name", file.length() > 0L)
+    }
+
+    /**
+     * The picker is a dialog window, so the activity root is not the right
+     * bitmap. Capture the dialog root explicitly.
+     */
+    private fun captureDialog(name: String, shot: Shot) {
+        config.value = shot
+        composeRule.waitForIdle()
+        val file = screenshotFile(name)
+        file.outputStream().use { output ->
+            composeRule.onNode(isDialog()).captureToImage().asAndroidBitmap()
+                .compress(Bitmap.CompressFormat.PNG, 100, output)
+        }
+        assertTrue("Missing screenshot $name", file.length() > 0L)
+    }
+
+    private fun screenshotFile(name: String): File {
         val directory = File(
             InstrumentationRegistry.getInstrumentation()
                 .targetContext
                 .getExternalFilesDir(null),
             "profiles-screens",
         ).apply { mkdirs() }
-        val file = File(directory, name)
-        file.outputStream().use { output ->
-            composeRule.onRoot().captureToImage().asAndroidBitmap()
-                .compress(Bitmap.CompressFormat.PNG, 100, output)
-        }
-        assertTrue("Missing screenshot $name", file.length() > 0L)
+        return File(directory, name)
     }
 
     private fun state(): ProfilesUiState {
@@ -160,6 +215,43 @@ class ProfilesScreenshotTest {
             profiles = listOf(cash, autoCard, wallet),
             senders = senders,
             unassignedCount = 4,
+        )
+    }
+
+    private fun pickerState(): ProfilesUiState {
+        val now = Instant.parse("2026-11-25T10:00:00Z")
+        return ProfilesUiState(
+            loading = false,
+            bankForm = BankFormState(
+                bankId = "auto-voda",
+                name = "VODA",
+                senders = listOf("VODA"),
+            ),
+            senderPicker = SenderPickerState(
+                channels = listOf(
+                    SenderChannelOption(
+                        address = "VODA",
+                        normalizedAddress = "VODA",
+                        messageCount = 8,
+                        lastReceivedAt = now,
+                        alreadyOnThisBank = true,
+                    ),
+                    SenderChannelOption(
+                        address = "VODA-CASH",
+                        normalizedAddress = "VODA-CASH",
+                        messageCount = 3,
+                        lastReceivedAt = now,
+                    ),
+                    SenderChannelOption(
+                        address = "CIB",
+                        normalizedAddress = "CIB",
+                        messageCount = 12,
+                        lastReceivedAt = now,
+                        ownedByBankName = "Commercial International Bank (CIB)",
+                    ),
+                ),
+                selected = setOf("VODA-CASH"),
+            ),
         )
     }
 }

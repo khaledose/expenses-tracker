@@ -20,6 +20,10 @@ import com.expensetracker.domain.model.Bank
 import com.expensetracker.domain.model.BankSender
 import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileType
+import com.expensetracker.ingest.SmsChannelResult
+import com.expensetracker.ingest.SmsInboxChannel
+import com.expensetracker.ingest.SmsSenderDirectory
+import com.expensetracker.ui.permissions.ReadSmsPermissionChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Banks & profiles list and editors.
@@ -49,6 +54,8 @@ class ProfilesViewModel @Inject constructor(
     private val profileService: ProfileManagementService,
     private val bankService: BankManagementService,
     private val transactionDao: TransactionDao,
+    private val senderDirectory: SmsSenderDirectory,
+    private val readPermissionChecker: ReadSmsPermissionChecker,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -110,6 +117,7 @@ class ProfilesViewModel @Inject constructor(
             it.copy(
                 profileForm = ProfileFormState(),
                 bankForm = null,
+                senderPicker = null,
             )
         }
     }
@@ -129,6 +137,7 @@ class ProfilesViewModel @Inject constructor(
                     dueDay = profile.dueDay?.toString().orEmpty(),
                 ),
                 bankForm = null,
+                senderPicker = null,
             )
         }
     }
@@ -150,18 +159,19 @@ class ProfilesViewModel @Inject constructor(
                     needsSetup = bank.needsSetup,
                 ),
                 profileForm = null,
+                senderPicker = null,
             )
         }
     }
 
     fun closeProfileEditor() {
         if (_uiState.value.saving) return
-        _uiState.update { it.copy(profileForm = null) }
+        _uiState.update { it.copy(profileForm = null, senderPicker = null) }
     }
 
     fun closeBankEditor() {
         if (_uiState.value.saving) return
-        _uiState.update { it.copy(bankForm = null) }
+        _uiState.update { it.copy(bankForm = null, senderPicker = null) }
     }
 
     fun setName(value: String) = updateProfileForm { it.copy(name = value) }
@@ -334,6 +344,228 @@ class ProfilesViewModel @Inject constructor(
             form.copy(
                 senders = form.senders.filterNot { it == sender },
                 senderError = null,
+            )
+        }
+    }
+
+    /**
+     * Opens the inbox sender picker without requesting permission itself. When
+     * [ReadSmsPermissionChecker] says no, the UI shows the prominent disclosure
+     * and launches the system dialog; [onSenderPickerPermissionResult] resumes.
+     */
+    fun openSenderPicker() {
+        val state = _uiState.value
+        if (state.bankForm == null || state.senderPicker != null) return
+        val granted = readPermissionChecker.isGranted()
+        _uiState.update {
+            it.copy(
+                senderPicker = SenderPickerState(
+                    loading = false,
+                    needsPermission = !granted,
+                ),
+            )
+        }
+        if (granted) loadSenderChannels()
+    }
+
+    /** System READ_SMS result from the bank editor's permission launcher. */
+    fun onSenderPickerPermissionResult(granted: Boolean) {
+        val picker = _uiState.value.senderPicker ?: return
+        if (granted) {
+            _uiState.update {
+                it.copy(
+                    senderPicker = picker.copy(
+                        loading = false,
+                        needsPermission = false,
+                        permissionDenied = false,
+                        error = null,
+                    ),
+                )
+            }
+            loadSenderChannels()
+        } else {
+            _uiState.update {
+                it.copy(
+                    senderPicker = picker.copy(
+                        loading = false,
+                        needsPermission = false,
+                        permissionDenied = true,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Covers granting READ_SMS from Android settings while the picker is open. */
+    fun refreshSenderPickerPermission() {
+        val state = _uiState.value
+        val picker = state.senderPicker ?: return
+        if (state.bankForm == null || picker.loading) return
+        if (!readPermissionChecker.isGranted()) return
+        if (!picker.needsPermission && !picker.permissionDenied && picker.error == null) return
+        loadSenderChannels()
+    }
+
+    fun setSenderQuery(value: String) {
+        _uiState.update { state ->
+            state.copy(senderPicker = state.senderPicker?.copy(query = value))
+        }
+    }
+
+    fun toggleSenderChannel(normalizedAddress: String) {
+        val picker = _uiState.value.senderPicker ?: return
+        val normalized = SeedData.normalizeSender(normalizedAddress)
+        val option = picker.channels.firstOrNull { it.normalizedAddress == normalized } ?: return
+        if (!option.selectable) return
+        val selected = if (normalized in picker.selected) {
+            picker.selected - normalized
+        } else {
+            picker.selected + normalized
+        }
+        _uiState.update { state ->
+            state.copy(senderPicker = state.senderPicker?.copy(selected = selected))
+        }
+    }
+
+    /** Adds the checked channels to the bank form; Save still commits them. */
+    fun addSelectedSenders() {
+        val state = _uiState.value
+        val picker = state.senderPicker ?: return
+        val form = state.bankForm ?: return
+        val chosen = picker.channels.filter {
+            it.normalizedAddress in picker.selected && it.selectable
+        }
+        if (chosen.isEmpty()) return
+
+        val existing = form.senders.map { SeedData.normalizeSender(it) }.toSet()
+        val additions = chosen
+            .map { it.address }
+            .filter { SeedData.normalizeSender(it) !in existing }
+        _uiState.update {
+            it.copy(
+                bankForm = if (additions.isEmpty()) {
+                    form
+                } else {
+                    form.copy(
+                        senders = (form.senders + additions).sorted(),
+                        senderInput = "",
+                        senderError = null,
+                    )
+                },
+                senderPicker = null,
+            )
+        }
+    }
+
+    fun closeSenderPicker() {
+        _uiState.update { it.copy(senderPicker = null) }
+    }
+
+    /** Retries a failed scan without leaving the editor. */
+    fun retrySenderChannels() {
+        if (_uiState.value.senderPicker == null) return
+        loadSenderChannels()
+    }
+
+    private fun loadSenderChannels() {
+        val state = _uiState.value
+        if (state.bankForm == null || state.senderPicker == null) return
+        if (state.senderPicker.loading) return
+
+        _uiState.update {
+            it.copy(
+                senderPicker = it.senderPicker?.copy(
+                    loading = true,
+                    error = null,
+                    permissionDenied = false,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val result = withContext(ioDispatcher) { senderDirectory.listChannels() }
+                val latestForm = _uiState.value.bankForm ?: return@launch
+                _uiState.update { current ->
+                    val picker = current.senderPicker ?: return@update current
+                    when (result) {
+                        is SmsChannelResult.Loaded -> {
+                            val channels = buildSenderChannels(result.scan.channels, latestForm)
+                            val available = channels.map { it.normalizedAddress }.toSet()
+                            current.copy(
+                                senderPicker = picker.copy(
+                                    loading = false,
+                                    channels = channels,
+                                    selected = picker.selected.intersect(available),
+                                    truncated = result.scan.truncated,
+                                    needsPermission = false,
+                                    permissionDenied = false,
+                                    error = null,
+                                ),
+                            )
+                        }
+
+                        SmsChannelResult.PermissionDenied -> current.copy(
+                            senderPicker = picker.copy(
+                                loading = false,
+                                needsPermission = true,
+                                error = null,
+                            ),
+                        )
+
+                        SmsChannelResult.Failed -> current.copy(
+                            senderPicker = picker.copy(
+                                loading = false,
+                                error = ProfilesText.PICKER_ERROR,
+                            ),
+                        )
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _uiState.update { current ->
+                    current.copy(
+                        senderPicker = current.senderPicker?.copy(
+                            loading = false,
+                            error = ProfilesText.PICKER_ERROR,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Marks channels already on this bank or bound to another bank so the
+     * picker cannot create a save-time uniqueness error.
+     */
+    private fun buildSenderChannels(
+        channels: List<SmsInboxChannel>,
+        form: BankFormState,
+    ): List<SenderChannelOption> {
+        val onThisBank = form.senders
+            .map { SeedData.normalizeSender(it) }
+            .toSet()
+        val ownerBySender = loadedSenders.associateBy {
+            SeedData.normalizeSender(it.sender)
+        }
+        return channels.map { channel ->
+            val owner = ownerBySender[channel.normalizedAddress]
+            val ownerBank = owner?.let { binding ->
+                loadedBanks.firstOrNull { it.id == binding.bankId }
+            }
+            val alreadyAdded = channel.normalizedAddress in onThisBank
+            SenderChannelOption(
+                address = channel.address,
+                normalizedAddress = channel.normalizedAddress,
+                messageCount = channel.messageCount,
+                lastReceivedAt = channel.lastReceivedAt,
+                alreadyOnThisBank = alreadyAdded,
+                ownedByBankName = when {
+                    alreadyAdded || owner == null -> null
+                    ownerBank == null -> "another bank"
+                    else -> ownerBank.name
+                },
             )
         }
     }

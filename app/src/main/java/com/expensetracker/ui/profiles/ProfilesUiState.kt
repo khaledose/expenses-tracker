@@ -6,6 +6,7 @@ import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ui.components.maskedLast4
 import com.expensetracker.ui.components.profileTypeLabel
+import java.time.Instant
 
 /** A bank header row: name, sender IDs, profile count, and setup badges. */
 data class BankRowDisplay(
@@ -172,6 +173,52 @@ data class BankFormState(
     )
 }
 
+/**
+ * One inbox channel offered by the bank editor. Rows that are already on this
+ * bank or owned by another bank are visible but not selectable, so the picker
+ * cannot create a sender-uniqueness error the service would reject later.
+ */
+data class SenderChannelOption(
+    val address: String,
+    val normalizedAddress: String,
+    val messageCount: Int,
+    val lastReceivedAt: Instant,
+    val alreadyOnThisBank: Boolean = false,
+    val ownedByBankName: String? = null,
+) {
+    val selectable: Boolean get() = !alreadyOnThisBank && ownedByBankName == null
+}
+
+/** Inbox channel picker state; null means the picker is closed. */
+data class SenderPickerState(
+    val loading: Boolean = false,
+    val channels: List<SenderChannelOption> = emptyList(),
+    val query: String = "",
+    val selected: Set<String> = emptySet(),
+    val needsPermission: Boolean = false,
+    val permissionDenied: Boolean = false,
+    val error: String? = null,
+    val truncated: Boolean = false,
+) {
+    val visibleChannels: List<SenderChannelOption>
+        get() = filterSenderChannels(channels, query)
+
+    val selectedCount: Int
+        get() = channels.count { it.normalizedAddress in selected && it.selectable }
+}
+
+/** Case-insensitive sender search used by the picker and its tests. */
+fun filterSenderChannels(
+    channels: List<SenderChannelOption>,
+    query: String,
+): List<SenderChannelOption> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return channels
+    return channels.filter { channel ->
+        channel.address.contains(trimmed, ignoreCase = true)
+    }
+}
+
 /** Whole-screen state for the Banks & profiles destination. */
 data class ProfilesUiState(
     val loading: Boolean = true,
@@ -182,6 +229,7 @@ data class ProfilesUiState(
     val unassignedCount: Int = 0,
     val profileForm: ProfileFormState? = null,
     val bankForm: BankFormState? = null,
+    val senderPicker: SenderPickerState? = null,
     val saving: Boolean = false,
     val loadError: String? = null,
 )

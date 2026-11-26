@@ -452,3 +452,24 @@ ememberSaveable state inside AppShell: an index for
   palette lives in `CategoryVisuals`; the old Material purple is absent from the
   choices. Edits may keep a legacy/synced value that is outside the palette, but
   a new choice must come from it.
+
+## v5 T09 follow-up - inbox sender picker
+
+- **No Android API returns a sender chosen in Messages.** The bank editor
+  therefore reads the inbox itself. The picker is a full-screen surface inside
+  the existing editor dialog rather than a second window, so back handling and
+  focus stay predictable.
+- **The picker scan is body-free.** SmsSenderDirectory projects only
+  ADDRESS and DATE, groups them in memory, and never requests BODY. That
+  makes the prominent-disclosure claim ("reads sender IDs and dates only")
+  verifiable and keeps the raw-SMS rule intact. Do not add BODY to that
+  projection.
+- **Reads are bounded.** The scan stops at 20,000 messages and reports
+  truncation. SQL functions are avoided for OEM provider compatibility, matching
+  SmsInboxReader.
+- **Manual typing remains the fallback.** Missing permission, provider failure,
+  an empty inbox, RCS messages, or a sender not in the scan never blocks the
+  editor.
+- **Ownership is shown before save.** Channels already on this bank or bound to
+  another bank are visible but disabled, while BankManagementService still
+  enforces uniqueness as the final authority.
