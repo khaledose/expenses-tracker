@@ -274,6 +274,7 @@ class TransactionsScreenTest {
             label = "21 Oct - 20 Nov",
             from = LocalDate.of(2026, 10, 21),
             toInclusive = LocalDate.of(2026, 11, 20),
+            dueDate = LocalDate.of(2026, 12, 15),
         )
         var applied: InvoicePeriod? = null
 
@@ -295,9 +296,85 @@ class TransactionsScreenTest {
 
         composeRule.onNodeWithText(TransactionsText.INVOICE_SECTION).performScrollTo()
             .assertExists()
+        composeRule.onNodeWithTag("invoice_filter_due").performScrollTo()
+            .assertTextContains("Due 15 December 2026")
         composeRule.onNodeWithTag("filter_invoice_p1_2026-10-21").performScrollTo()
             .performClick()
         assertEquals(period, applied)
+    }
+
+    @Test
+    fun filterSheetExplainsWhyAllProfilesHasNoInvoiceChips() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                TransactionFilterSheetContent(
+                    state = feedState(
+                        items = listOf(item()),
+                        filterOptions = options(),
+                        invoiceFilterHint = InvoiceFilterHint.SelectCreditProfile,
+                    ),
+                    actions = TransactionsActions(),
+                    onDone = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(TransactionsText.INVOICE_SECTION).performScrollTo()
+            .assertExists()
+        composeRule.onNodeWithTag("invoice_hint_all_profiles").performScrollTo()
+            .assertTextContains(TransactionsText.INVOICE_SELECT_PROFILE)
+        composeRule.onNodeWithTag("invoice_setup_action").assertDoesNotExist()
+    }
+
+    @Test
+    fun filterSheetExplainsNonCreditProfile() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                TransactionFilterSheetContent(
+                    state = feedState(
+                        items = listOf(item()),
+                        filterOptions = options(),
+                        invoiceFilterHint = InvoiceFilterHint.NotCredit("HSBC Debit"),
+                    ),
+                    actions = TransactionsActions(),
+                    onDone = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("invoice_hint_not_credit").performScrollTo()
+            .assertTextContains(TransactionsText.invoiceNotCredit("HSBC Debit"))
+    }
+
+    @Test
+    fun filterSheetSetupPromptRoutesToTheSelectedProfileEditor() {
+        var setupProfileId: String? = null
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                TransactionFilterSheetContent(
+                    state = feedState(
+                        items = listOf(item()),
+                        filterOptions = options(),
+                        invoiceFilterHint = InvoiceFilterHint.SetupRequired(
+                            profileId = "p1",
+                            profileName = "CIB 4017",
+                        ),
+                    ),
+                    actions = TransactionsActions(
+                        openBillingSetup = { setupProfileId = it },
+                    ),
+                    onDone = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("invoice_setup_prompt").performScrollTo()
+            .assertTextContains(TransactionsText.invoiceSetupMessage("CIB 4017"))
+        composeRule.onNodeWithTag("invoice_setup_action").performScrollTo()
+            .assertTextContains(TransactionsText.SET_BILLING_DAYS)
+            .performClick()
+
+        assertEquals("p1", setupProfileId)
     }
 
     // --- Review back stack --------------------------------------------------
@@ -477,6 +554,7 @@ class TransactionsScreenTest {
         filterOptions: TransactionFilterOptions = TransactionFilterOptions(),
         pendingReviewCount: Int = 0,
         availableInvoicePeriods: List<InvoicePeriod> = emptyList(),
+        invoiceFilterHint: InvoiceFilterHint? = null,
     ): TransactionsUiState = TransactionsUiState(
         items = items,
         feed = TransactionFeedFormatter.build(items, today = today),
@@ -486,6 +564,7 @@ class TransactionsScreenTest {
         filter = filter,
         pendingReviewCount = pendingReviewCount,
         availableInvoicePeriods = availableInvoicePeriods,
+        invoiceFilterHint = invoiceFilterHint,
     )
 
     private fun options(): TransactionFilterOptions = TransactionFilterOptions(

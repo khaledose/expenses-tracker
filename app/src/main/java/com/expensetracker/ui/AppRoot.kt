@@ -123,7 +123,7 @@ fun AppRoot(
         ?.entityId
 
     AppShell(
-        transactionsContent = { modifier, entryPoint, onOpenSettings ->
+        transactionsContent = { modifier, entryPoint, onOpenSettings, onOpenBillingSetup ->
             TransactionsScreen(
                 viewModel = transactionsViewModel,
                 reviewQueueViewModel = reviewQueueViewModel,
@@ -133,6 +133,7 @@ fun AppRoot(
                 onInitialReviewConsumed = onNotificationTargetConsumed,
                 resetSignal = entryPoint.resetSignal,
                 onOpenSettings = onOpenSettings,
+                onOpenBillingSetup = onOpenBillingSetup,
             )
         },
         budgetsContent = { modifier ->
@@ -156,6 +157,7 @@ fun AppRoot(
                 modifier = modifier,
             )
         },
+        onOpenProfileEditor = profilesViewModel::openEditProfile,
     )
 }
 
@@ -170,6 +172,7 @@ internal fun AppShell(
         Modifier,
         TransactionsEntryPoint,
         onOpenSettings: () -> Unit,
+        onOpenProfileEditor: (String) -> Unit,
     ) -> Unit,
     parserContent: @Composable (Modifier, onBack: () -> Unit) -> Unit,
     budgetsContent: @Composable (Modifier) -> Unit = { modifier ->
@@ -190,6 +193,8 @@ internal fun AppShell(
             modifier = modifier,
         )
     },
+    /** Applies a profile editor request before the Settings subpage is shown. */
+    onOpenProfileEditor: (String) -> Unit = {},
     startDestination: AppDestination = AppDestination.TRANSACTIONS,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(startDestination.ordinal) }
@@ -239,6 +244,14 @@ internal fun AppShell(
         else -> current.name
     }
 
+    // T14 invoice setup: stage the requested profile editor, then open the
+    // Banks & profiles subpage so the user lands on the form, not the hub.
+    val openProfileEditor: (String) -> Unit = { profileId ->
+        onOpenProfileEditor(profileId)
+        selectedIndex = AppDestination.SETTINGS.ordinal
+        settingsRoute = SettingsRoute.Subpage(SettingsDestination.BANKS_PROFILES)
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         // Each page owns a top app bar that consumes the status-bar inset; the
@@ -282,9 +295,9 @@ internal fun AppShell(
                         reviewItemId = notificationReviewItemId,
                         resetSignal = transactionsResetSignal,
                     ),
-                ) {
-                    select(AppDestination.SETTINGS)
-                }
+                    { select(AppDestination.SETTINGS) },
+                    openProfileEditor,
+                )
 
                 AppDestination.BUDGETS -> budgetsContent(contentModifier)
 

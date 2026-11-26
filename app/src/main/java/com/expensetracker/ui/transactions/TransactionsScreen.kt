@@ -76,6 +76,7 @@ data class TransactionsActions(
     val selectProfile: (ProfileFilter) -> Unit = { _ -> },
     val selectCategory: (String?) -> Unit = { _ -> },
     val selectInvoicePeriod: (InvoicePeriod?) -> Unit = { _ -> },
+    val openBillingSetup: (String) -> Unit = { _ -> },
     val selectDatePreset: (DateRangePreset, DateRange) -> Unit = { _, _ -> },
     val clearFilters: () -> Unit = {},
     val saveEdit: (UUID, TransactionEdit) -> Unit = { _, _ -> },
@@ -96,6 +97,7 @@ fun TransactionsScreen(
     onInitialReviewConsumed: () -> Unit = {},
     resetSignal: Int = 0,
     onOpenSettings: () -> Unit = {},
+    onOpenBillingSetup: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -120,6 +122,7 @@ fun TransactionsScreen(
         selectProfile = viewModel::selectProfile,
         selectCategory = viewModel::selectCategory,
         selectInvoicePeriod = viewModel::selectInvoicePeriod,
+        openBillingSetup = onOpenBillingSetup,
         selectDatePreset = { preset, custom -> viewModel.selectDatePreset(preset, custom) },
         clearFilters = viewModel::clearFilters,
         saveEdit = viewModel::saveEdit,

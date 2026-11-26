@@ -1,5 +1,7 @@
 package com.expensetracker.ui.transactions
 
+import com.expensetracker.data.repository.InvoiceProfile
+import com.expensetracker.data.repository.InvoiceRepository
 import com.expensetracker.data.repository.ReviewDetail
 import com.expensetracker.data.repository.ReviewQueueEntry
 import com.expensetracker.data.repository.ReviewQueueStore
@@ -9,6 +11,7 @@ import com.expensetracker.data.repository.TransactionFilterOption
 import com.expensetracker.data.repository.TransactionFilterOptions
 import com.expensetracker.data.repository.TransactionFilterOptionsStore
 import com.expensetracker.data.sync.SyncScheduler
+import com.expensetracker.domain.billing.BillingClock
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.DateRange
@@ -20,6 +23,7 @@ import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.ProfileFilter
+import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionEdit
@@ -54,14 +58,18 @@ class TransactionsViewModelTest {
 
     private lateinit var feedStore: FakeTransactionFeedStore
     private lateinit var filterOptionsStore: FakeFilterOptionsStore
+    private lateinit var invoiceRepository: FakeInvoiceRepository
     private lateinit var reviewQueueStore: FakeReviewQueueStore
     private lateinit var editor: FakeTransactionEditor
     private lateinit var syncScheduler: FakeSyncScheduler
+
+    private val today = LocalDate.of(2026, 11, 26)
 
     @Before
     fun setUp() {
         feedStore = FakeTransactionFeedStore()
         filterOptionsStore = FakeFilterOptionsStore()
+        invoiceRepository = FakeInvoiceRepository()
         reviewQueueStore = FakeReviewQueueStore()
         editor = FakeTransactionEditor()
         syncScheduler = FakeSyncScheduler()
@@ -70,6 +78,8 @@ class TransactionsViewModelTest {
     private fun createViewModel(): TransactionsViewModel = TransactionsViewModel(
         feedStore = feedStore,
         filterOptionsStore = filterOptionsStore,
+        invoiceRepository = invoiceRepository,
+        billingClock = BillingClock { today },
         reviewQueueStore = reviewQueueStore,
         editor = editor,
         syncScheduler = syncScheduler,
@@ -456,6 +466,150 @@ class TransactionsViewModelTest {
             assertEquals("Flash Technolog", (state.feed[1] as TransactionFeedEntry.Row).display.merchant)
         }
 
+    @Test
+    fun invoiceFilterIsExplainedForAllProfilesAndUnassigned() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+
+            assertEquals(InvoiceFilterHint.SelectCreditProfile, viewModel.uiState.value.invoiceFilterHint)
+            assertTrue(viewModel.uiState.value.availableInvoicePeriods.isEmpty())
+
+            viewModel.selectProfile(ProfileFilter.Unassigned)
+            advanceUntilIdle()
+
+            assertEquals(InvoiceFilterHint.Unassigned, viewModel.uiState.value.invoiceFilterHint)
+            assertTrue(viewModel.uiState.value.availableInvoicePeriods.isEmpty())
+        }
+
+    @Test
+    fun creditProfileWithDaysOffersCurrentAndPreviousCycles() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            invoiceRepository.profiles.value = listOf(
+                InvoiceProfile(
+                    id = "p1",
+                    name = "CIB Credit",
+                    type = ProfileType.CREDIT,
+                    closingDay = 20,
+                    dueDay = 15,
+                ),
+            )
+            feedStore.items.value = listOf(
+                item(occurredOn = LocalDate.of(2026, 10, 20), profileId = "p1"),
+                item(occurredOn = LocalDate.of(2026, 10, 21), profileId = "p1"),
+                item(occurredOn = LocalDate.of(2026, 11, 20), profileId = "p1"),
+                item(occurredOn = LocalDate.of(2026, 11, 21), profileId = "p1"),
+            )
+            val viewModel = loadedViewModel()
+
+            viewModel.selectProfile(ProfileFilter.Selected("p1"))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(2, state.availableInvoicePeriods.size)
+            val current = state.availableInvoicePeriods[0]
+            assertEquals(LocalDate.of(2026, 11, 21), current.from)
+            assertEquals(LocalDate.of(2026, 12, 20), current.toInclusive)
+            assertEquals(LocalDate.of(2027, 1, 15), current.dueDate)
+            assertEquals("21 Nov - 20 Dec", current.label)
+
+            val previous = state.availableInvoicePeriods[1]
+            assertEquals(LocalDate.of(2026, 10, 21), previous.from)
+            assertEquals(LocalDate.of(2026, 11, 20), previous.toInclusive)
+            assertEquals(LocalDate.of(2026, 12, 15), previous.dueDate)
+
+            viewModel.selectInvoicePeriod(previous)
+            advanceUntilIdle()
+
+            val filtered = viewModel.uiState.value
+            assertEquals(previous, filtered.filter.invoicePeriod)
+            assertEquals(
+                setOf(LocalDate.of(2026, 10, 21), LocalDate.of(2026, 11, 20)),
+                filtered.items.map { it.transaction.occurredOn }.toSet(),
+            )
+            assertEquals(2, filtered.items.size)
+            assertEquals(2, filtered.totalCount)
+        }
+
+    @Test
+    fun nonCreditProfileAndMissingDaysExplainWhyInvoiceFilterIsUnavailable() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            invoiceRepository.profiles.value = listOf(
+                InvoiceProfile(
+                    id = "debit",
+                    name = "HSBC Debit",
+                    type = ProfileType.DEBIT,
+                    closingDay = null,
+                    dueDay = null,
+                ),
+                InvoiceProfile(
+                    id = "credit",
+                    name = "CIB Credit",
+                    type = ProfileType.CREDIT,
+                    closingDay = 20,
+                    dueDay = null,
+                ),
+            )
+            val viewModel = loadedViewModel()
+
+            viewModel.selectProfile(ProfileFilter.Selected("debit"))
+            advanceUntilIdle()
+            assertEquals(
+                InvoiceFilterHint.NotCredit("HSBC Debit"),
+                viewModel.uiState.value.invoiceFilterHint,
+            )
+            assertTrue(viewModel.uiState.value.availableInvoicePeriods.isEmpty())
+
+            viewModel.selectProfile(ProfileFilter.Selected("credit"))
+            advanceUntilIdle()
+            assertEquals(
+                InvoiceFilterHint.SetupRequired(profileId = "credit", profileName = "CIB Credit"),
+                viewModel.uiState.value.invoiceFilterHint,
+            )
+            assertTrue(viewModel.uiState.value.availableInvoicePeriods.isEmpty())
+        }
+
+    @Test
+    fun aPeriodFromAnotherProfileIsIgnored() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            invoiceRepository.profiles.value = listOf(
+                InvoiceProfile(
+                    id = "p1",
+                    name = "CIB Credit",
+                    type = ProfileType.CREDIT,
+                    closingDay = 20,
+                    dueDay = 15,
+                ),
+            )
+            val viewModel = loadedViewModel()
+            viewModel.selectProfile(ProfileFilter.Selected("p1"))
+            advanceUntilIdle()
+
+            viewModel.selectInvoicePeriod(
+                InvoicePeriod(
+                    profileId = "p2",
+                    label = "21 Oct - 20 Nov",
+                    from = LocalDate.of(2026, 10, 21),
+                    toInclusive = LocalDate.of(2026, 11, 20),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.filter.invoicePeriod)
+        }
+
+    @Test
+    fun staleSelectedProfileHidesTheInvoiceSectionInsteadOfGuessing() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+
+            viewModel.selectProfile(ProfileFilter.Selected("deleted-profile"))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertNull(state.invoiceFilterHint)
+            assertTrue(state.availableInvoicePeriods.isEmpty())
+        }
+
     private fun edit(): TransactionEdit = TransactionEdit(
         amountMinor = 8721,
         currency = "EGP",
@@ -558,6 +712,14 @@ private class FakeFilterOptionsStore : TransactionFilterOptionsStore {
     val options = MutableStateFlow(TransactionFilterOptions())
 
     override fun observeOptions(): Flow<TransactionFilterOptions> = options
+}
+
+private class FakeInvoiceRepository : InvoiceRepository {
+    val profiles = MutableStateFlow<List<InvoiceProfile>>(emptyList())
+
+    override fun observeProfiles(): Flow<List<InvoiceProfile>> = profiles
+
+    override suspend fun listProfiles(): List<InvoiceProfile> = profiles.value
 }
 
 private class FakeReviewQueueStore : ReviewQueueStore {

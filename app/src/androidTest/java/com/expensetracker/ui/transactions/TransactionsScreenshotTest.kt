@@ -25,6 +25,7 @@ import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
+import com.expensetracker.domain.model.InvoicePeriod
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
@@ -59,6 +60,7 @@ class TransactionsScreenshotTest {
         val sheet: Boolean,
         val dark: Boolean,
         val fontScale: Float,
+        val setup: Boolean = false,
     )
 
     private val config = mutableStateOf(Shot(sheet = false, dark = false, fontScale = 1f))
@@ -81,7 +83,7 @@ class TransactionsScreenshotTest {
                             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                         ) {
                             TransactionFilterSheetContent(
-                                state = state(),
+                                state = state(shot),
                                 actions = TransactionsActions(),
                                 onDone = {},
                             )
@@ -92,7 +94,7 @@ class TransactionsScreenshotTest {
                             color = MaterialTheme.colorScheme.background,
                         ) {
                             TransactionsContent(
-                                state = state(),
+                                state = state(shot),
                                 actions = TransactionsActions(),
                                 snackbarHostState = remember { SnackbarHostState() },
                                 onEdit = {},
@@ -110,6 +112,18 @@ class TransactionsScreenshotTest {
         capture("filter_sheet_light.png", Shot(sheet = true, dark = false, fontScale = 1f))
         capture("filter_sheet_dark.png", Shot(sheet = true, dark = true, fontScale = 1f))
         capture("filter_sheet_font1.3.png", Shot(sheet = true, dark = false, fontScale = 1.3f))
+        capture(
+            "invoice_setup_light.png",
+            Shot(sheet = true, dark = false, fontScale = 1f, setup = true),
+        )
+        capture(
+            "invoice_setup_dark.png",
+            Shot(sheet = true, dark = true, fontScale = 1f, setup = true),
+        )
+        capture(
+            "invoice_setup_font1.3.png",
+            Shot(sheet = true, dark = false, fontScale = 1.3f, setup = true),
+        )
     }
 
     private fun capture(name: String, shot: Shot) {
@@ -129,7 +143,7 @@ class TransactionsScreenshotTest {
         assertTrue("Missing screenshot $name", file.length() > 0L)
     }
 
-    private fun state(): TransactionsUiState {
+    private fun state(shot: Shot): TransactionsUiState {
         val items = listOf(
             item(
                 merchant = "Flash Technolog",
@@ -153,6 +167,30 @@ class TransactionsScreenshotTest {
                 date = LocalDate.of(2026, 11, 24),
             ),
         )
+        val periods = listOf(
+            InvoicePeriod(
+                profileId = "profile-cib",
+                label = "21 Nov - 20 Dec",
+                from = LocalDate.of(2026, 11, 21),
+                toInclusive = LocalDate.of(2026, 12, 20),
+                dueDate = LocalDate.of(2027, 1, 15),
+            ),
+            InvoicePeriod(
+                profileId = "profile-cib",
+                label = "21 Oct - 20 Nov",
+                from = LocalDate.of(2026, 10, 21),
+                toInclusive = LocalDate.of(2026, 11, 20),
+                dueDate = LocalDate.of(2026, 12, 15),
+            ),
+        )
+        val selectedFilter = if (shot.sheet) {
+            TransactionFilter(
+                profile = ProfileFilter.Selected("profile-cib"),
+                invoicePeriod = periods.getOrNull(1).takeUnless { shot.setup },
+            )
+        } else {
+            TransactionFilter(profile = ProfileFilter.All)
+        }
         return TransactionsUiState(
             items = items,
             feed = TransactionFeedFormatter.build(items, today = LocalDate.of(2026, 11, 25)),
@@ -169,8 +207,17 @@ class TransactionsScreenshotTest {
                     TransactionFilterOption("cat-dining", "Dining"),
                 ),
             ),
-            filter = TransactionFilter(profile = ProfileFilter.All),
+            filter = selectedFilter,
             pendingReviewCount = 2,
+            availableInvoicePeriods = if (shot.setup) emptyList() else periods,
+            invoiceFilterHint = if (shot.setup) {
+                InvoiceFilterHint.SetupRequired(
+                    profileId = "profile-cib",
+                    profileName = "CIB 4017",
+                )
+            } else {
+                null
+            },
         )
     }
 

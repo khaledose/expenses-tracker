@@ -29,6 +29,8 @@ data class InvoicePeriod(
     val label: String,
     val from: LocalDate,
     val toInclusive: LocalDate,
+    /** Payment due date for this statement, when the billing module knows it. */
+    val dueDate: LocalDate? = null,
 )
 
 /**

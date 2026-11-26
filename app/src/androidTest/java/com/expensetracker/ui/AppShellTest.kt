@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -21,6 +22,7 @@ import com.expensetracker.ui.components.AppBackButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.settings.SettingsDestination
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -38,7 +40,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, onOpenSettings ->
+                    transactionsContent = { modifier, _, onOpenSettings, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -146,7 +148,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, entryPoint, _ ->
+                    transactionsContent = { modifier, entryPoint, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -175,7 +177,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, entryPoint, _ ->
+                    transactionsContent = { modifier, entryPoint, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -203,7 +205,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, _ ->
+                    transactionsContent = { modifier, _, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -248,12 +250,53 @@ class AppShellTest {
     }
 
     @Test
+    fun invoiceSetupOpensBanksProfilesAndStagesTheProfileEditor() {
+        val requested = mutableListOf<String>()
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                AppShell(
+                    transactionsContent = { modifier, _, _, openProfileEditor ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_transactions"),
+                        ) {
+                            TextButton(
+                                onClick = { openProfileEditor("profile-1") },
+                                modifier = Modifier.testTag("test_open_profile_editor"),
+                            ) {
+                                Text("Set billing days")
+                            }
+                        }
+                    },
+                    parserContent = { _, _ -> },
+                    banksProfilesContent = { modifier, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_banks_profiles"),
+                        ) {
+                            Text("Banks & profiles")
+                        }
+                    },
+                    onOpenProfileEditor = { requested += it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("test_open_profile_editor").performClick()
+
+        composeRule.onNodeWithTag("test_banks_profiles").assertIsDisplayed()
+        assertEquals(listOf("profile-1"), requested)
+    }
+
+    @Test
     fun selectedTabAndSettingsSubpageSurviveStateRestoration() {
         val restorationTester = StateRestorationTester(composeRule)
         restorationTester.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, _ ->
+                    transactionsContent = { modifier, _, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
