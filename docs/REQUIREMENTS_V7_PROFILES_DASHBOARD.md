@@ -8,7 +8,8 @@ Baseline: `master` at `acbf814` (v6 merged). Baseline gates on this checkout:
 | --- | --- |
 | `scripts/build.ps1` | PASS |
 | `scripts/test.ps1` | PASS |
-| `emulator-5554` connected | online; the connected script now wakes and unlocks the AVD before running |
+| `emulator-5554` connected | PASS — 119 tests, 1 skipped (local model), 0 failed |
+| `scripts/emulator-smoke.ps1` | per task |
 
 Baseline connected note: a first attempt failed in `AppShellTest` because the
 AVD was asleep ("No compose hierarchies found"). `scripts/connected-test.ps1`
