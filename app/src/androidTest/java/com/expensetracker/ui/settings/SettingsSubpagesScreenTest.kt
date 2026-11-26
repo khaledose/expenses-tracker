@@ -24,8 +24,10 @@ import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.ingest.SmsImportRange
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,29 +60,96 @@ class SettingsSubpagesScreenTest {
     }
 
     @Test
-    fun smsAccessShowsDisclosureRangesAndStartsImport() {
+    fun smsAccessShowsFiveRangesAndStartsTheDefaultImport() {
         var importClicks = 0
         setContent {
             SmsAccessContent(
                 state = SettingsUiState(
                     smsPermissionGranted = true,
                     readSmsPermissionGranted = true,
-                    importRange = SmsImportRange.LAST_7_DAYS,
                 ),
                 onRequestReceivePermission = {},
                 onOpenAppSettings = {},
                 onSelectRange = {},
+                onCustomDateSelected = {},
                 onImport = { importClicks += 1 },
             )
         }
 
+        composeRule.onNodeWithTag("section_sms").assertIsDisplayed()
         composeRule.onNodeWithTag("sms_permission_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("read_sms_disclosure").assertIsDisplayed()
         composeRule.onNodeWithTag("inbox_permission_status").assertIsDisplayed()
-        composeRule.onNodeWithTag("inbox_import_range_last_7_days").assertIsDisplayed()
-        composeRule.onNodeWithText("Last 7 days").assertIsDisplayed()
+        composeRule.onNodeWithTag("inbox_import_range_this_week").assertExists()
+        composeRule.onNodeWithTag("inbox_import_range_this_month").assertIsDisplayed()
+        composeRule.onNodeWithTag("inbox_import_range_this_year").assertExists()
+        composeRule.onNodeWithTag("inbox_import_range_all_messages").assertExists()
+        composeRule.onNodeWithTag("inbox_import_range_custom").assertExists()
+        composeRule.onNodeWithText("This month").assertIsDisplayed()
+        // The custom date field appears only for Custom.
+        composeRule.onNodeWithTag("inbox_custom_date").assertDoesNotExist()
         composeRule.onNodeWithTag("inbox_import_button").assertIsEnabled().performClick()
 
         assertEquals(1, importClicks)
+    }
+
+    @Test
+    fun customRangeNeedsADateBeforeItImports() {
+        var importClicks = 0
+        var selectedDate: LocalDate? = null
+        setContent {
+            SmsAccessContent(
+                state = SettingsUiState(
+                    smsPermissionGranted = true,
+                    readSmsPermissionGranted = true,
+                    importRange = SmsImportRange.CUSTOM,
+                ),
+                onRequestReceivePermission = {},
+                onOpenAppSettings = {},
+                onSelectRange = {},
+                onCustomDateSelected = { selectedDate = it },
+                onImport = { importClicks += 1 },
+            )
+        }
+
+        composeRule.onNodeWithTag("inbox_custom_date").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose a date").assertIsDisplayed()
+
+        // Import with no date opens the picker instead of importing everything.
+        composeRule.onNodeWithTag("inbox_import_button").performClick()
+        assertEquals(0, importClicks)
+        composeRule.onNodeWithTag("inbox_custom_date_confirm").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithTag("inbox_custom_date_confirm").assertDoesNotExist()
+
+        // Confirming the picker passes the chosen date to the ViewModel.
+        composeRule.onNodeWithTag("inbox_custom_date").performClick()
+        composeRule.onNodeWithTag("inbox_custom_date_confirm").performClick()
+        assertNotNull(selectedDate)
+        assertEquals(0, importClicks)
+    }
+
+    @Test
+    fun smsAccessHelpKeepsTheFullDisclosureInADialog() {
+        setContent {
+            SmsAccessContent(
+                state = SettingsUiState(
+                    smsPermissionGranted = true,
+                    readSmsPermissionGranted = true,
+                ),
+                onRequestReceivePermission = {},
+                onOpenAppSettings = {},
+                onSelectRange = {},
+                onCustomDateSelected = {},
+                onImport = {},
+            )
+        }
+
+        composeRule.onNodeWithTag("sms_access_help").performClick()
+        composeRule.onNodeWithTag("sms_access_help_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText(SettingsText.SMS_ACCESS_HELP_BODY).assertExists()
+        composeRule.onNodeWithTag("sms_access_help_close").performClick()
+        composeRule.onNodeWithTag("sms_access_help_dialog").assertDoesNotExist()
     }
 
     @Test
@@ -91,11 +160,13 @@ class SettingsSubpagesScreenTest {
                 onRequestReceivePermission = {},
                 onOpenAppSettings = {},
                 onSelectRange = {},
+                onCustomDateSelected = {},
                 onImport = {},
             )
         }
 
         composeRule.onNodeWithTag("sms_request_permission").assertIsDisplayed()
+        composeRule.onNodeWithTag("sms_open_settings").assertIsDisplayed()
         composeRule.onNodeWithText("SMS access not granted").assertIsDisplayed()
     }
 

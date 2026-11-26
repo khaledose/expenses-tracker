@@ -8,6 +8,7 @@ import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.data.sync.SyncRunResult
 import com.expensetracker.ingest.InboxImportResult
 import com.expensetracker.ingest.SmsImportRange
+import java.time.LocalDate
 
 /**
  * One-shot user feedback rendered as a snackbar. [id] makes repeated identical
@@ -32,6 +33,8 @@ data class SettingsUiState(
     val importing: Boolean = false,
     val importResult: InboxImportResult? = null,
     val importRange: SmsImportRange = SmsImportRange.DEFAULT,
+    /** Inclusive start date for [SmsImportRange.CUSTOM]; null until chosen. */
+    val customImportDate: LocalDate? = null,
     val deviceCapability: DeviceCapabilityAssessment? = null,
     val modelStatus: LocalModelStatus = LocalModelStatus.NotDownloaded,
     val localModelId: String = ParserSettings.DEFAULT_LOCAL_MODEL_ID,

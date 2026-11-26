@@ -74,10 +74,10 @@ state changes appear without a manual refresh.
 One scrollable page below a pinned `Settings` top app bar. Flat sections
 separated by dividers, no cards:
 
-1. **SMS access** — required disclosure, permission state, request/open-settings
-   actions.
-2. **Import existing messages** — `READ_SMS` disclosure, permission state, import
-   action, scan summary.
+1. **SMS access** — permission state, request/open-settings actions.
+2. **Import messages** — one short disclosure, inbox permission state, five
+   range chips (This week, This month, This year, All messages, Custom), an
+   optional custom start date, import action, scan summary.
 3. **Parser** — On-device / API segmented choice; local model status, progress,
    download/delete, capability line; remote base URL, API key (masked),
    model fetch/select, structured-output mode, consent, test.

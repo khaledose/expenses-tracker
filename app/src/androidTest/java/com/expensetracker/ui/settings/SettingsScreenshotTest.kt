@@ -25,6 +25,7 @@ import com.expensetracker.domain.model.ParserType
 import com.expensetracker.ingest.SmsImportRange
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import java.io.File
+import java.time.LocalDate
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -39,7 +40,7 @@ class SettingsScreenshotTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private enum class Surface { HUB, SMS, PARSER, STATUS, NOTIFICATIONS, DATA }
+    private enum class Surface { HUB, SMS, SMS_CUSTOM, PARSER, STATUS, NOTIFICATIONS, DATA }
 
     private data class Shot(val dark: Boolean, val fontScale: Float)
 
@@ -71,11 +72,31 @@ class SettingsScreenshotTest {
                                     state = SettingsUiState(
                                         smsPermissionGranted = true,
                                         readSmsPermissionGranted = true,
-                                        importRange = SmsImportRange.LAST_30_DAYS,
                                     ),
                                     onRequestReceivePermission = {},
                                     onOpenAppSettings = {},
                                     onSelectRange = {},
+                                    onCustomDateSelected = {},
+                                    onImport = {},
+                                )
+                            }
+
+                            Surface.SMS_CUSTOM -> SettingsSubpage(
+                                title = SettingsDestination.SMS_ACCESS.label,
+                                testTag = SettingsDestination.SMS_ACCESS.screenTag,
+                                onBack = {},
+                            ) {
+                                SmsAccessContent(
+                                    state = SettingsUiState(
+                                        smsPermissionGranted = true,
+                                        readSmsPermissionGranted = true,
+                                        importRange = SmsImportRange.CUSTOM,
+                                        customImportDate = LocalDate.of(2026, 9, 1),
+                                    ),
+                                    onRequestReceivePermission = {},
+                                    onOpenAppSettings = {},
+                                    onSelectRange = {},
+                                    onCustomDateSelected = {},
                                     onImport = {},
                                 )
                             }

@@ -29,7 +29,7 @@ object TransactionsText {
     const val EMPTY_STATE =
         "No parsed transactions match here yet. New CIB or HSBC messages are processed " +
             "automatically. To parse older inbox messages, open Settings and choose " +
-            "\"Import existing messages\"."
+            "\"Import messages\"."
     const val EMPTY_FILTERED_STATE =
         "No transactions match the selected bank and date range."
     const val PENDING_NOTE =

@@ -484,6 +484,31 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   signal only.
 - Secret fields are masked and never seeded from storage.
 
+### SMS access
+
+- Two compact sections only: **SMS access** then **Import messages**. No long
+  disclosure paragraphs, no permanent-denial paragraph, no footer note.
+- **SMS access** is one status line ("SMS access granted" / "SMS access not
+  granted"); only when missing, one primary "Allow SMS access" plus a text
+  "Open app settings". Nothing else.
+- **Import messages** is the inbox status line, one short prominent-disclosure
+  sentence next to the action, five range chips in a `FlowRow` with 48 dp
+  targets, an "Import from" date field only for Custom, one primary import
+  button, progress while importing, and the result summary. If inbox access is
+  missing the primary button reads "Allow inbox access".
+- The disclosure stays one sentence ("Reads bank transaction messages only when
+  you import. Message text stays on this device."). The full permission text
+  lives behind a small "How SMS access works" text button that opens a Material
+  dialog; the raw-SMS privacy guarantee is unchanged.
+- Ranges, in order: This week, This month (default), This year, All messages,
+  Custom. Lower bounds are 00:00 `Africa/Cairo`; This week starts on the locale
+  week's first day, This month on day 1, This year on 1 January, and All messages
+  has no bound.
+- Custom shows the chosen date in a compact full-date field and opens a Material
+  single-date picker labelled "Import from". Cancelling keeps the previous range;
+  a custom import never runs without a chosen date.
+- One "Open app settings" action per state; never duplicate it.
+
 ### Notifications
 
 - One channel per type or small grouped channels. Notification content uses

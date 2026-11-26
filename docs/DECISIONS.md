@@ -596,3 +596,26 @@ ememberSaveable state inside AppShell: an index for
   Sync server supporting line drops "Admin:" because the destination is a regular
   setup page, not an admin area; Profiles drops "mobile" and "cards/wallets"
   because "wallets" covers both levels.
+
+## v7.1 T02 - Minimal SMS access and import ranges
+
+- **Five ranges, lower bound only.** This week, This month (default), This year,
+  All messages, Custom. `SmsImportRange.lowerBound` is pure and takes a `Clock`,
+  the custom date, and the locale first day of week. `SmsInboxImporter.import`
+  keeps its single `from` parameter.
+- **This week follows the locale week.** It starts at 00:00 Africa/Cairo on
+  `WeekFields.of(Locale.getDefault()).firstDayOfWeek`, so Monday-first and
+  Sunday-first devices each get their own week. This month starts on day 1, This
+  year on 1 January, and All messages has no lower bound.
+- **Custom is a single start date.** The Material single-date picker is labelled
+  "Import from"; the chosen date is the inclusive lower bound at 00:00 Cairo and
+  the scan runs through now. Import with Custom but no date opens the picker, and
+  the ViewModel refuses the import as a second guard, so a custom import can never
+  silently become "All messages". Cancel leaves the previous range selected.
+- **The page keeps one short disclosure on the surface.** The long disclosure and
+  permanent-denial paragraphs moved into a "How SMS access works" Material dialog;
+  the visible prominent-disclosure sentence stays beside the import action. The
+  raw-SMS privacy guarantee is unchanged, and the page is now two compact sections.
+- **The section copy follows the label.** The visible section is "Import
+  messages"; the transactions empty state and the UI/privacy docs use the same
+  label instead of the retired "Import existing messages".

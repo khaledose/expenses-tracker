@@ -11,6 +11,7 @@ import com.expensetracker.data.sync.SyncEndpointError
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.StructuredOutputMode
 import com.expensetracker.ingest.InboxImportResult
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -212,6 +213,22 @@ class SettingsTextTest {
             "No matching bank messages were found in the inbox.",
             SettingsText.importSummary(InboxImportResult()),
         )
+    }
+
+    @Test
+    fun importDateIsCompactAndComplete() {
+        val text = SettingsText.formatImportDate(LocalDate.of(2026, 11, 12))
+        assertTrue(text.contains("12"))
+        assertTrue(text.contains("Nov"))
+        assertTrue(text.contains("2026"))
+    }
+
+    @Test
+    fun smsAccessCopyKeepsTheOnDeviceGuarantee() {
+        assertTrue(SettingsText.SMS_ACCESS_DISCLOSURE.contains("stays on this device"))
+        assertTrue(SettingsText.SMS_ACCESS_HELP_BODY.contains("never message text"))
+        assertTrue(SettingsText.SMS_ACCESS_HELP_ACTION.isNotBlank())
+        assertTrue(SettingsText.CUSTOM_DATE_MISSING.contains("date"))
     }
 
     @Test

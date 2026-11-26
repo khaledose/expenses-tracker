@@ -25,27 +25,28 @@ import kotlin.math.roundToInt
  */
 object SettingsText {
 
-    const val SMS_DISCLOSURE =
-        "Reads only transaction messages from configured bank senders and strong financial " +
-            "messages from unknown senders when auto-create is on; OTP and promotions are " +
-            "ignored. Raw messages stay encrypted on this device, and READ_SMS is optional: " +
-            "it is used only to import older messages and to list sender IDs when you choose " +
-            "a bank channel from the inbox."
-
-    const val READ_SMS_PROMINENT_DISCLOSURE =
-        "Expenses Tracker reads your SMS inbox only when you tap Import messages or Choose " +
-            "from inbox. Import uses READ_SMS to find bank transaction messages in the " +
-            "selected date range; channel selection reads sender IDs and dates only, never " +
-            "message text. Message text leaves the device only if you configure API parsing " +
-            "and give consent on the Parser page."
+    /**
+     * The single short prominent-disclosure sentence shown next to the import
+     * action. The full permission explanation lives behind
+     * [SMS_ACCESS_HELP_ACTION] so the page stays scannable.
+     */
+    const val SMS_ACCESS_DISCLOSURE =
+        "Reads bank transaction messages only when you import. Message text stays on this device."
+    const val SMS_ACCESS_HELP_ACTION = "How SMS access works"
+    const val SMS_ACCESS_HELP_BODY =
+        "Expenses Tracker reads only transaction messages from configured bank senders and " +
+            "strong financial messages from unknown senders when auto-create is on; OTP and " +
+            "promotions are ignored. Raw messages stay encrypted on this device, and SMS " +
+            "access is optional: inbox access is used only to import older messages and to " +
+            "list sender IDs when you choose a bank channel from the inbox. Channel selection " +
+            "reads sender IDs and dates only, never message text. Message text leaves the " +
+            "device only if you configure API parsing and give consent on the Parser page. " +
+            "If Android no longer shows the permission prompt, enable SMS access for " +
+            "Expenses Tracker in app settings."
     const val SMS_PERMISSION_GRANTED = "SMS access granted"
     const val SMS_PERMISSION_MISSING = "SMS access not granted"
-    const val SMS_PERMANENT_DENIAL =
-        "If Android no longer shows the prompt, enable SMS access for Expenses Tracker in app settings."
 
-    const val IMPORT_SECTION_TITLE = "Import existing messages"
-    const val IMPORT_DISCLOSURE =
-        "Scans the inbox for earlier bank transaction messages and queues them for parsing."
+    const val IMPORT_SECTION_TITLE = "Import messages"
     const val READ_PERMISSION_GRANTED = "Inbox access granted"
     const val READ_PERMISSION_MISSING = "Inbox access not granted"
     const val READ_PERMISSION_DENIED =
@@ -53,6 +54,10 @@ object SettingsText {
     const val IMPORT_IN_PROGRESS = "Scanning the inbox..."
     const val IMPORT_BUTTON = "Import messages"
     const val READ_PERMISSION_BUTTON = "Allow inbox access"
+    const val CUSTOM_DATE_LABEL = "Import from"
+    const val CUSTOM_DATE_PLACEHOLDER = "Choose a date"
+    const val CUSTOM_DATE_MISSING = "Choose a date to import from."
+    const val HELP_DIALOG_CLOSE = "Close"
 
     const val PARSER_SECTION_SUBTITLE = "Rules always run first; the selected provider fills gaps."
     const val LOCAL_MODE_NOTE =
@@ -68,6 +73,15 @@ object SettingsText {
     const val SYNC_SECTION_SUBTITLE =
         "Parsed transactions are queued in an encrypted outbox and uploaded when the network is available."
     const val SYNC_NOT_CONFIGURED = "Sync is disabled until a base URL and token are saved."
+
+    /** Compact but complete bank-local date, e.g. "12 Nov 2026". */
+    fun formatImportDate(date: java.time.LocalDate): String =
+        date.format(
+            java.time.format.DateTimeFormatter.ofPattern(
+                "d MMM yyyy",
+                java.util.Locale.getDefault(),
+            ),
+        )
 
     fun formatBytes(bytes: Long): String {
         if (bytes < 1024L) return "$bytes B"

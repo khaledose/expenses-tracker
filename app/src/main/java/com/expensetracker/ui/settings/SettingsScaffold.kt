@@ -80,6 +80,7 @@ fun SettingsSection(
     title: String,
     modifier: Modifier = Modifier,
     supporting: String? = null,
+    supportingTag: String? = null,
     showDivider: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -98,6 +99,11 @@ fun SettingsSection(
                         text = supporting,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = if (supportingTag != null) {
+                            Modifier.testTag(supportingTag)
+                        } else {
+                            Modifier
+                        },
                     )
                 }
             }

@@ -499,12 +499,13 @@ class SettingsViewModelTest {
                 java.time.ZoneOffset.UTC,
             )
 
-            viewModel.selectImportRange(com.expensetracker.ingest.SmsImportRange.LAST_7_DAYS)
+            viewModel.firstDayOfWeek = java.time.DayOfWeek.MONDAY
+            viewModel.selectImportRange(com.expensetracker.ingest.SmsImportRange.THIS_WEEK)
             viewModel.importInbox()
             advanceUntilIdle()
 
             assertEquals(
-                java.time.Instant.parse("2026-11-18T22:00:00Z"),
+                java.time.Instant.parse("2026-11-22T22:00:00Z"),
                 inboxImporter.lastFrom,
             )
             assertEquals(1, inboxImporter.importCalls)
@@ -516,6 +517,47 @@ class SettingsViewModelTest {
             val rendered = viewModel.uiState.value.toString()
             assertFalse(rendered.contains("super-secret-key"))
             assertFalse(rendered.contains("super-secret-token"))
+        }
+
+    @Test
+    fun customRangePassesTheChosenStartInstant() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            viewModel.clock = java.time.Clock.fixed(
+                java.time.Instant.parse("2026-11-25T10:00:00Z"),
+                java.time.ZoneOffset.UTC,
+            )
+
+            viewModel.setCustomImportDate(java.time.LocalDate.of(2026, 9, 1))
+            assertEquals(
+                com.expensetracker.ingest.SmsImportRange.CUSTOM,
+                viewModel.uiState.value.importRange,
+            )
+            viewModel.importInbox()
+            advanceUntilIdle()
+
+            // Egypt summer time is UTC+3, so 00:00 Cairo is 21:00Z the day before.
+            assertEquals(
+                java.time.Instant.parse("2026-08-31T21:00:00Z"),
+                inboxImporter.lastFrom,
+            )
+            assertEquals(1, inboxImporter.importCalls)
+        }
+
+    @Test
+    fun customRangeWithoutADateNeverImportsEverything() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+
+            viewModel.selectImportRange(com.expensetracker.ingest.SmsImportRange.CUSTOM)
+            viewModel.importInbox()
+            advanceUntilIdle()
+
+            assertEquals(0, inboxImporter.importCalls)
+            assertNull(inboxImporter.lastFrom)
+            val notice = viewModel.uiState.value.notice
+            assertTrue(notice?.isError == true)
+            assertEquals(SettingsText.CUSTOM_DATE_MISSING, notice?.message)
         }
 
     @Test

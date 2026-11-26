@@ -6,7 +6,7 @@ Expenses Tracker processes bank transaction messages locally on the device.
 
 - SMS messages received from senders explicitly allowlisted as `CIB` and
   `HSBC`.
-- If the user chooses **Import existing messages**, the app reads the SMS inbox
+- If the user chooses **Import messages**, the app reads the SMS inbox
   to find earlier messages from those same two senders. Every other sender is
   skipped while scanning and is never stored, parsed, or uploaded.
 - If the user chooses **Choose from inbox** in a bank editor, the app lists

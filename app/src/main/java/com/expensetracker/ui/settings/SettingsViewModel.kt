@@ -80,6 +80,10 @@ class SettingsViewModel @Inject constructor(
     /** Test seam for the import window; production uses the system clock. */
     internal var clock: java.time.Clock = java.time.Clock.systemUTC()
 
+    /** Test seam for the locale week; production reads the device locale. */
+    internal var firstDayOfWeek: java.time.DayOfWeek =
+        java.time.temporal.WeekFields.of(java.util.Locale.getDefault()).firstDayOfWeek
+
     init {
         viewModelScope.launch {
             settingsRepository.settings.collect { settings ->
@@ -171,7 +175,16 @@ class SettingsViewModel @Inject constructor(
      */
     fun importInbox() {
         if (_uiState.value.importing) return
-        val from = _uiState.value.importRange.from(clock)
+        val state = _uiState.value
+        if (!state.importRange.canImport(state.customImportDate)) {
+            publishNotice(SettingsText.CUSTOM_DATE_MISSING, isError = true)
+            return
+        }
+        val from = state.importRange.lowerBound(
+            clock = clock,
+            customDate = state.customImportDate,
+            firstDayOfWeek = firstDayOfWeek,
+        )
         _uiState.update { it.copy(importing = true, importResult = null) }
         viewModelScope.launch {
             try {
@@ -194,6 +207,16 @@ class SettingsViewModel @Inject constructor(
     /** Selects the preset import window; the choice applies to the next import. */
     fun selectImportRange(range: SmsImportRange) {
         _uiState.update { it.copy(importRange = range) }
+    }
+
+    /**
+     * Records the inclusive start date for [SmsImportRange.CUSTOM] and selects
+     * that range so the chosen date is visible immediately.
+     */
+    fun setCustomImportDate(date: java.time.LocalDate) {
+        _uiState.update {
+            it.copy(importRange = SmsImportRange.CUSTOM, customImportDate = date)
+        }
     }
 
     fun selectParserType(type: ParserType) {
