@@ -132,3 +132,21 @@ Deliverable:
 
 Acceptance: build/unit/connected/smoke pass; manual Profiles + Merchants E2E
 passes; see `docs/validation/v6-e2e.md`.
+
+## v7 — Profiles UX, full-screen forms, Dashboard
+
+Deliverable:
+
+- Profiles list shows profiles only; profile detail shows name, type, one sender
+  ID, and wallets with per-wallet transaction counts; full-screen profile and
+  wallet editors.
+- Cash profile seeded with zero wallets; Cash wallets deletable.
+- Schema v5: credit billing anchors are full closing/due dates; migration from
+  v4 and full-date displays.
+- Merchant and category forms are full-screen; confirmations, pickers, and the
+  transaction filter sheet stay as they are.
+- Dashboard (v5 T17): summary, trend, category breakdown, top categories, and
+  budget status with profile/date/currency filters.
+
+Acceptance: build/unit/connected/smoke pass; v7 E2E on `emulator-5554`;
+four locked fixtures unchanged; see `docs/validation/v7-e2e.md`.

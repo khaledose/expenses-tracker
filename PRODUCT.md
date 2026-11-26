@@ -28,11 +28,13 @@ the amount, the date, the profile/card, the category, and whether the row
 reached the sync API. They sometimes need to correct a parse or approve a
 low-confidence result.
 
-## Scope (v6)
+## Scope (v7)
 
 - Two-level Profiles: top-level Cash, bank, mobile-wallet, or other account;
-  child wallets/cards. Non-cash profiles own global sender IDs; a wallet can
-  override with one sender ID. Cash supports multiple wallets.
+  child wallets/cards. A profile owns at most one global sender ID; a wallet can
+  override with one sender ID. Cash starts with no wallets and supports many.
+- Profiles list shows profiles only; opening one shows its details and wallets,
+  each wallet with a live transaction count and its own editor.
 - Automatic bank/card creation from recognized financial SMS, with a parser
   toggle and setup flags.
 - Merchant mappings created from transactions: raw name, display alias, and a
@@ -40,9 +42,11 @@ low-confidence result.
 - Review queue for low-confidence and failed parses; approve or reject.
 - Manual transaction entry.
 - Category management with icon/color.
-- Credit-card billing cycle filters and invoice reminders.
+- Credit-card billing anchored on full closing/due dates with invoice filters
+  and reminders.
 - Budgets with repeating or fixed periods.
-- Dashboard with spend, category, trend, and budget summaries.
+- Dashboard with spend, income, category, trend, top-category, and budget
+  summaries.
 - Notifications for budgets, invoices, review, parse failures, and new cards.
 - CSV import/export is intentionally deferred; SMS inbox import remains.
 - Multi-device sync is out of scope; one device per server, local data wins.
