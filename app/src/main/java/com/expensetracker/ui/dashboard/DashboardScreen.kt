@@ -656,6 +656,7 @@ private fun BudgetStatusBand(
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             strokeCap = StrokeCap.Round,
                             gapSize = 0.dp,
+                            drawStopIndicator = {},
                         )
                     }
 
