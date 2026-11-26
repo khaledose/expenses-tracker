@@ -16,10 +16,12 @@ data class InvoiceReminder(
  * pass.
  *
  * - The filter offers the ongoing cycle and the one that just closed.
- * - Reminders use the most recently closed cycle because that is the statement
- *   whose due date is approaching; see [BillingCycleCalculator.lastClosedCycle].
- * - Only 3-day and 1-day offsets notify. The coordinator owns dedupe, toggles,
- *   permission, and copy.
+ * - Reminders check both the last closed cycle and the cycle containing today:
+ *   when the due day is just after the closing day (closing 20 / due 21), the
+ *   3-day and 1-day window falls **before** the close, so looking only at the
+ *   last closed cycle would miss it. The earliest future due date in the
+ *   3/1-day window wins.
+ * - The coordinator owns dedupe, toggles, permission, and copy.
  */
 object InvoiceSchedule {
 
@@ -43,9 +45,10 @@ object InvoiceSchedule {
     }
 
     /**
-     * The single reminder that should fire on [today], or null. There can never
-     * be two simultaneous reminders for one card because only the last closed
-     * cycle can be 1 or 3 days from its due date.
+     * The single reminder that should fire on [today], or null.
+     *
+     * Only a due date on or after today can be 1 or 3 days away; the two
+     * candidate cycles are a month apart, so at most one can match.
      */
     fun reminderFor(
         closingDay: Int?,
@@ -54,17 +57,16 @@ object InvoiceSchedule {
     ): InvoiceReminder? {
         val closing = closingDay?.takeIf { BillingCycleCalculator.isValidDay(it) } ?: return null
         val due = dueDay?.takeIf { BillingCycleCalculator.isValidDay(it) } ?: return null
-        val cycle = BillingCycleCalculator.lastClosedCycle(
-            closingDay = closing,
-            dueDay = due,
-            date = today,
-        ) ?: return null
-        val daysUntil = ChronoUnit.DAYS.between(today, cycle.dueDate).toInt()
-        return if (daysUntil in REMINDER_DAYS_BEFORE) {
-            InvoiceReminder(cycle = cycle, daysUntil = daysUntil)
-        } else {
-            null
-        }
+        val candidates = listOfNotNull(
+            BillingCycleCalculator.lastClosedCycle(closing, due, today),
+            BillingCycleCalculator.cycleFor(closing, due, today),
+        ).distinct()
+
+        return candidates
+            .map { cycle -> cycle to ChronoUnit.DAYS.between(today, cycle.dueDate).toInt() }
+            .filter { (_, daysUntil) -> daysUntil in REMINDER_DAYS_BEFORE }
+            .minByOrNull { (_, daysUntil) -> daysUntil }
+            ?.let { (cycle, daysUntil) -> InvoiceReminder(cycle = cycle, daysUntil = daysUntil) }
     }
 }
 

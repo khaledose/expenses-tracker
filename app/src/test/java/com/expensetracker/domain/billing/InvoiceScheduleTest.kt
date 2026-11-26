@@ -61,6 +61,29 @@ class InvoiceScheduleTest {
     }
 
     @Test
+    fun reminderBeforeTheCloseUsesTheCurrentCycleWhenDueIsJustAfterClosing() {
+        // Closing 20 / due 21 puts the 3-day reminder on the 18th, before the
+        // statement closes. The current cycle must be considered, not only the
+        // previously closed one.
+        val threeDays = requireNotNull(
+            InvoiceSchedule.reminderFor(20, 21, LocalDate.of(2026, 11, 18)),
+        )
+        val oneDay = requireNotNull(
+            InvoiceSchedule.reminderFor(20, 21, LocalDate.of(2026, 11, 20)),
+        )
+
+        assertEquals(3, threeDays.daysUntil)
+        assertEquals(LocalDate.of(2026, 11, 21), threeDays.cycle.dueDate)
+        assertEquals(LocalDate.of(2026, 10, 21), threeDays.cycle.periodStart)
+        assertEquals(LocalDate.of(2026, 11, 20), threeDays.cycle.periodEndInclusive)
+        assertEquals(1, oneDay.daysUntil)
+        assertEquals(LocalDate.of(2026, 11, 21), oneDay.cycle.dueDate)
+
+        assertNull(InvoiceSchedule.reminderFor(20, 21, LocalDate.of(2026, 11, 19)))
+        assertNull(InvoiceSchedule.reminderFor(20, 21, LocalDate.of(2026, 11, 21)))
+    }
+
+    @Test
     fun reminderHandlesYearBoundaryAndMonthEndClamp() {
         val december = requireNotNull(
             InvoiceSchedule.reminderFor(20, 15, LocalDate.of(2027, 1, 12)),
@@ -68,9 +91,15 @@ class InvoiceScheduleTest {
         val february = requireNotNull(
             InvoiceSchedule.reminderFor(20, 31, LocalDate.of(2027, 2, 25)),
         )
+        val clampedClose = requireNotNull(
+            InvoiceSchedule.reminderFor(31, 1, LocalDate.of(2027, 2, 26)),
+        )
 
         assertEquals(LocalDate.of(2027, 1, 15), december.cycle.dueDate)
         assertEquals(LocalDate.of(2027, 2, 28), february.cycle.dueDate)
+        assertEquals(LocalDate.of(2027, 3, 1), clampedClose.cycle.dueDate)
+        assertEquals(3, clampedClose.daysUntil)
+        assertEquals(LocalDate.of(2027, 2, 28), clampedClose.cycle.periodEndInclusive)
     }
 
     @Test

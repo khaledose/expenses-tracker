@@ -99,6 +99,19 @@ class InvoiceReminderEvaluatorTest {
     }
 
     @Test
+    fun dueImmediatelyAfterClosingRemindsBeforeTheClose() = runBlocking {
+        // Closing 20 / due 21: the 3-day window is 18 Nov, inside the current
+        // statement period rather than after the close.
+        addProfile(id = "credit-10", name = "CIB Credit", closingDay = 20, dueDay = 21)
+
+        evaluator.evaluateAll(LocalDate.of(2026, 11, 18))
+
+        assertEquals(1, notifier.posted.size)
+        assertEquals("Invoice due in 3 days", notifier.posted.single().title)
+        assertEquals("CIB Credit is due on 21 Nov 2026.", notifier.posted.single().body)
+    }
+
+    @Test
     fun nonReminderDaysPostNothing() = runBlocking {
         addProfile(id = "credit-3", name = "CIB Credit", closingDay = 20, dueDay = 15)
 
