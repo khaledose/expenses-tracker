@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,6 +46,9 @@ class SettingsDataStoreInstrumentationTest {
             val defaults = repository.settings.first()
             assertEquals(ParserType.LOCAL, defaults.parserType)
             assertNull(defaults.consentHost)
+            assertEquals(0.65, defaults.confidenceThreshold, 0.0)
+            assertEquals(80, defaults.notificationThresholdPercent)
+            assertTrue(defaults.autoCreateEnabled)
 
             repository.setParserType(ParserType.REMOTE)
             repository.setRemoteBaseUrl("https://api.example.test/v1")
@@ -52,6 +56,12 @@ class SettingsDataStoreInstrumentationTest {
             repository.setStructuredOutputMode(StructuredOutputMode.JSON_OBJECT)
             repository.setConsentHost("api.example.test")
             repository.setSyncBaseUrl("https://sync.example.test")
+            repository.setConfidenceThreshold(0.5)
+            repository.setAutoCreateEnabled(false)
+            repository.setDefaultBudgetThresholdPercent(70)
+            repository.setBudgetNearLimitEnabled(false)
+            repository.setNotificationThresholdPercent(60)
+            repository.setDailyCheckEnabled(false)
 
             val stored = repository.settings.first()
             assertEquals(ParserType.REMOTE, stored.parserType)
@@ -60,6 +70,12 @@ class SettingsDataStoreInstrumentationTest {
             assertEquals(StructuredOutputMode.JSON_OBJECT, stored.structuredOutputMode)
             assertEquals("api.example.test", stored.consentHost)
             assertEquals("https://sync.example.test", stored.syncBaseUrl)
+            assertEquals(0.5, stored.confidenceThreshold, 0.0)
+            assertFalse(stored.autoCreateEnabled)
+            assertEquals(70, stored.defaultBudgetThresholdPercent)
+            assertFalse(stored.budgetNearLimitEnabled)
+            assertEquals(60, stored.notificationThresholdPercent)
+            assertFalse(stored.dailyCheckEnabled)
 
             assertTrue("settings file should exist on disk", file.isFile)
             assertTrue("settings file should not be empty", file.length() > 0)
