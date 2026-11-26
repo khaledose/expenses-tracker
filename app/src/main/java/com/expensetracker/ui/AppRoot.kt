@@ -25,6 +25,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.expensetracker.R
 import com.expensetracker.ui.budgets.BudgetsScreen
+import com.expensetracker.ui.budgets.BudgetsViewModel
+import com.expensetracker.ui.components.PlaceholderScreen
 import com.expensetracker.ui.dashboard.DashboardScreen
 import com.expensetracker.ui.settings.SettingsDestination
 import com.expensetracker.ui.settings.SettingsHubScreen
@@ -85,6 +87,7 @@ private val SettingsRouteSaver: Saver<SettingsRoute, String> = Saver(
 fun AppRoot(
     settingsViewModel: SettingsViewModel,
     transactionsViewModel: TransactionsViewModel,
+    budgetsViewModel: BudgetsViewModel,
 ) {
     AppShell(
         transactionsContent = { modifier, onOpenSettings ->
@@ -93,6 +96,9 @@ fun AppRoot(
                 modifier = modifier,
                 onOpenSettings = onOpenSettings,
             )
+        },
+        budgetsContent = { modifier ->
+            BudgetsScreen(viewModel = budgetsViewModel, modifier = modifier)
         },
         // Temporary T07 bridge: the existing setup surface stays reachable
         // under Parser until T16 splits parser, sync, and status controls.
@@ -116,6 +122,16 @@ fun AppRoot(
 internal fun AppShell(
     transactionsContent: @Composable (Modifier, onOpenSettings: () -> Unit) -> Unit,
     parserContent: @Composable (Modifier, onBack: () -> Unit) -> Unit,
+    budgetsContent: @Composable (Modifier) -> Unit = { modifier ->
+        // Shell tests and previews without a Budgets ViewModel still get the
+        // destination and its stable tag; the app injects the real screen.
+        PlaceholderScreen(
+            title = "Budgets",
+            explanation = "Category budgets with periods, limits, and progress against spending.",
+            testTag = "screen_budgets",
+            modifier = modifier,
+        )
+    },
     startDestination: AppDestination = AppDestination.TRANSACTIONS,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(startDestination.ordinal) }
@@ -194,7 +210,7 @@ internal fun AppShell(
                     select(AppDestination.SETTINGS)
                 }
 
-                AppDestination.BUDGETS -> BudgetsScreen(contentModifier)
+                AppDestination.BUDGETS -> budgetsContent(contentModifier)
 
                 AppDestination.SETTINGS -> when (val route = settingsRoute) {
                     SettingsRoute.Root -> SettingsHubScreen(

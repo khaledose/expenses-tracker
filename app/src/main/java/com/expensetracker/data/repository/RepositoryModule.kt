@@ -76,8 +76,15 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideBudgetRepository(budgetDao: BudgetDao): BudgetRepository =
-        RoomBudgetRepository(budgetDao)
+    fun provideBudgetRepository(
+        database: ExpensesDatabase,
+        budgetDao: BudgetDao,
+    ): BudgetRepository = RoomBudgetRepository(database = database, budgetDao = budgetDao)
+
+    @Provides
+    @Singleton
+    fun provideBudgetSpendStore(transactionDao: TransactionDao): BudgetSpendStore =
+        RoomBudgetSpendStore(transactionDao)
 }
 
 /**

@@ -5,6 +5,7 @@ import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.rawSmsEntity
 import com.expensetracker.data.local.seededInMemoryDatabase
+import com.expensetracker.domain.budget.BudgetWriteResult
 import com.expensetracker.domain.model.Budget
 import com.expensetracker.domain.model.BudgetPeriodType
 import com.expensetracker.domain.model.Category
@@ -96,7 +97,7 @@ class SupportRepositoriesTest {
 
     @Test
     fun budgetRepositorySupportsMinimalCrud() = runBlocking {
-        val repository = RoomBudgetRepository(database.budgetDao())
+        val repository = RoomBudgetRepository(database, database.budgetDao())
         val budget = Budget(
             id = UUID.randomUUID().toString(),
             categoryId = SeedData.categoryId(Category.DINING),
@@ -111,13 +112,13 @@ class SupportRepositoriesTest {
             updatedAt = TEST_NOW,
         )
 
-        repository.insert(budget)
+        assertEquals(BudgetWriteResult.Saved, repository.create(budget))
         assertEquals(budget, repository.findById(budget.id))
         assertEquals(budget, repository.findByCategory(budget.categoryId))
         assertEquals(listOf(budget), repository.observeBudgets().first())
 
         val updated = budget.copy(amountMinor = 300_000, updatedAt = TEST_NOW.plusSeconds(5))
-        assertTrue(repository.update(updated))
+        assertEquals(BudgetWriteResult.Saved, repository.update(updated))
         assertEquals(300_000L, repository.findById(budget.id)?.amountMinor)
 
         assertTrue(repository.delete(budget.id))
