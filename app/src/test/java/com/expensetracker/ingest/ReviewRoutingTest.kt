@@ -16,6 +16,7 @@ import com.expensetracker.data.repository.ReviewRejectionResult
 import com.expensetracker.data.repository.ReviewRepository
 import com.expensetracker.data.repository.TransactionRepository
 import com.expensetracker.data.settings.SettingsRepository
+import com.expensetracker.testing.NoOpSyncOutboxWriter
 import com.expensetracker.data.sync.SyncScheduler
 import com.expensetracker.domain.events.NoOpProfileEventSink
 import com.expensetracker.domain.model.Category
@@ -87,8 +88,9 @@ class ReviewRoutingTest {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            syncOutboxWriter = NoOpSyncOutboxWriter,
         )
-        categories = CategoryRepository(database.categoryDao())
+        categories = CategoryRepository(database.categoryDao(), NoOpSyncOutboxWriter)
         settings = SettingsRepository(InMemoryPreferencesDataStore())
         reviews = ReviewRepository(database.reviewDao())
         rejected = RejectedMessageRepository(database.rejectedMessageDao())

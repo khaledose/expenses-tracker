@@ -10,6 +10,7 @@ import com.expensetracker.domain.budget.BudgetCalendar
 import com.expensetracker.domain.model.BudgetPeriodType
 import com.expensetracker.testing.InMemoryPreferencesDataStore
 import com.expensetracker.testing.MainDispatcherRule
+import com.expensetracker.testing.NoOpSyncOutboxWriter
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,7 +44,7 @@ class BudgetsViewModelTest {
         database = seededInMemoryDatabase()
         return BudgetsViewModel(
             budgetRepository = RoomBudgetRepository(database, database.budgetDao()),
-            categoryRepository = CategoryRepository(database.categoryDao()),
+            categoryRepository = CategoryRepository(database.categoryDao(), NoOpSyncOutboxWriter),
             spendStore = RoomBudgetSpendStore(database.transactionDao()),
             settingsRepository = SettingsRepository(InMemoryPreferencesDataStore()),
             ioDispatcher = mainDispatcherRule.testDispatcher,

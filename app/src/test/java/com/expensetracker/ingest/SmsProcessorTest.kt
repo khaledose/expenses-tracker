@@ -10,6 +10,7 @@ import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.parse.Fixtures
 import com.expensetracker.domain.parse.ParseFailureCode
 import com.expensetracker.domain.parse.llm.LlmParser
+import com.expensetracker.testing.NoOpSyncOutboxWriter
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -223,9 +224,11 @@ class SmsProcessorTest {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            syncOutboxWriter = NoOpSyncOutboxWriter,
         ),
         categoryRepository = com.expensetracker.data.repository.CategoryRepository(
             database.categoryDao(),
+            NoOpSyncOutboxWriter,
         ),
         reviewRepository = com.expensetracker.data.repository.ReviewRepository(
             database.reviewDao(),

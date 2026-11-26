@@ -18,7 +18,7 @@ import androidx.room.TypeConverters
         BudgetEntity::class,
         NotificationEventEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

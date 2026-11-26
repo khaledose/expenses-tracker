@@ -9,7 +9,7 @@ import com.expensetracker.data.local.TransactionDao
 import com.expensetracker.data.local.toDomain
 import com.expensetracker.data.local.toDraft
 import com.expensetracker.data.local.toEntity
-import com.expensetracker.data.sync.SyncStore
+import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.RawSmsDraft
@@ -36,7 +36,7 @@ class TransactionRepository(
     private val rawSmsDao: RawSmsDao,
     private val transactionDao: TransactionDao,
     private val outboxDao: OutboxDao,
-) : SyncStore, SetupStatusStore, TransactionFeedStore, TransactionEditor {
+) : SetupStatusStore, TransactionFeedStore, TransactionEditor {
 
     suspend fun persist(
         rawSms: RawSmsDraft,
@@ -51,7 +51,8 @@ class TransactionRepository(
         transactionDao.insert(transaction.toEntity(rawSmsId))
         outboxDao.insert(
             OutboxEntity(
-                transactionId = transaction.id.toString(),
+                entityType = OutboxEntityType.TRANSACTION,
+                entityId = transaction.id.toString(),
                 state = OutboxState.PENDING,
                 attemptCount = 0,
                 lastError = null,
@@ -101,7 +102,8 @@ class TransactionRepository(
         transactionDao.insert(transaction.toEntity(rawSmsId))
         outboxDao.insert(
             OutboxEntity(
-                transactionId = transaction.id.toString(),
+                entityType = OutboxEntityType.TRANSACTION,
+                entityId = transaction.id.toString(),
                 state = OutboxState.PENDING,
                 attemptCount = 0,
                 lastError = null,
@@ -112,7 +114,7 @@ class TransactionRepository(
         RawTransactionPersistResult.Inserted(transaction.id)
     }
 
-    override suspend fun findTransaction(id: UUID): Transaction? =
+    suspend fun findTransaction(id: UUID): Transaction? =
         transactionDao.findById(id.toString())?.toDomain()
 
     suspend fun findTransactionForRawSms(rawSmsId: Long): Transaction? =
@@ -124,21 +126,27 @@ class TransactionRepository(
     suspend fun findRawSmsByFingerprint(fingerprint: String): RawSmsDraft? =
         rawSmsDao.findByFingerprint(fingerprint)?.toDraft()
 
-    override suspend fun pendingOutbox(now: Instant, limit: Int): List<OutboxItem> =
-        outboxDao.pending(now = now, limit = limit).map { it.toDomain() }
+    suspend fun pendingOutbox(
+        now: Instant,
+        limit: Int,
+        entityType: OutboxEntityType = OutboxEntityType.TRANSACTION,
+    ): List<OutboxItem> =
+        outboxDao.pending(now = now, limit = limit, entityType = entityType)
+            .map { it.toDomain() }
 
     suspend fun findOutbox(transactionId: UUID): OutboxItem? =
-        outboxDao.findByTransactionId(transactionId.toString())?.toDomain()
+        outboxDao.findByEntity(OutboxEntityType.TRANSACTION, transactionId.toString())
+            ?.toDomain()
 
     suspend fun markSynced(transactionId: UUID): Boolean =
-        outboxDao.markSynced(transactionId.toString()) > 0
+        outboxDao.markSynced(OutboxEntityType.TRANSACTION, transactionId.toString()) > 0
 
     /**
      * Marks a transaction SYNCED and records the server-assigned id in one
      * database transaction. The outbox state is authoritative: if the outbox
      * row is gone, nothing is reported as synced.
      */
-    override suspend fun markSynced(
+    suspend fun markSynced(
         transactionId: UUID,
         serverId: String?,
         now: Instant,
@@ -146,17 +154,22 @@ class TransactionRepository(
         if (serverId != null) {
             transactionDao.updateServerId(transactionId.toString(), serverId, now)
         }
-        outboxDao.markSynced(transactionId.toString()) > 0
+        outboxDao.markSynced(OutboxEntityType.TRANSACTION, transactionId.toString()) > 0
     }
 
-    override suspend fun markBlocked(transactionId: UUID, error: String?): Boolean =
-        outboxDao.markBlocked(transactionId.toString(), error) > 0
+    suspend fun markBlocked(transactionId: UUID, error: String?): Boolean =
+        outboxDao.markBlocked(OutboxEntityType.TRANSACTION, transactionId.toString(), error) > 0
 
-    override suspend fun markRetry(
+    suspend fun markRetry(
         transactionId: UUID,
         error: String?,
         nextAttemptAt: Instant?,
-    ): Boolean = outboxDao.markRetry(transactionId.toString(), error, nextAttemptAt) > 0
+    ): Boolean = outboxDao.markRetry(
+        OutboxEntityType.TRANSACTION,
+        transactionId.toString(),
+        error,
+        nextAttemptAt,
+    ) > 0
 
     suspend fun transactionCount(): Int = transactionDao.count()
 
@@ -214,10 +227,11 @@ class TransactionRepository(
         if (transactionDao.update(updated.toEntity()) <= 0) {
             return@withTransaction false
         }
-        if (outboxDao.requeueForEdit(id.toString()) == 0) {
+        if (outboxDao.requeue(OutboxEntityType.TRANSACTION, id.toString()) == 0) {
             outboxDao.insert(
                 OutboxEntity(
-                    transactionId = id.toString(),
+                    entityType = OutboxEntityType.TRANSACTION,
+                    entityId = id.toString(),
                     state = OutboxState.PENDING,
                     attemptCount = 0,
                     lastError = null,

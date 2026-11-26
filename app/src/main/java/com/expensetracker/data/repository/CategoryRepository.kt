@@ -3,6 +3,7 @@ package com.expensetracker.data.repository
 import com.expensetracker.data.local.CategoryDao
 import com.expensetracker.data.local.toDomain
 import com.expensetracker.data.local.toEntity
+import com.expensetracker.data.sync.SyncOutboxWriter
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.CategoryRecord
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.map
  */
 class CategoryRepository(
     private val categoryDao: CategoryDao,
+    private val syncOutboxWriter: SyncOutboxWriter,
 ) {
 
     fun observeCategories(): Flow<List<CategoryRecord>> =
@@ -33,10 +35,16 @@ class CategoryRepository(
     suspend fun findByName(name: String): CategoryRecord? =
         categoryDao.findActiveByName(name)?.toDomain()
 
-    suspend fun insert(category: CategoryRecord) = categoryDao.insert(category.toEntity())
+    suspend fun insert(category: CategoryRecord) {
+        categoryDao.insert(category.toEntity())
+        syncOutboxWriter.enqueueCategory(category.id, category.updatedAt)
+    }
 
-    suspend fun update(category: CategoryRecord): Boolean =
-        categoryDao.update(category.toEntity()) > 0
+    suspend fun update(category: CategoryRecord): Boolean {
+        if (categoryDao.update(category.toEntity()) <= 0) return false
+        syncOutboxWriter.enqueueCategory(category.id, category.updatedAt)
+        return true
+    }
 
     suspend fun count(): Int = categoryDao.count()
 }

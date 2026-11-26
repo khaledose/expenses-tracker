@@ -1,7 +1,11 @@
 package com.expensetracker.data.sync
 
 import com.expensetracker.BuildConfig
-import com.expensetracker.data.repository.TransactionRepository
+import com.expensetracker.data.local.CategoryDao
+import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.OutboxDao
+import com.expensetracker.data.local.ProfileDao
+import com.expensetracker.data.local.TransactionDao
 import com.expensetracker.data.secret.SecretStore
 import com.expensetracker.data.settings.SettingsRepository
 import dagger.Binds
@@ -42,6 +46,34 @@ object SyncModule {
         secretStore = secretStore,
         sender = sender,
     )
+
+    @Provides
+    @Singleton
+    fun provideDatabaseSyncStore(
+        database: ExpensesDatabase,
+        transactionDao: TransactionDao,
+        outboxDao: OutboxDao,
+        profileDao: ProfileDao,
+        categoryDao: CategoryDao,
+    ): DatabaseSyncStore = DatabaseSyncStore(
+        database = database,
+        transactionDao = transactionDao,
+        outboxDao = outboxDao,
+        profileDao = profileDao,
+        categoryDao = categoryDao,
+    )
+
+    @Provides
+    @Singleton
+    fun provideSyncOutboxWriter(
+        database: ExpensesDatabase,
+        outboxDao: OutboxDao,
+        transactionDao: TransactionDao,
+    ): SyncOutboxWriter = DefaultSyncOutboxWriter(
+        database = database,
+        outboxDao = outboxDao,
+        transactionDao = transactionDao,
+    )
 }
 
 @Module
@@ -50,7 +82,7 @@ abstract class SyncBindingsModule {
 
     @Binds
     @Singleton
-    abstract fun bindSyncStore(repository: TransactionRepository): SyncStore
+    abstract fun bindSyncStore(store: DatabaseSyncStore): SyncStore
 
     @Binds
     @Singleton

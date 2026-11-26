@@ -6,6 +6,7 @@ import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
+import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
@@ -93,6 +94,13 @@ class Converters {
 
     @TypeConverter
     fun stringToOutboxState(value: String?): OutboxState? = value?.let(OutboxState::valueOf)
+
+    @TypeConverter
+    fun outboxEntityTypeToString(value: OutboxEntityType?): String? = value?.name
+
+    @TypeConverter
+    fun stringToOutboxEntityType(value: String?): OutboxEntityType? =
+        value?.let(OutboxEntityType::valueOf)
 
     @TypeConverter
     fun parserTypeToString(value: ParserType?): String? = value?.name

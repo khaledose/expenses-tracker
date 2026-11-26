@@ -10,6 +10,7 @@ import com.expensetracker.data.repository.ProfileRepository
 import com.expensetracker.data.repository.TransactionRepository
 import com.expensetracker.data.settings.SettingsRepository
 import com.expensetracker.data.sync.SyncScheduler
+import com.expensetracker.testing.NoOpSyncOutboxWriter
 import com.expensetracker.domain.events.ProfileCreatedEvent
 import com.expensetracker.domain.events.ProfileEventSink
 import com.expensetracker.domain.model.Category
@@ -69,8 +70,9 @@ class IngestionV2Test {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            syncOutboxWriter = NoOpSyncOutboxWriter,
         )
-        categories = CategoryRepository(database.categoryDao())
+        categories = CategoryRepository(database.categoryDao(), NoOpSyncOutboxWriter)
         settings = SettingsRepository(InMemoryPreferencesDataStore())
         runBlocking { settings.setConfidenceThreshold(0.1) }
         val resolver = BankResolver(banks, SmsTestSupport.bankConfigRepository())

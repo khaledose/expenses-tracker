@@ -2,11 +2,15 @@ package com.expensetracker.data.sync
 
 import androidx.room.Room
 import com.expensetracker.data.local.ExpensesDatabase
+import com.expensetracker.data.local.toEntity
 import com.expensetracker.data.repository.PersistResult
 import com.expensetracker.data.repository.TransactionRepository
 import com.expensetracker.data.settings.SettingsRepository
+import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxItem
 import com.expensetracker.domain.model.OutboxState
+import com.expensetracker.domain.model.CategoryRecord
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.RawSmsDraft
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.testing.FakeSecretStore
@@ -31,6 +35,8 @@ class DefaultSyncEngineTest {
 
     private lateinit var database: ExpensesDatabase
     private lateinit var repository: TransactionRepository
+    private lateinit var store: DatabaseSyncStore
+    private lateinit var writer: DefaultSyncOutboxWriter
 
     @Before
     fun setUp() {
@@ -45,6 +51,18 @@ class DefaultSyncEngineTest {
             rawSmsDao = database.rawSmsDao(),
             transactionDao = database.transactionDao(),
             outboxDao = database.outboxDao(),
+        )
+        store = DatabaseSyncStore(
+            database = database,
+            transactionDao = database.transactionDao(),
+            outboxDao = database.outboxDao(),
+            profileDao = database.profileDao(),
+            categoryDao = database.categoryDao(),
+        )
+        writer = DefaultSyncOutboxWriter(
+            database = database,
+            outboxDao = database.outboxDao(),
+            transactionDao = database.transactionDao(),
         )
     }
 
@@ -300,33 +318,51 @@ class DefaultSyncEngineTest {
         val transactionId = UUID.randomUUID()
         val item = OutboxItem(
             id = 1,
-            transactionId = transactionId,
+            entityType = OutboxEntityType.TRANSACTION,
+            entityId = transactionId.toString(),
             state = OutboxState.PENDING,
             attemptCount = 0,
             lastError = null,
             nextAttemptAt = null,
             createdAt = SYNC_TEST_NOW,
         )
-        val blocked = mutableMapOf<UUID, String?>()
+        val blocked = mutableMapOf<String, String?>()
         val store = object : SyncStore {
-            override suspend fun pendingOutbox(now: Instant, limit: Int): List<OutboxItem> =
-                if (blocked.isEmpty()) listOf(item) else emptyList()
+            override suspend fun pendingOutbox(
+                now: Instant,
+                limit: Int,
+                entityType: OutboxEntityType,
+            ): List<OutboxItem> =
+                if (blocked.isEmpty() && entityType == OutboxEntityType.TRANSACTION) {
+                    listOf(item)
+                } else {
+                    emptyList()
+                }
+
+            override suspend fun outboxFor(
+                entityType: OutboxEntityType,
+                entityId: String,
+            ): OutboxItem? = null
 
             override suspend fun findTransaction(id: UUID): Transaction? = null
 
+            override suspend fun findProfile(id: String): Profile? = null
+
+            override suspend fun findCategory(id: String): CategoryRecord? = null
+
             override suspend fun markSynced(
-                transactionId: UUID,
+                item: OutboxItem,
                 serverId: String?,
                 now: Instant,
             ): Boolean = false
 
-            override suspend fun markBlocked(transactionId: UUID, error: String?): Boolean {
-                blocked[transactionId] = error
+            override suspend fun markBlocked(item: OutboxItem, error: String?): Boolean {
+                blocked[item.entityId] = error
                 return true
             }
 
             override suspend fun markRetry(
-                transactionId: UUID,
+                item: OutboxItem,
                 error: String?,
                 nextAttemptAt: Instant?,
             ): Boolean = false
@@ -339,7 +375,7 @@ class DefaultSyncEngineTest {
         assertEquals(0, sender.callCount)
         assertEquals(
             DefaultSyncEngine.CODE_LOCAL_TRANSACTION_MISSING,
-            blocked[transactionId],
+            blocked[transactionId.toString()],
         )
     }
 
@@ -356,10 +392,126 @@ class DefaultSyncEngineTest {
         )
     }
 
+    @Test
+    fun drainsCategoriesThenProfilesThenTransactions() = runBlocking {
+        database.categoryDao().insert(syncCategory(id = "category-1").toEntity())
+        database.profileDao().insert(
+            syncProfile(id = "profile-1", bankId = null).toEntity(),
+        )
+        persist(sequence = 1, profileId = "profile-1", categoryId = "category-1")
+        // No explicit enqueue: the engine must bootstrap parent rows that
+        // predate the multi-entity outbox (seeded/upgraded data).
+
+        val sender = RecordingSyncSender()
+
+        assertEquals(SyncRunResult.Completed, engine(sender).syncOnce())
+        assertEquals(
+            listOf(
+                OutboxEntityType.CATEGORY,
+                OutboxEntityType.PROFILE,
+                OutboxEntityType.TRANSACTION,
+            ),
+            sender.callOrder,
+        )
+        assertEquals(1, sender.categoryBatches.single().size)
+        assertEquals(1, sender.profileBatches.single().size)
+        assertEquals(1, sender.batches.single().size)
+    }
+
+    @Test
+    fun transactionWaitsWhileItsCategoryIsStillPending() = runBlocking {
+        database.categoryDao().insert(syncCategory(id = "category-wait").toEntity())
+        writer.enqueueCategory("category-wait", SYNC_TEST_NOW)
+        database.outboxDao().markRetry(
+            OutboxEntityType.CATEGORY,
+            "category-wait",
+            "UPSTREAM",
+            SYNC_TEST_NOW.plusSeconds(120),
+        )
+        val transactionId = persist(sequence = 1, categoryId = "category-wait")
+        val sender = RecordingSyncSender()
+
+        assertEquals(SyncRunResult.Completed, engine(sender).syncOnce())
+
+        assertEquals(0, sender.totalCalls)
+        val outbox = repository.findOutbox(transactionId)!!
+        assertEquals(OutboxState.PENDING, outbox.state)
+        assertEquals(0, outbox.attemptCount)
+    }
+
+    @Test
+    fun blockedParentBlocksTheDependentTransactionInsteadOfDeadlocking() = runBlocking {
+        database.categoryDao().insert(syncCategory(id = "category-blocked").toEntity())
+        writer.enqueueCategory("category-blocked", SYNC_TEST_NOW)
+        database.outboxDao().markBlocked(
+            OutboxEntityType.CATEGORY,
+            "category-blocked",
+            "VALIDATION_ERROR",
+        )
+        val transactionId = persist(sequence = 1, categoryId = "category-blocked")
+        val sender = RecordingSyncSender()
+
+        assertEquals(SyncRunResult.Completed, engine(sender).syncOnce())
+
+        assertEquals(0, sender.totalCalls)
+        val outbox = repository.findOutbox(transactionId)!!
+        assertEquals(OutboxState.BLOCKED, outbox.state)
+        assertEquals(DefaultSyncEngine.CODE_PARENT_BLOCKED, outbox.lastError)
+    }
+
+    @Test
+    fun profileAndCategorySoftDeletesUploadTombstones() = runBlocking {
+        val deletedAt = SYNC_TEST_NOW.minusSeconds(5)
+        database.categoryDao().insert(
+            syncCategory(id = "category-deleted", deletedAt = deletedAt).toEntity(),
+        )
+        database.profileDao().insert(
+            syncProfile(
+                id = "profile-deleted",
+                bankId = null,
+                deletedAt = deletedAt,
+            ).toEntity(),
+        )
+        writer.enqueueCategory("category-deleted", SYNC_TEST_NOW)
+        writer.enqueueProfile("profile-deleted", SYNC_TEST_NOW)
+
+        val sender = RecordingSyncSender()
+
+        assertEquals(SyncRunResult.Completed, engine(sender).syncOnce())
+
+        assertEquals(deletedAt, sender.categoryBatches.single().single().deletedAt)
+        assertEquals(deletedAt, sender.profileBatches.single().single().deletedAt)
+    }
+
+    @Test
+    fun missingProfileOrCategoryRowIsBlockedNotRetriedForever() = runBlocking {
+        writer.enqueueProfile("missing-profile", SYNC_TEST_NOW)
+        writer.enqueueCategory("missing-category", SYNC_TEST_NOW)
+        val sender = RecordingSyncSender()
+
+        assertEquals(SyncRunResult.Completed, engine(sender).syncOnce())
+
+        assertEquals(0, sender.totalCalls)
+        assertEquals(
+            DefaultSyncEngine.CODE_LOCAL_PROFILE_MISSING,
+            database.outboxDao()
+                .findByEntity(OutboxEntityType.PROFILE, "missing-profile")!!
+                .lastError,
+        )
+        assertEquals(
+            DefaultSyncEngine.CODE_LOCAL_CATEGORY_MISSING,
+            database.outboxDao()
+                .findByEntity(OutboxEntityType.CATEGORY, "missing-category")!!
+                .lastError,
+        )
+    }
+
     private suspend fun persist(
         sequence: Int,
         id: UUID = UUID.randomUUID(),
         amountMinor: Long = 8_721,
+        profileId: String? = "profile-cib-primary",
+        categoryId: String? = "category-shopping",
     ): UUID {
         val rawSms = RawSmsDraft(
             fingerprint = "fp-sync-$sequence-$id",
@@ -371,7 +523,12 @@ class DefaultSyncEngineTest {
         )
         val result = repository.persist(
             rawSms = rawSms,
-            transaction = syncTransactionDraft(id = id, amountMinor = amountMinor),
+            transaction = syncTransactionDraft(
+                id = id,
+                amountMinor = amountMinor,
+                profileId = profileId,
+                categoryId = categoryId,
+            ),
             now = SYNC_TEST_NOW,
         )
         assertTrue(result is PersistResult.Inserted)
@@ -380,7 +537,7 @@ class DefaultSyncEngineTest {
 
     private suspend fun engine(
         sender: SyncBatchSender,
-        store: SyncStore = repository,
+        store: SyncStore = this.store,
         baseUrl: String = SYNC_TEST_BASE_URL,
         token: String? = SYNC_TEST_TOKEN,
         maxBatchesPerRun: Int = DefaultSyncEngine.DEFAULT_MAX_BATCHES_PER_RUN,

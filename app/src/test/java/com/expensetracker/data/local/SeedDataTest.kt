@@ -4,6 +4,7 @@ import com.expensetracker.data.config.BankConfigParser
 import com.expensetracker.domain.model.Category
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,15 +42,12 @@ class SeedDataTest {
     }
 
     @Test
-    fun autoProfileIdIsDeterministicAndCaseStable() {
-        assertEquals(
-            SeedData.autoProfileId("CIB", "CREDIT_CARD", "4017"),
-            SeedData.autoProfileId("CIB", "CREDIT_CARD", "4017"),
-        )
-        assertTrue(
-            SeedData.autoProfileId("CIB", "CREDIT_CARD", "4017")
-                .startsWith("profile-auto-cib-credit-card-4017"),
-        )
+    fun autoProfileIdIsDeterministicOpaqueAndCaseStable() {
+        val id = SeedData.autoProfileId("CIB", "CREDIT_CARD", "4017")
+        assertEquals(id, SeedData.autoProfileId("CIB", "CREDIT_CARD", "4017"))
+        assertEquals(id, SeedData.autoProfileId("cib", "credit_card", "4017"))
+        assertTrue(id.startsWith("profile-auto-"))
+        assertFalse("profile id must not embed the card suffix", id.contains("4017"))
     }
 
     @Test

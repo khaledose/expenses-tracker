@@ -2,26 +2,34 @@ package com.expensetracker.data.sync
 
 import com.expensetracker.data.secret.SecretStore
 import com.expensetracker.data.settings.SettingsRepository
+import com.expensetracker.domain.model.CategoryRecord
+import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxItem
+import com.expensetracker.domain.model.OutboxState
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.Transaction
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 
 /**
  * Drains `PENDING` outbox rows through [SyncBatchSender].
  *
- * Invariants:
- * - one run at a time ([Mutex]); a concurrent caller returns [SyncRunResult.Completed]
- *   because the active run already owns the queue;
- * - a blank base URL or token never issues a request;
- * - per-item results are the only way a row leaves `PENDING`;
- * - transient batch failures leave rows untouched and return
- *   [SyncRunResult.Transient] so WorkManager backs off;
- * - `409` is success because the server upserts on `clientId`;
- * - `400`/`422` splits the batch and retries each item once, so one bad
- *   transaction cannot block the rest;
- * - everything persisted in `lastError` is a short, sanitized code.
+ * Ordering is strict and repeated every run: bootstrap missing parent rows,
+ * then CATEGORY -> PROFILE -> TRANSACTION. A transaction whose profile or
+ * category is still `PENDING` is not attempted; the parent gets the chance to
+ * sync first. A permanently `BLOCKED` parent blocks the dependent transaction
+ * with `PARENT_BLOCKED` instead of deadlocking the queue forever (a later
+ * parent edit re-queues the dependents through [SyncOutboxWriter]).
+ *
+ * Per-item semantics are unchanged from the transaction-only engine:
+ * - 2xx accepted marks SYNCED and stores a transaction serverId;
+ * - 409 = already accepted;
+ * - 400/422 splits the batch and retries each item once;
+ * - 401/403 pauses the run without touching rows;
+ * - 429/5xx/timeout/network stop the run and WorkManager backs off;
+ * - `lastError` only ever holds a short sanitized code.
  */
 class DefaultSyncEngine(
     private val store: SyncStore,
@@ -53,44 +61,149 @@ class DefaultSyncEngine(
         val token = secretStore.syncToken()?.trim().orEmpty()
         if (token.isEmpty()) return SyncRunResult.NotConfigured
 
-        repeat(maxBatchesPerRun) {
-            val now = clock()
-            val pending = store.pendingOutbox(now, MAX_BATCH_SIZE)
-            if (pending.isEmpty()) return SyncRunResult.Completed
+        // First launch/upgrade: the seeded categories and Cash profile may have
+        // no outbox rows yet. Insert PENDING rows only where none exists, so a
+        // transaction is never the first thing the server hears about.
+        store.ensureParentRowsExist(clock())
 
-            val batch = ArrayList<BatchEntry>(pending.size)
-            pending.forEach { item ->
-                val transaction = store.findTransaction(item.transactionId)
-                if (transaction == null) {
-                    // Defensive: the foreign key cascade should have removed the
-                    // outbox row. Never leave an unsatisfiable row in PENDING.
-                    store.markBlocked(item.transactionId, CODE_LOCAL_TRANSACTION_MISSING)
-                } else {
-                    batch += BatchEntry(outbox = item, transaction = transaction)
+        var batchesSent = 0
+        for (type in OutboxEntityType.SYNC_ORDER) {
+            while (batchesSent < maxBatchesPerRun) {
+                val pending = store.pendingOutbox(
+                    now = clock(),
+                    limit = scanLimit(type),
+                    entityType = type,
+                )
+                if (pending.isEmpty()) break
+
+                val entries = prepare(type, pending)
+                if (entries.isEmpty()) break
+
+                batchesSent++
+                when (val outcome = sendBatch(endpoint, token, type, entries, allowSplit = true)) {
+                    BatchOutcome.Continue -> Unit
+                    is BatchOutcome.Stop -> return outcome.result
                 }
             }
-            if (batch.isEmpty()) return@repeat
+        }
 
-            when (val outcome = sendBatch(endpoint, token, batch, allowSplit = true)) {
-                BatchOutcome.Continue -> Unit
-                is BatchOutcome.Stop -> return outcome.result
+        val dueRemaining = store.duePendingCount(clock()) > 0
+        return if (batchesSent >= maxBatchesPerRun && dueRemaining) {
+            SyncRunResult.HasMore
+        } else {
+            SyncRunResult.Completed
+        }
+    }
+
+    /**
+     * Resolve rows to sendable entries. Missing entities and blocked parents
+     * are transitioned to `BLOCKED`; parents that are still pending are left
+     * alone. The returned list is already capped at [MAX_BATCH_SIZE].
+     */
+    private suspend fun prepare(
+        type: OutboxEntityType,
+        pending: List<OutboxItem>,
+    ): List<BatchEntry> {
+        val entries = ArrayList<BatchEntry>(minOf(pending.size, MAX_BATCH_SIZE))
+        for (item in pending) {
+            if (entries.size >= MAX_BATCH_SIZE) break
+            when (type) {
+                OutboxEntityType.CATEGORY -> {
+                    val category = store.findCategory(item.entityId)
+                    if (category == null) {
+                        store.markBlocked(item, CODE_LOCAL_CATEGORY_MISSING)
+                    } else {
+                        entries += BatchEntry.CategoryEntry(item, category)
+                    }
+                }
+
+                OutboxEntityType.PROFILE -> {
+                    val profile = store.findProfile(item.entityId)
+                    if (profile == null) {
+                        store.markBlocked(item, CODE_LOCAL_PROFILE_MISSING)
+                    } else {
+                        entries += BatchEntry.ProfileEntry(item, profile)
+                    }
+                }
+
+                OutboxEntityType.TRANSACTION -> {
+                    val id = runCatching { UUID.fromString(item.entityId) }.getOrNull()
+                    val transaction = id?.let { store.findTransaction(it) }
+                    if (transaction == null) {
+                        store.markBlocked(item, CODE_LOCAL_TRANSACTION_MISSING)
+                    } else {
+                        when (val verdict = parentVerdict(transaction)) {
+                            ParentVerdict.Ready ->
+                                entries += BatchEntry.TransactionEntry(item, transaction)
+
+                            ParentVerdict.Wait -> Unit
+
+                            ParentVerdict.Blocked ->
+                                store.markBlocked(item, CODE_PARENT_BLOCKED)
+                        }
+                    }
+                }
             }
         }
+        return entries
+    }
 
-        return if (store.pendingOutbox(clock(), 1).isEmpty()) {
-            SyncRunResult.Completed
-        } else {
-            SyncRunResult.HasMore
+    /**
+     * A transaction may only be sent when neither of its parents is waiting.
+     * A missing outbox row means the parent was already synced (or predates
+     * the multi-entity queue), so it is safe to send.
+     */
+    private suspend fun parentVerdict(transaction: Transaction): ParentVerdict {
+        val category = transaction.categoryId?.let {
+            store.outboxFor(OutboxEntityType.CATEGORY, it)
         }
+        val profile = transaction.profileId?.let {
+            store.outboxFor(OutboxEntityType.PROFILE, it)
+        }
+        if (category?.state == OutboxState.BLOCKED || profile?.state == OutboxState.BLOCKED) {
+            return ParentVerdict.Blocked
+        }
+        if (category?.state == OutboxState.PENDING || profile?.state == OutboxState.PENDING) {
+            return ParentVerdict.Wait
+        }
+        return ParentVerdict.Ready
+    }
+
+    private fun scanLimit(type: OutboxEntityType): Int = when (type) {
+        // Transactions may be waiting on a parent at the head of the queue;
+        // scan further so a newer sendable row is not starved.
+        OutboxEntityType.TRANSACTION -> MAX_BATCH_SIZE * WAITING_SCAN_FACTOR
+        OutboxEntityType.CATEGORY,
+        OutboxEntityType.PROFILE,
+        -> MAX_BATCH_SIZE
     }
 
     private suspend fun sendBatch(
         endpoint: SyncEndpoint,
         token: String,
+        type: OutboxEntityType,
         batch: List<BatchEntry>,
         allowSplit: Boolean,
     ): BatchOutcome {
-        val result = sender.send(endpoint, token, batch.map { it.transaction })
+        val result = when (type) {
+            OutboxEntityType.TRANSACTION -> sender.sendTransactions(
+                endpoint,
+                token,
+                batch.map { (it as BatchEntry.TransactionEntry).transaction },
+            )
+
+            OutboxEntityType.PROFILE -> sender.sendProfiles(
+                endpoint,
+                token,
+                batch.map { (it as BatchEntry.ProfileEntry).profile },
+            )
+
+            OutboxEntityType.CATEGORY -> sender.sendCategories(
+                endpoint,
+                token,
+                batch.map { (it as BatchEntry.CategoryEntry).category },
+            )
+        }
         return when (result) {
             is SyncBatchResult.Parsed -> {
                 applyItemResults(batch, result)
@@ -101,7 +214,7 @@ class DefaultSyncEngine(
                 // The server already accepted this clientId set.
                 val now = clock()
                 batch.forEach { entry ->
-                    store.markSynced(entry.outbox.transactionId, serverId = null, now = now)
+                    store.markSynced(entry.outbox, serverId = null, now = now)
                 }
                 BatchOutcome.Continue
             }
@@ -110,13 +223,10 @@ class DefaultSyncEngine(
 
             is SyncBatchResult.WholeBatchRejected -> {
                 if (allowSplit && batch.size > 1) {
-                    splitBatch(endpoint, token, batch)
+                    splitBatch(endpoint, token, type, batch)
                 } else {
                     batch.forEach { entry ->
-                        store.markBlocked(
-                            entry.outbox.transactionId,
-                            "HTTP_${result.statusCode}",
-                        )
+                        store.markBlocked(entry.outbox, "HTTP_${result.statusCode}")
                     }
                     BatchOutcome.Continue
                 }
@@ -127,11 +237,7 @@ class DefaultSyncEngine(
                     rateLimitDelaySeconds(result.retryAfterSeconds),
                 )
                 batch.forEach { entry ->
-                    store.markRetry(
-                        entry.outbox.transactionId,
-                        CODE_HTTP_429,
-                        retryAt,
-                    )
+                    store.markRetry(entry.outbox, CODE_HTTP_429, retryAt)
                 }
                 BatchOutcome.Stop(SyncRunResult.Transient)
             }
@@ -154,21 +260,22 @@ class DefaultSyncEngine(
     private suspend fun splitBatch(
         endpoint: SyncEndpoint,
         token: String,
+        type: OutboxEntityType,
         batch: List<BatchEntry>,
     ): BatchOutcome {
         for (entry in batch) {
-            val single = sender.send(endpoint, token, listOf(entry.transaction))
+            val single = sendSingle(endpoint, token, type, entry)
             when (single) {
                 is SyncBatchResult.Parsed -> applyItemResults(listOf(entry), single)
 
                 SyncBatchResult.Conflict -> store.markSynced(
-                    entry.outbox.transactionId,
+                    entry.outbox,
                     serverId = null,
                     now = clock(),
                 )
 
                 is SyncBatchResult.WholeBatchRejected -> store.markBlocked(
-                    entry.outbox.transactionId,
+                    entry.outbox,
                     "HTTP_${single.statusCode}",
                 )
 
@@ -176,7 +283,7 @@ class DefaultSyncEngine(
 
                 is SyncBatchResult.RateLimited -> {
                     store.markRetry(
-                        entry.outbox.transactionId,
+                        entry.outbox,
                         CODE_HTTP_429,
                         clock().plusSeconds(rateLimitDelaySeconds(single.retryAfterSeconds)),
                     )
@@ -194,6 +301,21 @@ class DefaultSyncEngine(
         return BatchOutcome.Continue
     }
 
+    private suspend fun sendSingle(
+        endpoint: SyncEndpoint,
+        token: String,
+        type: OutboxEntityType,
+        entry: BatchEntry,
+    ): SyncBatchResult = when (entry) {
+        is BatchEntry.TransactionEntry ->
+            sender.sendTransactions(endpoint, token, listOf(entry.transaction))
+
+        is BatchEntry.ProfileEntry -> sender.sendProfiles(endpoint, token, listOf(entry.profile))
+
+        is BatchEntry.CategoryEntry ->
+            sender.sendCategories(endpoint, token, listOf(entry.category))
+    }
+
     private suspend fun applyItemResults(
         batch: List<BatchEntry>,
         result: SyncBatchResult.Parsed,
@@ -203,13 +325,13 @@ class DefaultSyncEngine(
         val now = clock()
 
         batch.forEach { entry ->
-            val clientId = entry.transaction.id.toString()
+            val clientId = entry.clientId
             val acceptedItem = accepted[clientId]
             val rejectedItem = rejected[clientId]
 
             when {
                 acceptedItem != null -> store.markSynced(
-                    transactionId = entry.outbox.transactionId,
+                    item = entry.outbox,
                     serverId = acceptedItem.serverId,
                     now = now,
                 )
@@ -217,19 +339,19 @@ class DefaultSyncEngine(
                 rejectedItem != null ->
                     if (rejectedItem.retryable) {
                         store.markRetry(
-                            entry.outbox.transactionId,
+                            entry.outbox,
                             sanitizeErrorCode(rejectedItem.code),
                             retryAt(now, entry.outbox.attemptCount),
                         )
                     } else {
                         store.markBlocked(
-                            entry.outbox.transactionId,
+                            entry.outbox,
                             sanitizeErrorCode(rejectedItem.code),
                         )
                     }
 
                 else -> store.markRetry(
-                    entry.outbox.transactionId,
+                    entry.outbox,
                     CODE_NO_RESULT,
                     retryAt(now, entry.outbox.attemptCount),
                 )
@@ -240,10 +362,40 @@ class DefaultSyncEngine(
     private fun retryAt(now: Instant, attemptCount: Int): Instant =
         now.plusSeconds(itemRetryDelaySeconds(attemptCount))
 
-    private data class BatchEntry(
-        val outbox: OutboxItem,
-        val transaction: Transaction,
-    )
+    private sealed interface ParentVerdict {
+        data object Ready : ParentVerdict
+
+        data object Wait : ParentVerdict
+
+        data object Blocked : ParentVerdict
+    }
+
+    private sealed interface BatchEntry {
+        val outbox: OutboxItem
+
+        val clientId: String
+
+        data class TransactionEntry(
+            override val outbox: OutboxItem,
+            val transaction: Transaction,
+        ) : BatchEntry {
+            override val clientId: String get() = transaction.id.toString()
+        }
+
+        data class ProfileEntry(
+            override val outbox: OutboxItem,
+            val profile: Profile,
+        ) : BatchEntry {
+            override val clientId: String get() = profile.id
+        }
+
+        data class CategoryEntry(
+            override val outbox: OutboxItem,
+            val category: CategoryRecord,
+        ) : BatchEntry {
+            override val clientId: String get() = category.id
+        }
+    }
 
     private sealed interface BatchOutcome {
         data object Continue : BatchOutcome
@@ -258,7 +410,21 @@ class DefaultSyncEngine(
         /** Batches per worker run before returning [SyncRunResult.HasMore]. */
         const val DEFAULT_MAX_BATCHES_PER_RUN: Int = 5
 
+        /** How far past the batch size a waiting transaction row is looked for. */
+        const val WAITING_SCAN_FACTOR: Int = 4
+
         const val CODE_LOCAL_TRANSACTION_MISSING: String = "LOCAL_TRANSACTION_MISSING"
+        const val CODE_LOCAL_PROFILE_MISSING: String = "LOCAL_PROFILE_MISSING"
+        const val CODE_LOCAL_CATEGORY_MISSING: String = "LOCAL_CATEGORY_MISSING"
+
+        /**
+         * The dependent transaction references a profile/category whose own
+         * outbox row is permanently `BLOCKED`. Blocking the child (instead of
+         * sending a dangling reference or retrying forever) keeps the queue
+         * moving; a parent edit re-queues it.
+         */
+        const val CODE_PARENT_BLOCKED: String = "PARENT_BLOCKED"
+
         const val CODE_NO_RESULT: String = "NO_RESULT"
         const val CODE_HTTP_429: String = "HTTP_429"
 

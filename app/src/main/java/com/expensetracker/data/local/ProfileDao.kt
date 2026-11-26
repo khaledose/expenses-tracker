@@ -67,6 +67,10 @@ interface ProfileDao {
     @Query("UPDATE transactions SET profileId = NULL, updatedAt = :now WHERE profileId = :profileId")
     suspend fun unassignTransactions(profileId: String, now: Instant): Int
 
+    /** Ids captured before unassigning, so those rows can be re-queued for sync. */
+    @Query("SELECT id FROM transactions WHERE profileId = :profileId")
+    suspend fun idsForProfile(profileId: String): List<String>
+
     /**
      * Soft-deleted profiles may be re-created with the same (bankId, last4),
      * so uniqueness for live rows is a repository concern. This count is used

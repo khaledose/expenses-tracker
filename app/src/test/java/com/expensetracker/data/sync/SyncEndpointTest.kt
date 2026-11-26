@@ -150,6 +150,38 @@ class SyncEndpointTest {
     }
 
     @Test
+    fun profileAndCategoryBatchUrlsAreDerivedFromTheSameBase() {
+        val endpoint = valid("https://sync.example.test/v1")
+        assertEquals(
+            "https://sync.example.test/v1/profiles:batch",
+            endpoint.profilesUrl,
+        )
+        assertEquals(
+            "https://sync.example.test/v1/categories:batch",
+            endpoint.categoriesUrl,
+        )
+
+        val root = valid("https://sync.example.test")
+        assertEquals("https://sync.example.test/v1/profiles:batch", root.profilesUrl)
+        assertEquals("https://sync.example.test/v1/categories:batch", root.categoriesUrl)
+    }
+
+    @Test
+    fun fullProfileOrCategoryBatchUrlIsReducedToItsBase() {
+        listOf(
+            "https://sync.example.test/v1/profiles:batch",
+            "https://sync.example.test/v1/categories:batch",
+        ).forEach { raw ->
+            val endpoint = valid(raw)
+            assertEquals(
+                "https://sync.example.test/v1/transactions:batch",
+                endpoint.batchUrl,
+            )
+            assertEquals("https://sync.example.test/v1", endpoint.baseUrl)
+        }
+    }
+
+    @Test
     fun baseUrlRoundTripsToTheSameBatchUrl() {
         assertEquals(
             "https://sync.example.test/v1",

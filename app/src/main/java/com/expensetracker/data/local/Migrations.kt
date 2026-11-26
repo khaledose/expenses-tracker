@@ -23,6 +23,94 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     }
 }
 
+/**
+ * v2 -> v3: generalize the transaction-only outbox to one row per
+ * `(entityType, entityId)`.
+ *
+ * Every existing row already tracks a transaction, so it is copied as
+ * `TRANSACTION` + its old `transactionId`. The old unique transaction index and
+ * the foreign key are dropped (the new table has no FK because one table cannot
+ * reference three entity tables); the data and timestamps are preserved.
+ * No destructive fallback.
+ */
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `outbox_new` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `entityType` TEXT NOT NULL,
+                `entityId` TEXT NOT NULL,
+                `state` TEXT NOT NULL,
+                `attemptCount` INTEGER NOT NULL,
+                `lastError` TEXT,
+                `nextAttemptAt` INTEGER,
+                `createdAt` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `outbox_new`
+                (`id`, `entityType`, `entityId`, `state`, `attemptCount`,
+                 `lastError`, `nextAttemptAt`, `createdAt`)
+            SELECT `id`, 'TRANSACTION', `transactionId`, `state`, `attemptCount`,
+                   `lastError`, `nextAttemptAt`, `createdAt`
+            FROM `outbox`
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `outbox`")
+        db.execSQL("ALTER TABLE `outbox_new` RENAME TO `outbox`")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_entityType_entityId` " +
+                "ON `outbox` (`entityType`, `entityId`)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_state` ON `outbox` (`state`)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_outbox_nextAttemptAt` ON `outbox` (`nextAttemptAt`)",
+        )
+        rewriteLegacyProfileIds(db)
+    }
+}
+
+/**
+ * v1 -> v2 backfilled profile ids embedded the card suffix
+ * (`profile-auto-cib-credit-card-4017`). That id is uploaded as
+ * `profileClientId`, so it must not stay readable. Replace every matching
+ * profile id with an opaque UUID and repoint its transactions; `profileId` is a
+ * plain column (no foreign key), so the rewrite is a two-statement loop.
+ */
+private fun rewriteLegacyProfileIds(db: SupportSQLiteDatabase) {
+    val legacyIds = ArrayList<String>()
+    db.query(
+        """
+        SELECT `id`, `last4` FROM `profiles`
+        WHERE `last4` IS NOT NULL AND `id` LIKE 'profile-auto-%'
+        """.trimIndent(),
+    ).use { cursor ->
+        val idIndex = cursor.getColumnIndexOrThrow("id")
+        val last4Index = cursor.getColumnIndexOrThrow("last4")
+        while (cursor.moveToNext()) {
+            val id = cursor.getString(idIndex)
+            val last4 = cursor.getString(last4Index)
+            if (id.endsWith("-$last4")) {
+                legacyIds += id
+            }
+        }
+    }
+    legacyIds.forEach { oldId ->
+        val newId = java.util.UUID.randomUUID().toString()
+        db.execSQL(
+            "UPDATE `transactions` SET `profileId` = ? WHERE `profileId` = ?",
+            arrayOf<Any?>(newId, oldId),
+        )
+        db.execSQL(
+            "UPDATE `profiles` SET `id` = ? WHERE `id` = ?",
+            arrayOf<Any?>(newId, oldId),
+        )
+    }
+}
+
 private fun createLookupTables(db: SupportSQLiteDatabase) {
     db.execSQL(
         """

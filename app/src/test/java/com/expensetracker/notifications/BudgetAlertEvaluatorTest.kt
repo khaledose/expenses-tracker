@@ -18,6 +18,7 @@ import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.testing.InMemoryPreferencesDataStore
+import com.expensetracker.testing.NoOpSyncOutboxWriter
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -63,7 +64,7 @@ class BudgetAlertEvaluatorTest {
         groceriesCategoryId = SeedData.categoryId(Category.GROCERIES)
         evaluator = BudgetAlertEvaluator(
             budgetRepository = RoomBudgetRepository(database, database.budgetDao()),
-            categoryRepository = CategoryRepository(database.categoryDao()),
+            categoryRepository = CategoryRepository(database.categoryDao(), NoOpSyncOutboxWriter),
             spendStore = RoomBudgetSpendStore(database.transactionDao()),
             coordinator = coordinator,
         )
