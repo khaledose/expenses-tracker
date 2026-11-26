@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.expensetracker.domain.model.ProfileType
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * Cards/accounts/wallets plus the built-in Cash wallet. Every row belongs to a
@@ -46,8 +47,10 @@ data class ProfileEntity(
     val name: String,
     val bankId: String?,
     val last4: String?,
-    val closingDay: Int?,
-    val dueDay: Int?,
+    /** Statement close anchor as LocalDate epoch days; credit only. */
+    val closingDate: LocalDate?,
+    /** Statement due anchor as LocalDate epoch days; credit only. */
+    val dueDate: LocalDate?,
     val autoCreated: Boolean,
     val needsSetup: Boolean,
     val createdAt: Instant,

@@ -17,8 +17,8 @@ class InvoiceFilterResolverTest {
         id = "credit",
         name = "CIB Credit",
         type = ProfileType.CREDIT,
-        closingDay = 20,
-        dueDay = 15,
+        closingDate = LocalDate.of(2026, 11, 20),
+        dueDate = LocalDate.of(2026, 12, 15),
     )
 
     @Test
@@ -47,8 +47,8 @@ class InvoiceFilterResolverTest {
             id = "debit",
             name = "HSBC Debit",
             type = ProfileType.DEBIT,
-            closingDay = null,
-            dueDay = null,
+            closingDate = null,
+            dueDate = null,
         )
 
         val availability = InvoiceFilterResolver.resolve(
@@ -67,15 +67,15 @@ class InvoiceFilterResolverTest {
             id = "cash",
             name = "Cash",
             type = ProfileType.CASH,
-            closingDay = null,
-            dueDay = null,
+            closingDate = null,
+            dueDate = null,
         )
         val unspecified = InvoiceProfile(
             id = "account",
             name = "InstaPay account",
             type = ProfileType.UNSPECIFIED,
-            closingDay = null,
-            dueDay = null,
+            closingDate = null,
+            dueDate = null,
         )
 
         assertEquals(
@@ -94,7 +94,7 @@ class InvoiceFilterResolverTest {
 
     @Test
     fun creditProfileMissingADayPromptsSetup() {
-        val incomplete = credit.copy(dueDay = null)
+        val incomplete = credit.copy(dueDate = null)
 
         val availability = InvoiceFilterResolver.resolve(
             ProfileFilter.Selected("credit"),

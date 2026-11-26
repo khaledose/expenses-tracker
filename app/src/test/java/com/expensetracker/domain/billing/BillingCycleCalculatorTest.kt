@@ -3,41 +3,45 @@ package com.expensetracker.domain.billing
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pure closing/due math. No clock, database, or Android runtime is involved;
- * the same values are used by the filter and the daily reminder evaluator.
+ * Pure monthly anchor math. No clock, database, or Android runtime is
+ * involved; the same values are used by the filter, reminders, and the
+ * Profiles row.
  */
 class BillingCycleCalculatorTest {
 
     private val zone = BillingCycleCalculator.BANK_ZONE
 
+    private val dueNextMonth = BillingAnchor(
+        closingDate = LocalDate.of(2026, 11, 20),
+        dueDate = LocalDate.of(2026, 12, 15),
+    )
+
     @Test
     fun octoberPeriodWithClosing20AndDue15IsDueOnDecember15() {
         val cycle = requireNotNull(
-            BillingCycleCalculator.cycleFor(
-                closingDay = 20,
-                dueDay = 15,
-                date = LocalDate.of(2026, 11, 10),
-            ),
+            BillingCycleCalculator.cycleFor(dueNextMonth, LocalDate.of(2026, 11, 10)),
         )
 
         assertEquals(LocalDate.of(2026, 10, 21), cycle.periodStart)
+        assertEquals(LocalDate.of(2026, 11, 20), cycle.closingDate)
         assertEquals(LocalDate.of(2026, 11, 20), cycle.periodEndInclusive)
         assertEquals(LocalDate.of(2026, 12, 15), cycle.dueDate)
         assertEquals("2026-10-21..2026-11-20", cycle.periodKey)
     }
 
     @Test
-    fun theClosingDayItselfBelongsToTheClosingPeriod() {
+    fun theClosingDateItselfBelongsToTheClosingPeriod() {
         val onClosing = requireNotNull(
-            BillingCycleCalculator.cycleFor(20, 15, LocalDate.of(2026, 11, 20)),
+            BillingCycleCalculator.cycleFor(dueNextMonth, LocalDate.of(2026, 11, 20)),
         )
         val afterClosing = requireNotNull(
-            BillingCycleCalculator.cycleFor(20, 15, LocalDate.of(2026, 11, 21)),
+            BillingCycleCalculator.cycleFor(dueNextMonth, LocalDate.of(2026, 11, 21)),
         )
 
         assertEquals(LocalDate.of(2026, 11, 20), onClosing.periodEndInclusive)
@@ -48,67 +52,88 @@ class BillingCycleCalculatorTest {
     }
 
     @Test
-    fun dueDayAfterClosingStaysInTheSameMonth() {
+    fun dueDateInTheSameMonthStaysInTheSameMonth() {
+        val anchor = BillingAnchor(
+            closingDate = LocalDate.of(2026, 11, 20),
+            dueDate = LocalDate.of(2026, 11, 25),
+        )
         val cycle = requireNotNull(
-            BillingCycleCalculator.cycleFor(20, 25, LocalDate.of(2026, 11, 10)),
+            BillingCycleCalculator.cycleFor(anchor, LocalDate.of(2026, 11, 10)),
         )
 
         assertEquals(LocalDate.of(2026, 11, 25), cycle.dueDate)
+
+        val december = requireNotNull(
+            BillingCycleCalculator.cycleFor(anchor, LocalDate.of(2026, 12, 10)),
+        )
+        assertEquals(LocalDate.of(2026, 12, 20), december.closingDate)
+        assertEquals(LocalDate.of(2026, 12, 25), december.dueDate)
     }
 
     @Test
-    fun dueDayEqualToClosingRollsToTheNextMonth() {
-        val cycle = requireNotNull(
-            BillingCycleCalculator.cycleFor(20, 20, LocalDate.of(2026, 11, 10)),
+    fun dueDateInTheNextMonthKeepsTheMonthOffsetForEveryCycle() {
+        val december = requireNotNull(
+            BillingCycleCalculator.cycleFor(dueNextMonth, LocalDate.of(2026, 12, 1)),
+        )
+        val january = requireNotNull(
+            BillingCycleCalculator.cycleFor(dueNextMonth, LocalDate.of(2027, 1, 1)),
         )
 
-        assertEquals(LocalDate.of(2026, 12, 20), cycle.dueDate)
+        assertEquals(LocalDate.of(2026, 12, 20), december.closingDate)
+        assertEquals(LocalDate.of(2027, 1, 15), december.dueDate)
+        assertEquals(LocalDate.of(2027, 1, 20), january.closingDate)
+        assertEquals(LocalDate.of(2027, 2, 15), january.dueDate)
     }
 
     @Test
-    fun closingDay31ClampsInFebruaryAndRollsTheDueDateForward() {
-        val nonLeap = requireNotNull(
-            BillingCycleCalculator.cycleFor(31, 31, LocalDate.of(2027, 2, 15)),
-        )
-        val leap = requireNotNull(
-            BillingCycleCalculator.cycleFor(31, 31, LocalDate.of(2028, 2, 15)),
+    fun monthEndClampingIsStickyAcrossFebruary() {
+        val anchor = BillingAnchor(
+            closingDate = LocalDate.of(2027, 1, 31),
+            dueDate = LocalDate.of(2027, 2, 28),
         )
 
-        assertEquals(LocalDate.of(2027, 1, 31), nonLeap.periodStart.minusDays(1))
-        assertEquals(LocalDate.of(2027, 2, 28), nonLeap.periodEndInclusive)
-        assertEquals(LocalDate.of(2027, 3, 31), nonLeap.dueDate)
+        val february = requireNotNull(
+            BillingCycleCalculator.cycleFor(anchor, LocalDate.of(2027, 2, 15)),
+        )
+        val march = requireNotNull(
+            BillingCycleCalculator.cycleFor(anchor, LocalDate.of(2027, 3, 1)),
+        )
+        val april = requireNotNull(
+            BillingCycleCalculator.cycleFor(anchor, LocalDate.of(2027, 4, 1)),
+        )
 
-        assertEquals(LocalDate.of(2028, 2, 29), leap.periodEndInclusive)
-        assertEquals(LocalDate.of(2028, 3, 31), leap.dueDate)
+        assertEquals(LocalDate.of(2027, 2, 28), february.closingDate)
+        assertEquals(LocalDate.of(2027, 3, 31), march.closingDate)
+        assertEquals(LocalDate.of(2027, 4, 30), april.closingDate)
+        // The anchor due was one month after the close, so it stays one month
+        // after each closing.
+        assertEquals(LocalDate.of(2027, 3, 28), february.dueDate)
+        assertEquals(LocalDate.of(2027, 4, 28), march.dueDate)
     }
 
     @Test
-    fun dueDay31ClampsToFebruaryMonthEnd() {
-        val nonLeap = requireNotNull(
-            BillingCycleCalculator.cycleEndingOn(
-                closingDay = 20,
-                dueDay = 31,
-                closingDate = LocalDate.of(2027, 2, 20),
-            ),
-        )
-        val leap = requireNotNull(
-            BillingCycleCalculator.cycleEndingOn(
-                closingDay = 20,
-                dueDay = 31,
-                closingDate = LocalDate.of(2028, 2, 20),
-            ),
+    fun leapFebruaryClampsTo29ThenReturnsTo31() {
+        val anchor = BillingAnchor(
+            closingDate = LocalDate.of(2028, 1, 31),
+            dueDate = LocalDate.of(2028, 2, 29),
         )
 
-        assertEquals(LocalDate.of(2027, 2, 28), nonLeap.dueDate)
-        assertEquals(LocalDate.of(2028, 2, 29), leap.dueDate)
+        val february = requireNotNull(
+            BillingCycleCalculator.cycleFor(anchor, LocalDate.of(2028, 2, 15)),
+        )
+        val march = requireNotNull(
+            BillingCycleCalculator.cycleFor(anchor, LocalDate.of(2028, 3, 1)),
+        )
+
+        assertEquals(LocalDate.of(2028, 2, 29), february.closingDate)
+        assertEquals(LocalDate.of(2028, 3, 31), march.closingDate)
     }
 
     @Test
     fun dueDateCrossesTheYearBoundary() {
         val cycle = requireNotNull(
             BillingCycleCalculator.cycleEndingOn(
-                closingDay = 20,
-                dueDay = 15,
+                anchor = dueNextMonth,
                 closingDate = LocalDate.of(2026, 12, 20),
             ),
         )
@@ -119,9 +144,11 @@ class BillingCycleCalculatorTest {
     @Test
     fun previousCycleEndsOnThePreviousClosingDate() {
         val current = requireNotNull(
-            BillingCycleCalculator.cycleFor(20, 15, LocalDate.of(2026, 11, 26)),
+            BillingCycleCalculator.cycleFor(dueNextMonth, LocalDate.of(2026, 11, 26)),
         )
-        val previous = requireNotNull(BillingCycleCalculator.previousCycle(current))
+        val previous = requireNotNull(
+            BillingCycleCalculator.previousCycle(dueNextMonth, current),
+        )
 
         assertEquals(LocalDate.of(2026, 11, 21), current.periodStart)
         assertEquals(LocalDate.of(2026, 12, 20), current.periodEndInclusive)
@@ -134,8 +161,12 @@ class BillingCycleCalculatorTest {
     fun lastClosedCycleUsesTheMostRecentClosingNotTheCurrentOne() {
         // Closing 20 / due 25: the invoice that closed on 20 Nov is due 25 Nov,
         // even though 22 Nov is inside the next statement period.
+        val anchor = BillingAnchor(
+            closingDate = LocalDate.of(2026, 11, 20),
+            dueDate = LocalDate.of(2026, 11, 25),
+        )
         val cycle = requireNotNull(
-            BillingCycleCalculator.lastClosedCycle(20, 25, LocalDate.of(2026, 11, 22)),
+            BillingCycleCalculator.lastClosedCycle(anchor, LocalDate.of(2026, 11, 22)),
         )
 
         assertEquals(LocalDate.of(2026, 10, 21), cycle.periodStart)
@@ -145,8 +176,12 @@ class BillingCycleCalculatorTest {
 
     @Test
     fun lastClosedCycleHandlesDueBeforeClosing() {
+        val anchor = BillingAnchor(
+            closingDate = LocalDate.of(2027, 2, 20),
+            dueDate = LocalDate.of(2027, 3, 1),
+        )
         val cycle = requireNotNull(
-            BillingCycleCalculator.lastClosedCycle(20, 1, LocalDate.of(2027, 2, 26)),
+            BillingCycleCalculator.lastClosedCycle(anchor, LocalDate.of(2027, 2, 26)),
         )
 
         assertEquals(LocalDate.of(2027, 2, 20), cycle.periodEndInclusive)
@@ -156,7 +191,7 @@ class BillingCycleCalculatorTest {
     @Test
     fun instantsFormAHalfOpenBankLocalWindow() {
         val cycle = requireNotNull(
-            BillingCycleCalculator.cycleFor(20, 15, LocalDate.of(2026, 11, 10)),
+            BillingCycleCalculator.cycleFor(dueNextMonth, LocalDate.of(2026, 11, 10)),
         )
 
         val lastMoment = ZonedDateTime.of(2026, 11, 20, 23, 59, 59, 0, zone).toInstant()
@@ -172,34 +207,85 @@ class BillingCycleCalculatorTest {
     }
 
     @Test
-    fun invalidBillingDaysProduceNoCycle() {
-        assertNull(BillingCycleCalculator.cycleFor(0, 15, LocalDate.of(2026, 11, 10)))
-        assertNull(BillingCycleCalculator.cycleFor(20, 32, LocalDate.of(2026, 11, 10)))
-        assertTrue(BillingCycleCalculator.isValidDay(1))
-        assertTrue(BillingCycleCalculator.isValidDay(31))
-        assertTrue(!BillingCycleCalculator.isValidDay(null))
+    fun invalidAnchorsProduceNoCycle() {
+        assertNull(BillingCycleCalculator.cycleFor(null, LocalDate.of(2026, 11, 10)))
+        assertNull(
+            BillingCycleCalculator.cycleFor(
+                BillingAnchor(
+                    closingDate = LocalDate.of(2026, 11, 20),
+                    dueDate = LocalDate.of(2026, 11, 20),
+                ),
+                LocalDate.of(2026, 11, 10),
+            ),
+        )
+        assertNull(
+            BillingCycleCalculator.cycleFor(
+                BillingAnchor(
+                    closingDate = LocalDate.of(2026, 11, 20),
+                    dueDate = LocalDate.of(2026, 11, 19),
+                ),
+                LocalDate.of(2026, 11, 10),
+            ),
+        )
+        assertFalse(BillingCycleCalculator.isValidAnchor(null))
+        assertTrue(BillingCycleCalculator.isValidAnchor(dueNextMonth))
     }
 
     @Test
-    fun firstAndLastClosingHelpersClampCorrectly() {
+    fun legacyDaysBecomeAnAnchorOnOrAfterTheMigrationDate() {
+        val dueNextMonthAnchor = requireNotNull(
+            BillingCycleCalculator.anchorFromLegacyDays(
+                closingDay = 20,
+                dueDay = 15,
+                today = LocalDate.of(2026, 11, 26),
+            ),
+        )
+        assertEquals(LocalDate.of(2026, 12, 20), dueNextMonthAnchor.closingDate)
+        assertEquals(LocalDate.of(2027, 1, 15), dueNextMonthAnchor.dueDate)
+        assertTrue(dueNextMonthAnchor.isValid)
+
+        val dueSameMonthAnchor = requireNotNull(
+            BillingCycleCalculator.anchorFromLegacyDays(
+                closingDay = 20,
+                dueDay = 25,
+                today = LocalDate.of(2026, 11, 26),
+            ),
+        )
+        assertEquals(LocalDate.of(2026, 12, 20), dueSameMonthAnchor.closingDate)
+        assertEquals(LocalDate.of(2026, 12, 25), dueSameMonthAnchor.dueDate)
+
+        val monthEndAnchor = requireNotNull(
+            BillingCycleCalculator.anchorFromLegacyDays(
+                closingDay = 31,
+                dueDay = 31,
+                today = LocalDate.of(2027, 2, 15),
+            ),
+        )
+        assertEquals(LocalDate.of(2027, 2, 28), monthEndAnchor.closingDate)
+        assertEquals(LocalDate.of(2027, 3, 31), monthEndAnchor.dueDate)
+    }
+
+    @Test
+    fun legacyDaysThatAreMissingOrInvalidLeaveTheWalletUnconfigured() {
+        assertNull(BillingCycleCalculator.anchorFromLegacyDays(null, 15, LocalDate.of(2026, 11, 26)))
+        assertNull(BillingCycleCalculator.anchorFromLegacyDays(20, null, LocalDate.of(2026, 11, 26)))
+        assertNull(BillingCycleCalculator.anchorFromLegacyDays(0, 15, LocalDate.of(2026, 11, 26)))
+        assertNull(BillingCycleCalculator.anchorFromLegacyDays(20, 32, LocalDate.of(2026, 11, 26)))
+    }
+
+    @Test
+    fun dayHelperClampsToTheMonthLength() {
         assertEquals(
             LocalDate.of(2026, 2, 28),
-            BillingCycleCalculator.firstClosingOnOrAfter(
+            BillingCycleCalculator.firstClosingForDayOnOrAfter(
                 LocalDate.of(2026, 2, 1),
                 closingDay = 31,
             ),
         )
         assertEquals(
             LocalDate.of(2026, 3, 31),
-            BillingCycleCalculator.firstClosingOnOrAfter(
+            BillingCycleCalculator.firstClosingForDayOnOrAfter(
                 LocalDate.of(2026, 3, 1),
-                closingDay = 31,
-            ),
-        )
-        assertEquals(
-            LocalDate.of(2026, 1, 31),
-            BillingCycleCalculator.lastClosingOnOrBefore(
-                LocalDate.of(2026, 2, 27),
                 closingDay = 31,
             ),
         )

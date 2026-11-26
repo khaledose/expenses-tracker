@@ -1,6 +1,8 @@
 package com.expensetracker.domain.model
 
+import com.expensetracker.domain.billing.BillingAnchor
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * A card, account, wallet, or the built-in Cash wallet. Every profile belongs
@@ -9,7 +11,9 @@ import java.time.Instant
  * (enforced by [com.expensetracker.data.repository.ProfileRepository], not a
  * unique index: soft-deleted rows must not block re-creation).
  *
- * [closingDay] and [dueDay] are only meaningful for [ProfileType.CREDIT].
+ * [closingDate] and [dueDate] are the credit-card statement anchor and are
+ * only meaningful for [ProfileType.CREDIT]. Both are null together for
+ * non-credit wallets and for a credit wallet that still needs setup.
  */
 data class Profile(
     val id: String,
@@ -18,8 +22,8 @@ data class Profile(
     val name: String,
     val bankId: String?,
     val last4: String?,
-    val closingDay: Int?,
-    val dueDay: Int?,
+    val closingDate: LocalDate?,
+    val dueDate: LocalDate?,
     val autoCreated: Boolean,
     val needsSetup: Boolean,
     val createdAt: Instant,
@@ -29,4 +33,12 @@ data class Profile(
     val isCash: Boolean get() = type == ProfileType.CASH
 
     val isDeleted: Boolean get() = deletedAt != null
+
+    /** The billing anchor when both dates are present and the due date is after the close. */
+    val billingAnchor: BillingAnchor?
+        get() = closingDate?.let { closing ->
+            dueDate?.takeIf { due -> due.isAfter(closing) }?.let { due ->
+                BillingAnchor(closingDate = closing, dueDate = due)
+            }
+        }
 }

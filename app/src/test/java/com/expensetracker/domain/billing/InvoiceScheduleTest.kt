@@ -10,9 +10,24 @@ class InvoiceScheduleTest {
 
     private val today = LocalDate.of(2026, 11, 26)
 
+    private val dueNextMonth = BillingAnchor(
+        closingDate = LocalDate.of(2026, 11, 20),
+        dueDate = LocalDate.of(2026, 12, 15),
+    )
+
+    private val dueSameMonth = BillingAnchor(
+        closingDate = LocalDate.of(2026, 11, 20),
+        dueDate = LocalDate.of(2026, 11, 25),
+    )
+
+    private val dueJustAfterClosing = BillingAnchor(
+        closingDate = LocalDate.of(2026, 11, 20),
+        dueDate = LocalDate.of(2026, 11, 21),
+    )
+
     @Test
     fun availableCyclesListsCurrentThenPrevious() {
-        val cycles = InvoiceSchedule.availableCycles(20, 15, today)
+        val cycles = InvoiceSchedule.availableCycles(dueNextMonth, today)
 
         assertEquals(2, cycles.size)
         assertEquals(LocalDate.of(2026, 11, 21), cycles[0].periodStart)
@@ -22,16 +37,23 @@ class InvoiceScheduleTest {
     }
 
     @Test
-    fun missingBillingDaysProduceNoCycles() {
-        assertTrue(InvoiceSchedule.availableCycles(null, 15, today).isEmpty())
-        assertTrue(InvoiceSchedule.availableCycles(20, null, today).isEmpty())
-        assertTrue(InvoiceSchedule.availableCycles(0, 15, today).isEmpty())
+    fun missingOrInvalidAnchorsProduceNoCycles() {
+        assertTrue(InvoiceSchedule.availableCycles(null, today).isEmpty())
+        assertTrue(
+            InvoiceSchedule.availableCycles(
+                BillingAnchor(
+                    closingDate = LocalDate.of(2026, 11, 20),
+                    dueDate = LocalDate.of(2026, 11, 20),
+                ),
+                today,
+            ).isEmpty(),
+        )
     }
 
     @Test
     fun reminderFiresThreeDaysBeforeDueForDueAfterClosing() {
         val reminder = requireNotNull(
-            InvoiceSchedule.reminderFor(20, 25, LocalDate.of(2026, 11, 22)),
+            InvoiceSchedule.reminderFor(dueSameMonth, LocalDate.of(2026, 11, 22)),
         )
 
         assertEquals(3, reminder.daysUntil)
@@ -41,10 +63,10 @@ class InvoiceScheduleTest {
     @Test
     fun reminderFiresThreeAndOneDaysBeforeDueForDueBeforeClosing() {
         val threeDays = requireNotNull(
-            InvoiceSchedule.reminderFor(20, 15, LocalDate.of(2026, 12, 12)),
+            InvoiceSchedule.reminderFor(dueNextMonth, LocalDate.of(2026, 12, 12)),
         )
         val oneDay = requireNotNull(
-            InvoiceSchedule.reminderFor(20, 15, LocalDate.of(2026, 12, 14)),
+            InvoiceSchedule.reminderFor(dueNextMonth, LocalDate.of(2026, 12, 14)),
         )
 
         assertEquals(3, threeDays.daysUntil)
@@ -55,9 +77,9 @@ class InvoiceScheduleTest {
 
     @Test
     fun reminderIsSilentOnOtherDays() {
-        assertNull(InvoiceSchedule.reminderFor(20, 15, LocalDate.of(2026, 12, 13)))
-        assertNull(InvoiceSchedule.reminderFor(20, 15, LocalDate.of(2026, 12, 15)))
-        assertNull(InvoiceSchedule.reminderFor(20, 15, LocalDate.of(2026, 12, 16)))
+        assertNull(InvoiceSchedule.reminderFor(dueNextMonth, LocalDate.of(2026, 12, 13)))
+        assertNull(InvoiceSchedule.reminderFor(dueNextMonth, LocalDate.of(2026, 12, 15)))
+        assertNull(InvoiceSchedule.reminderFor(dueNextMonth, LocalDate.of(2026, 12, 16)))
     }
 
     @Test
@@ -66,10 +88,10 @@ class InvoiceScheduleTest {
         // statement closes. The current cycle must be considered, not only the
         // previously closed one.
         val threeDays = requireNotNull(
-            InvoiceSchedule.reminderFor(20, 21, LocalDate.of(2026, 11, 18)),
+            InvoiceSchedule.reminderFor(dueJustAfterClosing, LocalDate.of(2026, 11, 18)),
         )
         val oneDay = requireNotNull(
-            InvoiceSchedule.reminderFor(20, 21, LocalDate.of(2026, 11, 20)),
+            InvoiceSchedule.reminderFor(dueJustAfterClosing, LocalDate.of(2026, 11, 20)),
         )
 
         assertEquals(3, threeDays.daysUntil)
@@ -79,20 +101,32 @@ class InvoiceScheduleTest {
         assertEquals(1, oneDay.daysUntil)
         assertEquals(LocalDate.of(2026, 11, 21), oneDay.cycle.dueDate)
 
-        assertNull(InvoiceSchedule.reminderFor(20, 21, LocalDate.of(2026, 11, 19)))
-        assertNull(InvoiceSchedule.reminderFor(20, 21, LocalDate.of(2026, 11, 21)))
+        assertNull(InvoiceSchedule.reminderFor(dueJustAfterClosing, LocalDate.of(2026, 11, 19)))
+        assertNull(InvoiceSchedule.reminderFor(dueJustAfterClosing, LocalDate.of(2026, 11, 21)))
     }
 
     @Test
     fun reminderHandlesYearBoundaryAndMonthEndClamp() {
         val december = requireNotNull(
-            InvoiceSchedule.reminderFor(20, 15, LocalDate.of(2027, 1, 12)),
+            InvoiceSchedule.reminderFor(dueNextMonth, LocalDate.of(2027, 1, 12)),
         )
         val february = requireNotNull(
-            InvoiceSchedule.reminderFor(20, 31, LocalDate.of(2027, 2, 25)),
+            InvoiceSchedule.reminderFor(
+                BillingAnchor(
+                    closingDate = LocalDate.of(2027, 1, 20),
+                    dueDate = LocalDate.of(2027, 1, 31),
+                ),
+                LocalDate.of(2027, 2, 25),
+            ),
         )
         val clampedClose = requireNotNull(
-            InvoiceSchedule.reminderFor(31, 1, LocalDate.of(2027, 2, 26)),
+            InvoiceSchedule.reminderFor(
+                BillingAnchor(
+                    closingDate = LocalDate.of(2027, 1, 31),
+                    dueDate = LocalDate.of(2027, 2, 1),
+                ),
+                LocalDate.of(2027, 2, 26),
+            ),
         )
 
         assertEquals(LocalDate.of(2027, 1, 15), december.cycle.dueDate)
@@ -103,18 +137,31 @@ class InvoiceScheduleTest {
     }
 
     @Test
-    fun reminderRequiresBothBillingDays() {
-        assertNull(InvoiceSchedule.reminderFor(null, 15, LocalDate.of(2026, 12, 12)))
-        assertNull(InvoiceSchedule.reminderFor(20, null, LocalDate.of(2026, 12, 12)))
+    fun reminderRequiresAValidAnchor() {
+        assertNull(InvoiceSchedule.reminderFor(null, LocalDate.of(2026, 12, 12)))
+        assertNull(
+            InvoiceSchedule.reminderFor(
+                BillingAnchor(
+                    closingDate = LocalDate.of(2026, 11, 20),
+                    dueDate = LocalDate.of(2026, 11, 20),
+                ),
+                LocalDate.of(2026, 12, 12),
+            ),
+        )
     }
 
     @Test
-    fun labelsAreShortAndReadable() {
+    fun labelsUseFullDates() {
         val cycle = requireNotNull(
-            BillingCycleCalculator.cycleFor(20, 15, today),
+            BillingCycleCalculator.cycleFor(dueNextMonth, today),
         )
 
-        assertEquals("21 Nov - 20 Dec", BillingCycleText.periodLabel(cycle))
+        assertEquals("21 Nov 2026 - 20 Dec 2026", BillingCycleText.periodLabel(cycle))
         assertEquals("Due 15 Jan 2027", BillingCycleText.dueLabel(cycle))
+        assertEquals("Closes 20 Dec 2026", BillingCycleText.closingLabel(cycle))
+        assertEquals(
+            "Closes 20 Dec 2026 · due 15 Jan 2027",
+            BillingCycleText.walletLabel(cycle),
+        )
     }
 }

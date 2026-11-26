@@ -498,8 +498,8 @@ class TransactionsViewModelTest {
                     id = "p1",
                     name = "CIB Credit",
                     type = ProfileType.CREDIT,
-                    closingDay = 20,
-                    dueDay = 15,
+                    closingDate = LocalDate.of(2026, 11, 20),
+                    dueDate = LocalDate.of(2026, 12, 15),
                 ),
             )
             feedStore.items.value = listOf(
@@ -519,7 +519,7 @@ class TransactionsViewModelTest {
             assertEquals(LocalDate.of(2026, 11, 21), current.from)
             assertEquals(LocalDate.of(2026, 12, 20), current.toInclusive)
             assertEquals(LocalDate.of(2027, 1, 15), current.dueDate)
-            assertEquals("21 Nov - 20 Dec", current.label)
+            assertEquals("21 Nov 2026 - 20 Dec 2026", current.label)
 
             val previous = state.availableInvoicePeriods[1]
             assertEquals(LocalDate.of(2026, 10, 21), previous.from)
@@ -547,15 +547,15 @@ class TransactionsViewModelTest {
                     id = "debit",
                     name = "HSBC Debit",
                     type = ProfileType.DEBIT,
-                    closingDay = null,
-                    dueDay = null,
+                    closingDate = null,
+                    dueDate = null,
                 ),
                 InvoiceProfile(
                     id = "credit",
                     name = "CIB Credit",
                     type = ProfileType.CREDIT,
-                    closingDay = 20,
-                    dueDay = null,
+                    closingDate = LocalDate.of(2026, 11, 20),
+                    dueDate = null,
                 ),
             )
             val viewModel = loadedViewModel()
@@ -585,8 +585,8 @@ class TransactionsViewModelTest {
                     id = "p1",
                     name = "CIB Credit",
                     type = ProfileType.CREDIT,
-                    closingDay = 20,
-                    dueDay = 15,
+                    closingDate = LocalDate.of(2026, 11, 20),
+                    dueDate = LocalDate.of(2026, 12, 15),
                 ),
             )
             val viewModel = loadedViewModel()

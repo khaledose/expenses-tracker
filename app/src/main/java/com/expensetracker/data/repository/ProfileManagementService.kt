@@ -13,6 +13,7 @@ import com.expensetracker.domain.model.ProfileGroup
 import com.expensetracker.domain.model.ProfileGroupType
 import com.expensetracker.domain.model.ProfileType
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -26,8 +27,9 @@ enum class ProfileValidationError {
     BANK_NOT_FOUND,
     LAST4_INVALID,
     DUPLICATE_LAST4,
-    CLOSING_DAY_INVALID,
-    DUE_DAY_INVALID,
+    CLOSING_DATE_REQUIRED,
+    DUE_DATE_REQUIRED,
+    DUE_DATE_NOT_AFTER_CLOSING,
     GROUP_NOT_FOUND,
     OVERRIDE_NOT_ALLOWED,
     OVERRIDE_IS_GLOBAL_SENDER,
@@ -35,14 +37,14 @@ enum class ProfileValidationError {
     NOT_FOUND,
 }
 
-/** Editable profile fields. Day values are null when the user left them blank. */
+/** Editable profile fields. Date values are null when the user left them blank. */
 data class ProfileDraft(
     val type: ProfileType,
     val name: String,
     val bankId: String?,
     val last4: String?,
-    val closingDay: Int?,
-    val dueDay: Int?,
+    val closingDate: LocalDate?,
+    val dueDate: LocalDate?,
     /** Explicit parent profile. New wallets always pass it. */
     val groupId: String? = null,
     /** At most one sender override; null/blank clears the wallet's override. */
@@ -67,7 +69,8 @@ sealed interface ProfileWriteResult {
  * - A wallet may own at most one sender override. Cross-table uniqueness with
  *   `bank_senders` and the other overrides is enforced here before writing.
  * - A wallet's stored `needsSetup` flag is derived on every save: it clears
- *   when the type is not UNSPECIFIED and, for CREDIT, both billing days are set.
+ *   when the type is not UNSPECIFIED and, for CREDIT, both billing dates are
+ *   set with the due date after the closing date.
  * - Merge is limited to two wallets of the same group. Delete moves
  *   transactions to Unassigned. The seeded Cash wallet and the last wallet of a
  *   Cash group are protected.
@@ -167,8 +170,8 @@ class ProfileManagementService(
                 name = name,
                 bankId = null,
                 last4 = null,
-                closingDay = null,
-                dueDay = null,
+                closingDate = null,
+                dueDate = null,
                 needsSetup = false,
                 updatedAt = now,
             )
@@ -198,13 +201,18 @@ class ProfileManagementService(
         }
 
         val isCredit = type == ProfileType.CREDIT
-        val closingDay = draft.closingDay.takeIf { isCredit }
-        val dueDay = draft.dueDay.takeIf { isCredit }
-        if (closingDay != null && closingDay !in 1..31) {
-            errors += ProfileValidationError.CLOSING_DAY_INVALID
-        }
-        if (dueDay != null && dueDay !in 1..31) {
-            errors += ProfileValidationError.DUE_DAY_INVALID
+        val closingDate = draft.closingDate.takeIf { isCredit }
+        val dueDate = draft.dueDate.takeIf { isCredit }
+        if (isCredit) {
+            if (closingDate == null && dueDate != null) {
+                errors += ProfileValidationError.CLOSING_DATE_REQUIRED
+            }
+            if (dueDate == null && closingDate != null) {
+                errors += ProfileValidationError.DUE_DATE_REQUIRED
+            }
+            if (closingDate != null && dueDate != null && !dueDate.isAfter(closingDate)) {
+                errors += ProfileValidationError.DUE_DATE_NOT_AFTER_CLOSING
+            }
         }
 
         when (validateOverride(overrideSender, existing?.id, group.type)) {
@@ -235,7 +243,7 @@ class ProfileManagementService(
 
         if (errors.isNotEmpty()) return@withTransaction ProfileWriteResult.Invalid(errors)
 
-        val ready = isReady(type, closingDay, dueDay)
+        val ready = isReady(type, closingDate, dueDate)
         val bankId = group.bankId
         val profile = existing?.copy(
             groupId = group.id,
@@ -243,8 +251,8 @@ class ProfileManagementService(
             name = name,
             bankId = bankId,
             last4 = last4,
-            closingDay = closingDay,
-            dueDay = dueDay,
+            closingDate = closingDate,
+            dueDate = dueDate,
             needsSetup = !ready,
             updatedAt = now,
         ) ?: Profile(
@@ -254,8 +262,8 @@ class ProfileManagementService(
             name = name,
             bankId = bankId,
             last4 = last4,
-            closingDay = closingDay,
-            dueDay = dueDay,
+            closingDate = closingDate,
+            dueDate = dueDate,
             autoCreated = false,
             needsSetup = !ready,
             createdAt = now,
@@ -375,11 +383,16 @@ class ProfileManagementService(
         return profileGroupDao.findActive(other.id)?.toDomain()
     }
 
-    private fun isReady(type: ProfileType, closingDay: Int?, dueDay: Int?): Boolean =
+    private fun isReady(
+        type: ProfileType,
+        closingDate: LocalDate?,
+        dueDate: LocalDate?,
+    ): Boolean =
         when (type) {
             ProfileType.CASH -> true
             ProfileType.UNSPECIFIED -> false
-            ProfileType.CREDIT -> closingDay != null && dueDay != null
+            ProfileType.CREDIT ->
+                closingDate != null && dueDate != null && dueDate.isAfter(closingDate)
             ProfileType.DEBIT,
             ProfileType.PREPAID,
             ProfileType.WALLET,

@@ -125,7 +125,7 @@ object DatabaseSeeder {
         db.execSQL(
             """
             INSERT OR IGNORE INTO profiles
-                (id, groupId, type, name, bankId, last4, closingDay, dueDay,
+                (id, groupId, type, name, bankId, last4, closingDate, dueDate,
                  autoCreated, needsSetup, createdAt, updatedAt, deletedAt)
             VALUES (?, ?, 'CASH', ?, NULL, NULL, NULL, NULL, 0, 0, ?, ?, NULL)
             """.trimIndent(),

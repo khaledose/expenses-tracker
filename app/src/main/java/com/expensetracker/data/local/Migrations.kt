@@ -2,6 +2,9 @@ package com.expensetracker.data.local
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.expensetracker.domain.billing.BillingAnchor
+import com.expensetracker.domain.billing.BillingCycleCalculator
+import java.time.LocalDate
 
 /**
  * v1 -> v2: add banks/senders, profiles, categories, review/rejected rows,
@@ -103,6 +106,146 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_merchantId` " +
             "ON `transactions` (`merchantId`)")
     }
+}
+
+/**
+ * v4 -> v5: replace the day-of-month billing fields with full anchor dates.
+ *
+ * `profiles` is rebuilt in place: every id, group, bank, type, name, last4,
+ * flag, timestamp, and tombstone is copied. For a live credit wallet whose old
+ * closing and due days are both valid, the anchor pair is backfilled from the
+ * migration date in `Africa/Cairo` with the v7 calculator: closing on or after
+ * today, due on the next occurrence after that closing. Any missing or invalid
+ * day leaves both dates null so the wallet stays "Needs setup".
+ *
+ * The two v4 indices and both foreign keys are recreated exactly. There is no
+ * destructive fallback.
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        rebuildProfilesForBillingDates(
+            db = db,
+            today = LocalDate.now(BillingCycleCalculator.BANK_ZONE),
+        )
+    }
+}
+
+private data class V4ProfileRow(
+    val id: String,
+    val groupId: String,
+    val type: String,
+    val name: String,
+    val bankId: String?,
+    val last4: String?,
+    val closingDay: Int?,
+    val dueDay: Int?,
+    val autoCreated: Int,
+    val needsSetup: Int,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+)
+
+internal fun rebuildProfilesForBillingDates(db: SupportSQLiteDatabase, today: LocalDate) {
+    val rows = ArrayList<V4ProfileRow>()
+    db.query(
+        """
+        SELECT `id`, `groupId`, `type`, `name`, `bankId`, `last4`, `closingDay`,
+               `dueDay`, `autoCreated`, `needsSetup`, `createdAt`, `updatedAt`,
+               `deletedAt`
+        FROM `profiles`
+        """.trimIndent(),
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            rows += V4ProfileRow(
+                id = cursor.getString(0),
+                groupId = cursor.getString(1),
+                type = cursor.getString(2),
+                name = cursor.getString(3),
+                bankId = if (cursor.isNull(4)) null else cursor.getString(4),
+                last4 = if (cursor.isNull(5)) null else cursor.getString(5),
+                closingDay = if (cursor.isNull(6)) null else cursor.getInt(6),
+                dueDay = if (cursor.isNull(7)) null else cursor.getInt(7),
+                autoCreated = cursor.getInt(8),
+                needsSetup = cursor.getInt(9),
+                createdAt = cursor.getLong(10),
+                updatedAt = cursor.getLong(11),
+                deletedAt = if (cursor.isNull(12)) null else cursor.getLong(12),
+            )
+        }
+    }
+
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `profiles_new` (
+            `id` TEXT NOT NULL,
+            `groupId` TEXT NOT NULL,
+            `type` TEXT NOT NULL,
+            `name` TEXT NOT NULL,
+            `bankId` TEXT,
+            `last4` TEXT,
+            `closingDate` INTEGER,
+            `dueDate` INTEGER,
+            `autoCreated` INTEGER NOT NULL,
+            `needsSetup` INTEGER NOT NULL,
+            `createdAt` INTEGER NOT NULL,
+            `updatedAt` INTEGER NOT NULL,
+            `deletedAt` INTEGER,
+            PRIMARY KEY(`id`),
+            FOREIGN KEY(`bankId`) REFERENCES `banks`(`id`)
+                ON UPDATE NO ACTION ON DELETE SET NULL,
+            FOREIGN KEY(`groupId`) REFERENCES `profile_groups`(`id`)
+                ON UPDATE NO ACTION ON DELETE RESTRICT
+        )
+        """.trimIndent(),
+    )
+
+    rows.forEach { row ->
+        val anchor: BillingAnchor? = if (row.type == "CREDIT" && row.deletedAt == null) {
+            BillingCycleCalculator.anchorFromLegacyDays(
+                closingDay = row.closingDay,
+                dueDay = row.dueDay,
+                today = today,
+            )
+        } else {
+            null
+        }
+        db.execSQL(
+            """
+            INSERT INTO `profiles_new` (
+                `id`, `groupId`, `type`, `name`, `bankId`, `last4`, `closingDate`,
+                `dueDate`, `autoCreated`, `needsSetup`, `createdAt`, `updatedAt`,
+                `deletedAt`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+            arrayOf<Any?>(
+                row.id,
+                row.groupId,
+                row.type,
+                row.name,
+                row.bankId,
+                row.last4,
+                anchor?.closingDate?.toEpochDay(),
+                anchor?.dueDate?.toEpochDay(),
+                row.autoCreated,
+                row.needsSetup,
+                row.createdAt,
+                row.updatedAt,
+                row.deletedAt,
+            ),
+        )
+    }
+
+    db.execSQL("DROP TABLE `profiles`")
+    db.execSQL("ALTER TABLE `profiles_new` RENAME TO `profiles`")
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_profiles_bankId_last4` " +
+            "ON `profiles` (`bankId`, `last4`)",
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_profiles_groupId_last4` " +
+            "ON `profiles` (`groupId`, `last4`)",
+    )
 }
 
 private fun createProfileGroups(db: SupportSQLiteDatabase) {

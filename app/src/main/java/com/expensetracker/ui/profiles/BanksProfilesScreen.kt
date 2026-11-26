@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -40,6 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +72,11 @@ import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
 import com.expensetracker.ui.components.SectionHeader
 import com.expensetracker.ui.components.profileTypeLabel
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * All intents exposed by Profiles. Grouping them keeps the stateful screen, the
@@ -94,8 +102,8 @@ data class ProfilesActions(
     val onOverrideInput: (String) -> Unit = {},
     val onApplyOverride: () -> Unit = {},
     val onClearOverride: () -> Unit = {},
-    val onClosingDay: (String) -> Unit = {},
-    val onDueDay: (String) -> Unit = {},
+    val onClosingDate: (LocalDate?) -> Unit = {},
+    val onDueDate: (LocalDate?) -> Unit = {},
     val onSaveWallet: () -> Unit = {},
     val onDeleteWallet: () -> Unit = {},
     val onMergeWallet: (String) -> Unit = {},
@@ -145,8 +153,8 @@ fun BanksProfilesScreen(
             onOverrideInput = viewModel::setOverrideInput,
             onApplyOverride = viewModel::applyOverrideInput,
             onClearOverride = viewModel::clearOverride,
-            onClosingDay = viewModel::setWalletClosingDay,
-            onDueDay = viewModel::setWalletDueDay,
+            onClosingDate = viewModel::setWalletClosingDate,
+            onDueDate = viewModel::setWalletDueDate,
             onSaveWallet = viewModel::saveWallet,
             onDeleteWallet = viewModel::deleteCurrentWallet,
             onMergeWallet = viewModel::mergeCurrentWallet,
@@ -980,44 +988,57 @@ private fun WalletEditorDialog(
                     }
 
                     if (form.supportsCreditDays) {
+                        var showClosingPicker by remember { mutableStateOf(false) }
+                        var showDuePicker by remember { mutableStateOf(false) }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
-                            OutlinedTextField(
-                                value = form.closingDay,
-                                onValueChange = actions.onClosingDay,
-                                label = { Text(ProfilesText.CLOSING_DAY_LABEL) },
-                                singleLine = true,
-                                isError = form.closingDayError != null,
-                                supportingText = form.closingDayError?.let { { Text(it) } },
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("wallet_form_closing"),
+                            WalletDateField(
+                                label = ProfilesText.CLOSING_DATE_LABEL,
+                                value = form.closingDate,
+                                error = form.closingDateError,
+                                testTag = "wallet_form_closing",
+                                onClick = { showClosingPicker = true },
+                                modifier = Modifier.weight(1f),
                             )
-                            OutlinedTextField(
-                                value = form.dueDay,
-                                onValueChange = actions.onDueDay,
-                                label = { Text(ProfilesText.DUE_DAY_LABEL) },
-                                singleLine = true,
-                                isError = form.dueDayError != null,
-                                supportingText = form.dueDayError?.let { { Text(it) } },
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("wallet_form_due"),
+                            WalletDateField(
+                                label = ProfilesText.DUE_DATE_LABEL,
+                                value = form.dueDate,
+                                error = form.dueDateError,
+                                testTag = "wallet_form_due",
+                                onClick = { showDuePicker = true },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                         Text(
-                            text = "A credit wallet clears Needs setup once both days are set.",
+                            text = "A credit wallet clears Needs setup once both dates are " +
+                                "set and the due date is after the closing date.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (showClosingPicker) {
+                            WalletDatePickerDialog(
+                                initialDate = form.closingDate ?: LocalDate.now(),
+                                onDismiss = { showClosingPicker = false },
+                                onPick = { picked ->
+                                    showClosingPicker = false
+                                    actions.onClosingDate(picked)
+                                },
+                            )
+                        }
+                        if (showDuePicker) {
+                            WalletDatePickerDialog(
+                                initialDate = form.dueDate
+                                    ?: form.closingDate?.plusDays(1)
+                                    ?: LocalDate.now(),
+                                onDismiss = { showDuePicker = false },
+                                onPick = { picked ->
+                                    showDuePicker = false
+                                    actions.onDueDate(picked)
+                                },
+                            )
+                        }
                     }
 
                     if (form.isEditing) {
@@ -1396,3 +1417,90 @@ private fun PickerField(
         }
     }
 }
+
+/** Read-only, tappable date field that opens a Material date picker. */
+@Composable
+private fun WalletDateField(
+    label: String,
+    value: LocalDate?,
+    error: String?,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedButton(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .testTag(testTag),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = value?.format(WALLET_DATE) ?: ProfilesText.CHOOSE_DATE,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (value == null) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
+        }
+        error?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WalletDatePickerDialog(
+    initialDate: LocalDate,
+    onDismiss: () -> Unit,
+    onPick: (LocalDate) -> Unit,
+) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initialDate
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli(),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val millis = state.selectedDateMillis
+                    if (millis != null) {
+                        onPick(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+                    } else {
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier.testTag("wallet_form_date_confirm"),
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(ProfilesText.CANCEL) }
+        },
+    ) {
+        DatePicker(state = state)
+    }
+}
+
+private val WALLET_DATE: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
