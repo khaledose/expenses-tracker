@@ -67,7 +67,7 @@ object TransactionsText {
     const val INVOICE_SELECT_PROFILE =
         "Choose one credit card to filter by its statement cycle."
     const val INVOICE_UNASSIGNED = "Unassigned transactions have no invoice cycle."
-    const val SET_BILLING_DAYS = "Set billing days"
+    const val SET_BILLING_DAYS = "Set billing dates"
     const val FILTER_ACTION = "Filters"
     const val FILTER_ACTION_ACTIVE = "Filters, active"
     const val SYNC_NOW = "Sync now"
@@ -261,7 +261,7 @@ object TransactionsText {
         "$profileName is not a credit card. Invoice periods are for credit cards only."
 
     fun invoiceSetupMessage(profileName: String): String =
-        "$profileName needs closing and due days before invoice periods can be shown."
+        "$profileName needs a closing and due date before invoice periods can be shown."
 
     /** Supporting line under the invoice chips, e.g. "Due 15 Dec 2026". */
     fun invoiceDueLabel(dueDate: LocalDate): String = "Due ${dueDate.format(DATE_LONG)}"

@@ -64,7 +64,7 @@ class InvoiceReminderEvaluatorTest {
 
     @Test
     fun threeDayAndOneDayRemindersFireOncePerOffset() = runBlocking {
-        addProfile(id = "credit-1", name = "CIB Credit", closingDay = 20, dueDay = 15)
+        addProfile(id = "credit-1", name = "CIB Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = LocalDate.of(2026, 12, 15))
 
         evaluator.evaluateAll(LocalDate.of(2026, 12, 12))
         assertEquals(1, notifier.posted.size)
@@ -89,7 +89,7 @@ class InvoiceReminderEvaluatorTest {
     fun dueAfterClosingUsesTheLastClosedCycle() = runBlocking {
         // Closing 20 / due 25: the invoice that closed 20 Nov is due 25 Nov,
         // while 22 Nov sits inside the next statement period.
-        addProfile(id = "credit-2", name = "HSBC Credit", closingDay = 20, dueDay = 25)
+        addProfile(id = "credit-2", name = "HSBC Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = LocalDate.of(2026, 11, 25))
 
         evaluator.evaluateAll(LocalDate.of(2026, 11, 22))
 
@@ -102,7 +102,7 @@ class InvoiceReminderEvaluatorTest {
     fun dueImmediatelyAfterClosingRemindsBeforeTheClose() = runBlocking {
         // Closing 20 / due 21: the 3-day window is 18 Nov, inside the current
         // statement period rather than after the close.
-        addProfile(id = "credit-10", name = "CIB Credit", closingDay = 20, dueDay = 21)
+        addProfile(id = "credit-10", name = "CIB Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = LocalDate.of(2026, 11, 21))
 
         evaluator.evaluateAll(LocalDate.of(2026, 11, 18))
 
@@ -113,7 +113,7 @@ class InvoiceReminderEvaluatorTest {
 
     @Test
     fun nonReminderDaysPostNothing() = runBlocking {
-        addProfile(id = "credit-3", name = "CIB Credit", closingDay = 20, dueDay = 15)
+        addProfile(id = "credit-3", name = "CIB Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = LocalDate.of(2026, 12, 15))
 
         evaluator.evaluateAll(LocalDate.of(2026, 12, 13))
         evaluator.evaluateAll(LocalDate.of(2026, 12, 15))
@@ -124,7 +124,7 @@ class InvoiceReminderEvaluatorTest {
     @Test
     fun invoiceToggleOffSuppressesThePost() = runBlocking {
         settingsRepository.setInvoiceDueEnabled(false)
-        addProfile(id = "credit-4", name = "CIB Credit", closingDay = 20, dueDay = 15)
+        addProfile(id = "credit-4", name = "CIB Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = LocalDate.of(2026, 12, 15))
 
         evaluator.evaluateAll(LocalDate.of(2026, 12, 12))
 
@@ -133,8 +133,8 @@ class InvoiceReminderEvaluatorTest {
 
     @Test
     fun creditProfileWithoutBothDaysDoesNotNotify() = runBlocking {
-        addProfile(id = "credit-5", name = "CIB Credit", closingDay = 20, dueDay = null)
-        addProfile(id = "credit-6", name = "HSBC Credit", closingDay = null, dueDay = 15)
+        addProfile(id = "credit-5", name = "CIB Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = null)
+        addProfile(id = "credit-6", name = "HSBC Credit", closingDate = null, dueDate = LocalDate.of(2026, 12, 15))
 
         evaluator.evaluateAll(LocalDate.of(2026, 12, 12))
 
@@ -147,15 +147,15 @@ class InvoiceReminderEvaluatorTest {
             id = "debit-1",
             name = "CIB Debit",
             type = ProfileType.DEBIT,
-            closingDay = 20,
-            dueDay = 15,
+            closingDate = LocalDate.of(2026, 11, 20),
+            dueDate = LocalDate.of(2026, 12, 15),
         )
         addProfile(
             id = "wallet-1",
             name = "Wallet",
             type = ProfileType.WALLET,
-            closingDay = 20,
-            dueDay = 15,
+            closingDate = LocalDate.of(2026, 11, 20),
+            dueDate = LocalDate.of(2026, 12, 15),
         )
 
         evaluator.evaluateAll(LocalDate.of(2026, 12, 12))
@@ -165,8 +165,8 @@ class InvoiceReminderEvaluatorTest {
 
     @Test
     fun dailyEvaluatorCoversEveryEligibleProfile() = runBlocking {
-        addProfile(id = "credit-7", name = "CIB Credit", closingDay = 20, dueDay = 15)
-        addProfile(id = "credit-8", name = "HSBC Credit", closingDay = 20, dueDay = 15)
+        addProfile(id = "credit-7", name = "CIB Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = LocalDate.of(2026, 12, 15))
+        addProfile(id = "credit-8", name = "HSBC Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = LocalDate.of(2026, 12, 15))
 
         DailyInvoiceReminderEvaluator(evaluator).evaluate(LocalDate.of(2026, 12, 12))
 
@@ -180,7 +180,7 @@ class InvoiceReminderEvaluatorTest {
 
     @Test
     fun payloadCarriesOnlyParsedProfileFields() = runBlocking {
-        addProfile(id = "credit-9", name = "CIB Credit", closingDay = 20, dueDay = 15)
+        addProfile(id = "credit-9", name = "CIB Credit", closingDate = LocalDate.of(2026, 11, 20), dueDate = LocalDate.of(2026, 12, 15))
 
         evaluator.evaluateAll(LocalDate.of(2026, 12, 12))
 
@@ -194,8 +194,8 @@ class InvoiceReminderEvaluatorTest {
         id: String,
         name: String,
         type: ProfileType = ProfileType.CREDIT,
-        closingDay: Int?,
-        dueDay: Int?,
+        closingDate: LocalDate?,
+        dueDate: LocalDate?,
     ) {
         database.profileDao().insert(
             ProfileEntity(
@@ -205,8 +205,8 @@ class InvoiceReminderEvaluatorTest {
                 name = name,
                 bankId = null,
                 last4 = null,
-                closingDay = closingDay,
-                dueDay = dueDay,
+                closingDate = closingDate,
+                dueDate = dueDate,
                 autoCreated = false,
                 needsSetup = false,
                 createdAt = TEST_NOW,

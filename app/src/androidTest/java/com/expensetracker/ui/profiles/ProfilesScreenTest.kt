@@ -107,8 +107,8 @@ class ProfilesScreenTest {
         name = "Cash",
         bankId = null,
         last4 = null,
-        closingDay = null,
-        dueDay = null,
+        closingDate = null,
+        dueDate = null,
         autoCreated = false,
         needsSetup = false,
         createdAt = now,
@@ -122,8 +122,8 @@ class ProfilesScreenTest {
         name = "Pocket cash",
         bankId = null,
         last4 = null,
-        closingDay = null,
-        dueDay = null,
+        closingDate = null,
+        dueDate = null,
         autoCreated = false,
         needsSetup = false,
         createdAt = now,
@@ -137,8 +137,8 @@ class ProfilesScreenTest {
         name = "CIB 4017",
         bankId = "CIB",
         last4 = "4017",
-        closingDay = null,
-        dueDay = null,
+        closingDate = null,
+        dueDate = null,
         autoCreated = true,
         needsSetup = true,
         createdAt = now,
@@ -152,8 +152,8 @@ class ProfilesScreenTest {
         name = "Everyday card",
         bankId = "CIB",
         last4 = "9999",
-        closingDay = null,
-        dueDay = null,
+        closingDate = null,
+        dueDate = null,
         autoCreated = false,
         needsSetup = false,
         createdAt = now,
@@ -167,8 +167,8 @@ class ProfilesScreenTest {
         name = "HSBC card",
         bankId = "HSBC",
         last4 = "1111",
-        closingDay = null,
-        dueDay = null,
+        closingDate = null,
+        dueDate = null,
         autoCreated = false,
         needsSetup = false,
         createdAt = now,
@@ -182,8 +182,8 @@ class ProfilesScreenTest {
         name = "Vodafone wallet",
         bankId = "auto-voda",
         last4 = "7788",
-        closingDay = null,
-        dueDay = null,
+        closingDate = null,
+        dueDate = null,
         autoCreated = false,
         needsSetup = false,
         createdAt = now,
@@ -260,8 +260,8 @@ class ProfilesScreenTest {
                 overrideSender = holder.value.overrides
                     .firstOrNull { it.profileId == profile.id }
                     ?.sender,
-                closingDay = profile.closingDay?.toString().orEmpty(),
-                dueDay = profile.dueDay?.toString().orEmpty(),
+                closingDate = profile.closingDate,
+                dueDate = profile.dueDate,
             ),
         )
     }
@@ -378,8 +378,8 @@ class ProfilesScreenTest {
                                 it.copy(overrideSender = null, overrideInput = "")
                             }
                         },
-                        onClosingDay = { value -> editWalletForm { it.copy(closingDay = value) } },
-                        onDueDay = { value -> editWalletForm { it.copy(dueDay = value) } },
+                        onClosingDate = { value -> editWalletForm { it.copy(closingDate = value) } },
+                        onDueDate = { value -> editWalletForm { it.copy(dueDate = value) } },
                         onSaveWallet = {
                             editWalletForm { form ->
                                 if (form.name.isBlank()) {

@@ -62,7 +62,7 @@ object InvoiceFilterResolver {
                     hint = InvoiceFilterHint.NotCredit(profile.name),
                 )
 
-                !profile.hasBillingDays -> InvoiceFilterAvailability(
+                !profile.hasBillingDates -> InvoiceFilterAvailability(
                     hint = InvoiceFilterHint.SetupRequired(
                         profileId = profile.id,
                         profileName = profile.name,
@@ -71,8 +71,7 @@ object InvoiceFilterResolver {
 
                 else -> InvoiceFilterAvailability(
                     periods = InvoiceSchedule.availableCycles(
-                        closingDay = profile.closingDay,
-                        dueDay = profile.dueDay,
+                        anchor = profile.billingAnchor,
                         today = today,
                     ).map { cycle -> cycle.toInvoicePeriod(profile.id) },
                 )

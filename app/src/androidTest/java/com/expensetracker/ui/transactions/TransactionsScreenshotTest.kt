@@ -170,7 +170,7 @@ class TransactionsScreenshotTest {
         val periods = listOf(
             InvoicePeriod(
                 profileId = "profile-cib",
-                label = "21 Nov - 20 Dec",
+                label = "21 Nov 2026 - 20 Dec 2026",
                 from = LocalDate.of(2026, 11, 21),
                 toInclusive = LocalDate.of(2026, 12, 20),
                 dueDate = LocalDate.of(2027, 1, 15),

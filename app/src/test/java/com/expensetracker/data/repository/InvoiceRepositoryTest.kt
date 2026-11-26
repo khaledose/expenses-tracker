@@ -5,6 +5,7 @@ import com.expensetracker.data.local.ProfileEntity
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.seededInMemoryDatabase
 import com.expensetracker.domain.model.ProfileType
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -46,8 +47,8 @@ class InvoiceRepositoryTest {
                 name = "CIB Credit",
                 bankId = "CIB",
                 last4 = "4017",
-                closingDay = 20,
-                dueDay = 15,
+                closingDate = LocalDate.of(2026, 11, 20),
+                dueDate = LocalDate.of(2026, 12, 15),
                 autoCreated = false,
                 needsSetup = false,
                 createdAt = TEST_NOW,
@@ -62,8 +63,8 @@ class InvoiceRepositoryTest {
                 name = "Old card",
                 bankId = "CIB",
                 last4 = "9999",
-                closingDay = 5,
-                dueDay = 25,
+                closingDate = LocalDate.of(2026, 11, 5),
+                dueDate = LocalDate.of(2026, 11, 25),
                 autoCreated = false,
                 needsSetup = false,
                 createdAt = TEST_NOW,
@@ -75,17 +76,17 @@ class InvoiceRepositoryTest {
         val profiles = repository.listProfiles()
         val credit = profiles.single { it.id == "credit-1" }
 
-        assertEquals(20, credit.closingDay)
-        assertEquals(15, credit.dueDay)
+        assertEquals(LocalDate.of(2026, 11, 20), credit.closingDate)
+        assertEquals(LocalDate.of(2026, 12, 15), credit.dueDate)
         assertTrue(credit.isCredit)
-        assertTrue(credit.hasBillingDays)
+        assertTrue(credit.hasBillingDates)
         assertFalse(profiles.any { it.id == "deleted-credit" })
-        // The Cash seed is active and has no billing days.
-        assertTrue(profiles.any { it.name == "Cash" && !it.hasBillingDays })
+        // The Cash seed is active and has no billing dates.
+        assertTrue(profiles.any { it.name == "Cash" && !it.hasBillingDates })
     }
 
     @Test
-    fun observeProfilesReflectsACreditProfileThatStillNeedsDays() = runBlocking {
+    fun observeProfilesReflectsACreditProfileThatStillNeedsDates() = runBlocking {
         database.profileDao().insert(
             ProfileEntity(
                 id = "credit-2",
@@ -94,8 +95,8 @@ class InvoiceRepositoryTest {
                 name = "HSBC Credit",
                 bankId = "HSBC",
                 last4 = "8801",
-                closingDay = 20,
-                dueDay = null,
+                closingDate = LocalDate.of(2026, 11, 20),
+                dueDate = null,
                 autoCreated = false,
                 needsSetup = true,
                 createdAt = TEST_NOW,
@@ -107,7 +108,7 @@ class InvoiceRepositoryTest {
 
         assertEquals("HSBC Credit", credit.name)
         assertTrue(credit.isCredit)
-        assertFalse(credit.hasBillingDays)
-        assertNull(credit.dueDay)
+        assertFalse(credit.hasBillingDates)
+        assertNull(credit.dueDate)
     }
 }

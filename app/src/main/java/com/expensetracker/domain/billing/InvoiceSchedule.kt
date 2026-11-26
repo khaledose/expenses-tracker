@@ -17,30 +17,25 @@ data class InvoiceReminder(
  *
  * - The filter offers the ongoing cycle and the one that just closed.
  * - Reminders check both the last closed cycle and the cycle containing today:
- *   when the due day is just after the closing day (closing 20 / due 21), the
- *   3-day and 1-day window falls **before** the close, so looking only at the
- *   last closed cycle would miss it. The earliest future due date in the
- *   3/1-day window wins.
+ *   when the due date is just after the closing date (20 Nov closing / 21 Nov
+ *   due), the 3-day and 1-day window falls **before** the close, so looking
+ *   only at the last closed cycle would miss it. The earliest future due date
+ *   in the 3/1-day window wins.
  * - The coordinator owns dedupe, toggles, permission, and copy.
  */
 object InvoiceSchedule {
 
     val REMINDER_DAYS_BEFORE: Set<Int> = setOf(3, 1)
 
-    /** Current cycle first, then the previous one; empty for invalid days. */
+    /** Ongoing cycle first, then the previous one; empty for invalid anchors. */
     fun availableCycles(
-        closingDay: Int?,
-        dueDay: Int?,
+        anchor: BillingAnchor?,
         today: LocalDate,
     ): List<BillingCycle> {
-        val closing = closingDay?.takeIf { BillingCycleCalculator.isValidDay(it) } ?: return emptyList()
-        val due = dueDay?.takeIf { BillingCycleCalculator.isValidDay(it) } ?: return emptyList()
-        val current = BillingCycleCalculator.cycleFor(
-            closingDay = closing,
-            dueDay = due,
-            date = today,
-        ) ?: return emptyList()
-        val previous = BillingCycleCalculator.previousCycle(current) ?: return listOf(current)
+        if (!BillingCycleCalculator.isValidAnchor(anchor)) return emptyList()
+        val current = BillingCycleCalculator.cycleFor(anchor, today) ?: return emptyList()
+        val previous = BillingCycleCalculator.previousCycle(requireNotNull(anchor), current)
+            ?: return listOf(current)
         return listOf(current, previous)
     }
 
@@ -51,15 +46,13 @@ object InvoiceSchedule {
      * candidate cycles are a month apart, so at most one can match.
      */
     fun reminderFor(
-        closingDay: Int?,
-        dueDay: Int?,
+        anchor: BillingAnchor?,
         today: LocalDate,
     ): InvoiceReminder? {
-        val closing = closingDay?.takeIf { BillingCycleCalculator.isValidDay(it) } ?: return null
-        val due = dueDay?.takeIf { BillingCycleCalculator.isValidDay(it) } ?: return null
+        if (!BillingCycleCalculator.isValidAnchor(anchor)) return null
         val candidates = listOfNotNull(
-            BillingCycleCalculator.lastClosedCycle(closing, due, today),
-            BillingCycleCalculator.cycleFor(closing, due, today),
+            BillingCycleCalculator.lastClosedCycle(anchor, today),
+            BillingCycleCalculator.cycleFor(anchor, today),
         ).distinct()
 
         return candidates
@@ -70,16 +63,23 @@ object InvoiceSchedule {
     }
 }
 
-/** Display labels for statement chips; dates only, tabular money stays elsewhere. */
+/** Display labels for statement chips; dates are always full dates. */
 object BillingCycleText {
 
-    private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale.US)
-    private val DAY_MONTH_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
+    private val FULL_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
 
-    /** "21 Oct - 20 Nov", short enough for a filter chip. */
+    /** "21 Oct 2026 - 20 Nov 2026". */
     fun periodLabel(cycle: BillingCycle): String =
-        "${cycle.periodStart.format(DAY_MONTH)} - ${cycle.periodEndInclusive.format(DAY_MONTH)}"
+        "${cycle.periodStart.format(FULL_DATE)} - ${cycle.periodEndInclusive.format(FULL_DATE)}"
 
     /** "Due 15 Dec 2026". */
-    fun dueLabel(cycle: BillingCycle): String = "Due ${cycle.dueDate.format(DAY_MONTH_YEAR)}"
+    fun dueLabel(cycle: BillingCycle): String = "Due ${cycle.dueDate.format(FULL_DATE)}"
+
+    /** "Closes 20 Nov 2026". */
+    fun closingLabel(cycle: BillingCycle): String =
+        "Closes ${cycle.closingDate.format(FULL_DATE)}"
+
+    /** "Closes 20 Nov 2026 · due 25 Nov 2026", used by only the Profiles row for now. */
+    fun walletLabel(cycle: BillingCycle): String =
+        "${closingLabel(cycle)} · due ${cycle.dueDate.format(FULL_DATE)}"
 }

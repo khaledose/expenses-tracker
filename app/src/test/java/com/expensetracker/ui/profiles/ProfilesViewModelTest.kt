@@ -18,6 +18,7 @@ import com.expensetracker.data.repository.ProfileSenderOverrideRepository
 import com.expensetracker.data.repository.ProfileWriteResult
 import com.expensetracker.data.sync.DefaultSyncOutboxWriter
 import com.expensetracker.domain.model.Profile
+import com.expensetracker.domain.model.ProfileGroup
 import com.expensetracker.domain.model.ProfileGroupType
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ingest.SmsChannelResult
@@ -27,6 +28,7 @@ import com.expensetracker.ingest.SmsSenderDirectory
 import com.expensetracker.testing.MainDispatcherRule
 import com.expensetracker.ui.permissions.ReadSmsPermissionChecker
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -148,8 +150,8 @@ class ProfilesViewModelTest {
                 name = name,
                 bankId = null,
                 last4 = last4,
-                closingDay = null,
-                dueDay = null,
+                closingDate = null,
+                dueDate = null,
                 groupId = groupId,
                 overrideSender = overrideSender,
             ),
@@ -326,8 +328,87 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun walletCashOnlyAllowsCashType() = runTest {
+    fun creditWalletRowShowsTheCurrentCycleInFullDates() {
+        val group = ProfileGroup(
+            id = "profile-group-bank-CIB",
+            type = ProfileGroupType.BANK,
+            name = "Commercial International Bank (CIB)",
+            bankId = "CIB",
+            autoCreated = false,
+            needsSetup = false,
+            createdAt = TEST_NOW,
+            updatedAt = TEST_NOW,
+        )
+        val profile = Profile(
+            id = "card",
+            groupId = group.id,
+            type = ProfileType.CREDIT,
+            name = "CIB 4017",
+            bankId = "CIB",
+            last4 = "4017",
+            closingDate = LocalDate.of(2026, 11, 20),
+            dueDate = LocalDate.of(2026, 11, 25),
+            autoCreated = false,
+            needsSetup = false,
+            createdAt = TEST_NOW,
+            updatedAt = TEST_NOW,
+        )
+
+        val detail = ProfileGroups.build(
+            groups = listOf(group),
+            profiles = listOf(profile),
+            senders = emptyList(),
+            overrides = emptyList(),
+            today = LocalDate.of(2026, 11, 26),
+        ).single().wallets.single().detail
+
+        assertEquals(
+            "Credit card · •••• 4017 · Closes 20 Dec 2026 · due 25 Dec 2026",
+            detail,
+        )
+    }
+
+    @Test
+    fun creditWalletEditorSavesFullBillingDatesAndRejectsAPriorDueDate() = runTest {
         val vm = createViewModel()
+        val bankGroup = requireNotNull(
+            database.profileGroupDao().findActiveByBankId("CIB"),
+        ).id
+        advanceUntilIdle()
+
+        vm.openCreateWallet(bankGroup)
+        vm.setWalletName("Visa")
+        vm.setWalletLast4("4444")
+        vm.setWalletType(ProfileType.CREDIT)
+        vm.setWalletClosingDate(LocalDate.of(2026, 11, 20))
+        vm.setWalletDueDate(LocalDate.of(2026, 11, 20))
+        vm.saveWallet()
+        advanceUntilIdle()
+
+        assertEquals(
+            "The due date must be after the closing date.",
+            requireNotNull(vm.uiState.value.walletForm).dueDateError,
+        )
+
+        vm.setWalletDueDate(LocalDate.of(2026, 12, 15))
+        vm.saveWallet()
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.walletForm)
+        val saved = profiles.listProfiles().first { it.last4 == "4444" }
+        assertEquals(ProfileType.CREDIT, saved.type)
+        assertEquals(LocalDate.of(2026, 11, 20), saved.closingDate)
+        assertEquals(LocalDate.of(2026, 12, 15), saved.dueDate)
+        assertFalse(saved.needsSetup)
+
+        vm.openEditWallet(saved.id)
+        val reopened = requireNotNull(vm.uiState.value.walletForm)
+        assertEquals(LocalDate.of(2026, 11, 20), reopened.closingDate)
+        assertEquals(LocalDate.of(2026, 12, 15), reopened.dueDate)
+    }
+
+    @Test
+    fun walletCashOnlyAllowsCashType() = runTest {        val vm = createViewModel()
         advanceUntilIdle()
         val cashGroup = requireNotNull(profiles.findCash()).groupId
 

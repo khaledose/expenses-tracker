@@ -2,6 +2,8 @@ package com.expensetracker.ui.profiles
 
 import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.repository.ProfileRules
+import com.expensetracker.domain.billing.BillingCycleCalculator
+import com.expensetracker.domain.billing.BillingCycleText
 import com.expensetracker.domain.model.BankSender
 import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileGroup
@@ -11,6 +13,7 @@ import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ui.components.maskedLast4
 import com.expensetracker.ui.components.profileTypeLabel
 import java.time.Instant
+import java.time.LocalDate
 
 /** One wallet row under a profile group. */
 data class WalletRowDisplay(
@@ -57,6 +60,7 @@ object ProfileGroups {
         profiles: List<Profile>,
         senders: List<BankSender>,
         overrides: List<ProfileSenderOverride>,
+        today: LocalDate = LocalDate.now(BillingCycleCalculator.BANK_ZONE),
     ): List<ProfileGroupDisplay> {
         val sendersByBank = senders.groupBy { it.bankId }
         val overridesByProfile = overrides.associateBy { it.profileId }
@@ -74,7 +78,7 @@ object ProfileGroups {
                 val wallets = walletsByGroup[group.id]
                     .orEmpty()
                     .sortedBy { it.name.lowercase() }
-                    .map { profile -> walletRow(profile, overridesByProfile[profile.id]) }
+                    .map { profile -> walletRow(profile, overridesByProfile[profile.id], today) }
                 ProfileGroupDisplay(
                     group = group,
                     senders = group.bankId
@@ -90,20 +94,24 @@ object ProfileGroups {
     private fun walletRow(
         profile: Profile,
         override: ProfileSenderOverride?,
+        today: LocalDate,
     ): WalletRowDisplay = WalletRowDisplay(
         profile = profile,
-        detail = buildWalletDetail(profile),
+        detail = buildWalletDetail(profile, today),
         overrideSender = override?.sender,
     )
 
-    fun buildWalletDetail(profile: Profile): String = buildList {
+    fun buildWalletDetail(
+        profile: Profile,
+        today: LocalDate = LocalDate.now(BillingCycleCalculator.BANK_ZONE),
+    ): String = buildList {
         add(profileTypeLabel(profile.type))
         profile.last4?.let { add(maskedLast4(it)) }
         if (profile.type == ProfileType.CREDIT) {
-            val closing = profile.closingDay
-            val due = profile.dueDay
-            if (closing != null && due != null) {
-                add("Closes $closing · due $due")
+            profile.billingAnchor?.let { anchor ->
+                BillingCycleCalculator.cycleFor(anchor, today)?.let { cycle ->
+                    add(BillingCycleText.walletLabel(cycle))
+                }
             }
         }
     }.joinToString(" · ")
@@ -146,13 +154,13 @@ data class WalletFormState(
     val last4: String = "",
     val overrideSender: String? = null,
     val overrideInput: String = "",
-    val closingDay: String = "",
-    val dueDay: String = "",
+    val closingDate: LocalDate? = null,
+    val dueDate: LocalDate? = null,
     val nameError: String? = null,
     val last4Error: String? = null,
     val overrideError: String? = null,
-    val closingDayError: String? = null,
-    val dueDayError: String? = null,
+    val closingDateError: String? = null,
+    val dueDateError: String? = null,
     val generalError: String? = null,
 ) {
     val isEditing: Boolean get() = profileId != null
@@ -176,8 +184,8 @@ data class WalletFormState(
         nameError = null,
         last4Error = null,
         overrideError = null,
-        closingDayError = null,
-        dueDayError = null,
+        closingDateError = null,
+        dueDateError = null,
         generalError = null,
     )
 }
