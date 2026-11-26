@@ -35,18 +35,21 @@ Integration build + unit tests are green. Post-T10 full device gate:
   worktree `...\v5-T12-manual`; gates green (84 connected tests).
 - **T14** billing/invoice — **ready to merge**, branch `v5/T14-billing`,
   worktree `...\v5-T14-billing`; gates green (80 connected tests).
-- **T15** settings subpages (task id T15) —
-  `C:\Users\khaledose\.local\share\opencode\worktree\2bfef7\v5-T15-settings`,
-  branch `v5/T15-settings`.
+- **T15** settings subpages — **ready to merge**, branch `v5/T15-settings`,
+  worktree `...\v5-T15-settings`; gates green (86 connected tests). Deletes the
+  legacy `SettingsScreen.kt` and wires all eight subpages, including Categories.
 
 ## Next tasks
 
 1. Merge T14, then T12, then T15; resolve
-   AppRoot/MainActivity/TransactionDao/TransactionsScreen conflicts carefully.
-   T12 and T14 both touch the Transactions editor/filter; merge T14 first.
-2. T16 dashboard after T14.
-3. T17 full E2E, then T18 docs.
-4. Close `docs/validation/v5-integration-followups.md`.
+   AppRoot/MainActivity/TransactionDao/TransactionsScreen/Settings conflicts
+   carefully. T12 and T14 both touch the Transactions editor/filter; merge T14
+   first. T15 deletes the legacy `SettingsScreen.kt` and replaces the Parser
+   bridge, so merge it last.
+2. Run the full integration build/unit/connected/smoke gate after each merge.
+3. T16 dashboard after T14.
+4. T17 full E2E, then T18 docs.
+5. Close `docs/validation/v5-integration-followups.md`.
 
 ## Known follow-ups
 
