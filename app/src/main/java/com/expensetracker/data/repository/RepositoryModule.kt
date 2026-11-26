@@ -3,6 +3,7 @@ package com.expensetracker.data.repository
 import com.expensetracker.data.local.BankDao
 import com.expensetracker.data.local.BudgetDao
 import com.expensetracker.data.local.CategoryDao
+import com.expensetracker.data.local.DashboardDao
 import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.local.MerchantDao
 import com.expensetracker.data.local.NotificationEventDao
@@ -222,6 +223,22 @@ object RepositoryModule {
     @Singleton
     fun provideBudgetSpendStore(transactionDao: TransactionDao): BudgetSpendStore =
         RoomBudgetSpendStore(transactionDao)
+
+    @Provides
+    @Singleton
+    fun provideDashboardRepository(
+        dashboardDao: DashboardDao,
+        profileRepository: ProfileRepository,
+        budgetRepository: BudgetRepository,
+        categoryRepository: CategoryRepository,
+        budgetSpendStore: BudgetSpendStore,
+    ): DashboardRepository = RoomDashboardRepository(
+        dashboardDao = dashboardDao,
+        profileRepository = profileRepository,
+        budgetRepository = budgetRepository,
+        categoryRepository = categoryRepository,
+        spendStore = budgetSpendStore,
+    )
 
     @Provides
     @Singleton
