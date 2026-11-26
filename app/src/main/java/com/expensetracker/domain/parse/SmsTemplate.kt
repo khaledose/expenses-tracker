@@ -42,6 +42,13 @@ enum class SmsTemplate(
     ;
 
     companion object {
+        /**
+         * Pseudo template id carried by auto-created bank profiles. It is never
+         * a [SmsTemplate] entry: presence of this id in a bank's template list
+         * means "no locked template; use [GenericRuleParser]".
+         */
+        const val GENERIC_TEMPLATE_ID: String = "generic_transaction"
+
         fun fromId(id: String): SmsTemplate? = entries.firstOrNull { it.id == id }
     }
 }

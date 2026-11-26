@@ -38,7 +38,10 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideBankRepository(bankDao: BankDao): BankRepository = BankRepository(bankDao)
+    fun provideBankRepository(
+        database: ExpensesDatabase,
+        bankDao: BankDao,
+    ): BankRepository = BankRepository(database, bankDao)
 
     @Provides
     @Singleton

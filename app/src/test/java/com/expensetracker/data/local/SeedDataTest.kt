@@ -53,6 +53,17 @@ class SeedDataTest {
     }
 
     @Test
+    fun autoBankIdIsStableAndReadable() {
+        assertEquals("auto-vodafone-cash", SeedData.autoBankId("VODAFONE CASH"))
+        assertEquals(
+            SeedData.autoBankId("VODAFONE CASH"),
+            SeedData.autoBankId("VODAFONE CASH"),
+        )
+        assertEquals("auto-vodafone-cash-1", SeedData.autoBankId("VODAFONE CASH", 1))
+        assertTrue(SeedData.autoBankId("  ").startsWith("auto-"))
+    }
+
+    @Test
     fun senderNormalizationTrimsAndUppercases() {
         assertEquals("CIB", SeedData.normalizeSender("  cib "))
         assertEquals("HSBC", SeedData.normalizeSender("hsbc"))

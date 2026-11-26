@@ -33,7 +33,7 @@ class BankAndCategoryRepositoryTest {
     @Before
     fun setUp() {
         database = seededInMemoryDatabase()
-        banks = BankRepository(database.bankDao())
+        banks = BankRepository(database, database.bankDao())
         categories = CategoryRepository(database.categoryDao())
     }
 
@@ -73,6 +73,23 @@ class BankAndCategoryRepositoryTest {
         val stored = requireNotNull(banks.findById("WALLET"))
         assertFalse(stored.needsSetup)
         assertTrue(stored.autoCreated)
+        assertEquals(3, banks.count())
+    }
+
+    @Test
+    fun autoCreatedBankCreationIsIdempotentAndKeepsTheRawSender() = runBlocking {
+        val first = banks.ensureAutoCreatedBank("  Vodafone Cash  ", TEST_NOW)
+        val second = banks.ensureAutoCreatedBank("vodafone cash", TEST_NOW.plusSeconds(5))
+
+        assertEquals(first.id, second.id)
+        assertEquals("Vodafone Cash", first.name)
+        assertTrue(first.autoCreated)
+        assertTrue(first.needsSetup)
+        assertEquals("auto-vodafone-cash", first.id)
+        assertEquals(
+            listOf("Vodafone Cash"),
+            banks.sendersFor(first.id).map { it.sender },
+        )
         assertEquals(3, banks.count())
     }
 

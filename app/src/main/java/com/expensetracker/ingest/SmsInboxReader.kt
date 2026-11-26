@@ -32,9 +32,16 @@ data class SmsInboxReadResult(
 
 /** Reads the device inbox behind an interface so the importer is testable. */
 interface SmsInboxReader {
+    /**
+     * @param includeUnknownSenders when true, rows from unconfigured senders are
+     * returned only if they pass the pure [SmsCandidateFilter]. The scan is
+     * still capped by [limit] and newest-first, so a full inbox is never read
+     * in one pass.
+     */
     suspend fun read(
         senders: Collection<String>,
         limit: Int = DEFAULT_LIMIT,
+        includeUnknownSenders: Boolean = false,
     ): SmsInboxReadResult
 
     companion object {
@@ -43,14 +50,16 @@ interface SmsInboxReader {
 }
 
 /**
- * Reads only inbox rows whose trimmed sender exactly matches an allowlisted
- * bank sender. Non-bank bodies are skipped while scanning and never stored,
- * logged, or handed to the parser.
+ * Reads inbox rows whose trimmed sender exactly matches an allowlisted bank
+ * sender. With [SmsInboxReader.read]'s `includeUnknownSenders` flag, rows from
+ * other senders are also returned, but only when the body already passes
+ * [SmsCandidateFilter]; OTP, marketing, and balance-only text is skipped while
+ * scanning and never stored, logged, or handed to the parser or an LLM.
  *
  * The query deliberately contains no provider-specific selection: some OEM
  * telephony providers reject SQL functions in the selection, so filtering is
- * done on the cursor instead. Newest messages come first so a truncated scan
- * still covers the most relevant history.
+ * done on the cursor instead. Newest messages come first, and collection stops
+ * at `limit`, so a full inbox is never read in one pass.
  */
 @Singleton
 class AndroidSmsInboxReader @Inject constructor(
@@ -61,8 +70,9 @@ class AndroidSmsInboxReader @Inject constructor(
     override suspend fun read(
         senders: Collection<String>,
         limit: Int,
+        includeUnknownSenders: Boolean,
     ): SmsInboxReadResult = withContext(ioDispatcher) {
-        if (limit <= 0 || senders.isEmpty()) {
+        if (limit <= 0 || (senders.isEmpty() && !includeUnknownSenders)) {
             return@withContext SmsInboxReadResult(emptyList(), truncated = false)
         }
 
@@ -81,7 +91,7 @@ class AndroidSmsInboxReader @Inject constructor(
             "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC",
         ) ?: return@withContext SmsInboxReadResult(emptyList(), truncated = false)
 
-        cursor.use { readInboxCursor(it, senders, limit) }
+        cursor.use { readInboxCursor(it, senders, limit, includeUnknownSenders) }
     }
 }
 
@@ -89,6 +99,7 @@ internal fun readInboxCursor(
     cursor: Cursor,
     senders: Collection<String>,
     limit: Int,
+    includeUnknownSenders: Boolean = false,
 ): SmsInboxReadResult {
     if (limit <= 0) return SmsInboxReadResult(emptyList(), truncated = false)
 
@@ -96,7 +107,9 @@ internal fun readInboxCursor(
         .map(BankDirectory::normalizeSender)
         .filter { it.isNotEmpty() }
         .toSet()
-    if (allowed.isEmpty()) return SmsInboxReadResult(emptyList(), truncated = false)
+    if (allowed.isEmpty() && !includeUnknownSenders) {
+        return SmsInboxReadResult(emptyList(), truncated = false)
+    }
 
     val idIndex = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
     val addressIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
@@ -109,10 +122,16 @@ internal fun readInboxCursor(
 
     while (cursor.moveToNext()) {
         val sender = cursor.getString(addressIndex)?.trim().orEmpty()
-        if (BankDirectory.normalizeSender(sender) !in allowed) continue
+        val knownSender = BankDirectory.normalizeSender(sender) in allowed
+        if (!knownSender && !includeUnknownSenders) continue
 
         val body = cursor.getString(bodyIndex)
         if (body.isNullOrBlank()) continue
+
+        // Unknown senders are only surfaced when the body already looks like a
+        // financial transaction. OTP, marketing, and balance-only text never
+        // leaves the reader and is never handed to the importer or an LLM.
+        if (!knownSender && !SmsCandidateFilter.isCandidate(body)) continue
 
         if (messages.size >= limit) {
             truncated = true

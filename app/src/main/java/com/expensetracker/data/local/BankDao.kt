@@ -53,6 +53,18 @@ interface BankDao {
     @Query("SELECT * FROM bank_senders WHERE normalizedSender = :normalizedSender LIMIT 1")
     suspend fun findSender(normalizedSender: String): BankSenderEntity?
 
+    /** Raw sender ids for inbox narrowing (seeded and auto-created banks). */
+    @Query("SELECT sender FROM bank_senders ORDER BY sender ASC")
+    suspend fun listSenders(): List<String>
+
+    /**
+     * Moves an existing sender binding to a replacement bank. Used only when a
+     * soft-deleted auto-created bank is re-detected; the unique index is on the
+     * normalized sender, not on the bank.
+     */
+    @Query("UPDATE bank_senders SET bankId = :bankId WHERE normalizedSender = :normalizedSender")
+    suspend fun rebindSender(normalizedSender: String, bankId: String): Int
+
     @Query("SELECT COUNT(*) FROM banks WHERE deletedAt IS NULL")
     suspend fun count(): Int
 }

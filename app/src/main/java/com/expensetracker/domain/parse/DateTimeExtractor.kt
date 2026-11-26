@@ -30,6 +30,9 @@ object DateTimeExtractor {
     /** `dd-MM-yyyy` or `dd-MM-yy`. Groups are day, month, year. */
     val DASH_DATE: Regex = Regex("""\b(\d{1,2})-(\d{1,2})-(\d{2,4})\b""")
 
+    /** `yyyy-MM-dd`, common in generic bank notifications. Groups are year, month, day. */
+    val ISO_DATE: Regex = Regex("""\b(\d{4})-(\d{2})-(\d{2})\b""")
+
     private val TIME: Regex = Regex("""\b(\d{1,2}):(\d{2})\b""")
 
     fun extract(
@@ -67,6 +70,45 @@ object DateTimeExtractor {
             runCatching { LocalTime.of(hour, minute) }.getOrNull()
         }
 
+        val effectiveTime = time ?: receivedTime
+        return ParsedDateTime(
+            occurredAt = ZonedDateTime.of(date, effectiveTime, zone).toInstant(),
+            occurredOn = date,
+            occurredTime = effectiveTime,
+            timePrecision = if (time != null) TimePrecision.EXACT else TimePrecision.RECEIVED_TIME,
+        )
+    }
+
+    /**
+     * Sender/bank-agnostic date extraction: `dd/MM`, `dd-MM`, then ISO
+     * `yyyy-MM-dd`. Falls back to the received timestamp only when none of the
+     * forms is usable, matching [extract]'s rules.
+     */
+    fun extractGeneric(
+        body: String,
+        zone: ZoneId,
+        receivedAt: Instant,
+    ): ParsedDateTime {
+        val slash = extract(body, SLASH_DATE, zone, receivedAt)
+        if (slash.timePrecision != TimePrecision.RECEIVED_TIMESTAMP) return slash
+
+        val dash = extract(body, DASH_DATE, zone, receivedAt)
+        if (dash.timePrecision != TimePrecision.RECEIVED_TIMESTAMP) return dash
+
+        val iso = ISO_DATE.find(body) ?: return dash
+        val receivedLocal = receivedAt.atZone(zone)
+        val date = resolveDate(
+            day = iso.groupValues[3].toInt(),
+            month = iso.groupValues[2].toInt(),
+            year = iso.groupValues[1].toInt(),
+            receivedDate = receivedLocal.toLocalDate(),
+        ) ?: return dash
+        val receivedTime = receivedLocal.toLocalTime().truncatedTo(ChronoUnit.SECONDS)
+        val time = TIME.find(body)?.let { match ->
+            runCatching {
+                LocalTime.of(match.groupValues[1].toInt(), match.groupValues[2].toInt())
+            }.getOrNull()
+        }
         val effectiveTime = time ?: receivedTime
         return ParsedDateTime(
             occurredAt = ZonedDateTime.of(date, effectiveTime, zone).toInstant(),

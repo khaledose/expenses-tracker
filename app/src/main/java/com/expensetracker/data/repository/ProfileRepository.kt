@@ -13,6 +13,12 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+/** Result of [ProfileRepository.findOrCreateDetailed]. */
+data class ProfileResolution(
+    val profile: Profile?,
+    val created: Boolean,
+)
+
 /**
  * Profile resolution and lifecycle operations.
  *
@@ -41,6 +47,13 @@ class ProfileRepository(
 
     suspend fun findCash(): Profile? = profileDao.findCash()?.toDomain()
 
+    /** Read-only lookup used when auto-create is disabled (Unassigned on miss). */
+    suspend fun findByBankAndLast4(bankId: String?, last4: String?): Profile? {
+        val trimmedLast4 = last4?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val requestedBankId = bankId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return profileDao.findActiveByBankAndLast4(requestedBankId, trimmedLast4)?.toDomain()
+    }
+
     /**
      * Returns the live profile for [bankId] + [last4], creating an
      * auto-created, needs-setup row when missing.
@@ -53,14 +66,31 @@ class ProfileRepository(
         inferredType: ProfileType,
         last4: String?,
         now: Instant = Instant.now(),
-    ): Profile? {
-        val trimmedLast4 = last4?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val requestedBankId = bankId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    ): Profile? = findOrCreateDetailed(bankId, inferredType, last4, now).profile
+
+    /**
+     * Same as [findOrCreate] but reports whether the profile was created, so
+     * ingestion can emit a "new card detected" event without a second query.
+     */
+    suspend fun findOrCreateDetailed(
+        bankId: String?,
+        inferredType: ProfileType,
+        last4: String?,
+        now: Instant = Instant.now(),
+    ): ProfileResolution {
+        val trimmedLast4 = last4?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ProfileResolution(profile = null, created = false)
+        val requestedBankId = bankId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ProfileResolution(profile = null, created = false)
 
         return database.withTransaction {
-            val bank = bankDao.findByIdIgnoreCase(requestedBankId) ?: return@withTransaction null
-            profileDao.findActiveByBankAndLast4(bank.id, trimmedLast4)?.toDomain()
-                ?: Profile(
+            val bank = bankDao.findByIdIgnoreCase(requestedBankId)
+                ?: return@withTransaction ProfileResolution(profile = null, created = false)
+            val existing = profileDao.findActiveByBankAndLast4(bank.id, trimmedLast4)
+            if (existing != null) {
+                ProfileResolution(profile = existing.toDomain(), created = false)
+            } else {
+                val created = Profile(
                     id = UUID.randomUUID().toString(),
                     type = inferredType,
                     name = "${bank.name} $trimmedLast4",
@@ -73,7 +103,10 @@ class ProfileRepository(
                     createdAt = now,
                     updatedAt = now,
                     deletedAt = null,
-                ).also { profileDao.insert(it.toEntity()) }
+                )
+                profileDao.insert(created.toEntity())
+                ProfileResolution(profile = created, created = true)
+            }
         }
     }
 

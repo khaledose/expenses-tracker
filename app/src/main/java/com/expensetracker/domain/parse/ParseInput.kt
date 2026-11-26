@@ -26,6 +26,9 @@ data class ParseInput(
 /** Version string recorded on rule-produced transactions. */
 object ParserVersions {
     const val RULES: String = "rules-1.0"
+
+    /** Generic path for senders without a locked template. */
+    const val GENERIC: String = "rules-generic-1.0"
     const val LLM: String = "llm-1.0"
 }
 

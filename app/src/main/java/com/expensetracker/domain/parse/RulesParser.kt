@@ -21,13 +21,22 @@ class RulesParser(
         when (val detection = detector.detect(input.bank, normalizedBody)) {
             is TemplateDetection.Matched ->
                 parseTemplate(detection.template, input, normalizedBody, now)
+
             is TemplateDetection.NoMatch ->
-                RuleParseResult(
-                    template = null,
-                    draft = null,
-                    needsLlmReasons = setOf(detection.reason),
-                    failure = detection.failure,
-                )
+                if (input.bank.templates.contains(SmsTemplate.GENERIC_TEMPLATE_ID)) {
+                    // Auto-created bank: no locked template is allowed, so the
+                    // generic rule parser owns this body. A locked pattern that
+                    // physically matched is still parsed generically because the
+                    // bank never opted into that template.
+                    GenericRuleParser.parse(input, normalizedBody, now)
+                } else {
+                    RuleParseResult(
+                        template = null,
+                        draft = null,
+                        needsLlmReasons = setOf(detection.reason),
+                        failure = detection.failure,
+                    )
+                }
         }
 
     private fun parseTemplate(

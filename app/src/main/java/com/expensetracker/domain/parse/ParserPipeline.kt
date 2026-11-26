@@ -207,11 +207,14 @@ class ParserPipeline(
         now: Instant,
     ): ParserResult {
         val base = requireNotNull(rules.draft)
-        val template = requireNotNull(rules.template)
+        // Generic parsing has no locked template; the parsed channel still
+        // decides whether a merchant is expected.
+        val template = rules.template
+        val expectsMerchant = template?.expectsMerchant ?: (base.channel != Channel.INSTAPAY)
 
         val merchant = when {
             base.merchant != null -> base.merchant
-            template.expectsMerchant -> fields.merchant
+            expectsMerchant -> fields.merchant
             else -> null
         }
         val category = if (base.category == Category.OTHER && fields.category != null) {
@@ -233,7 +236,7 @@ class ParserPipeline(
             merchantNormalized = merchant?.let(SmsNormalizer::normalizeMerchant),
             category = category,
             instrumentLast4 = last4,
-            parseStatus = parseStatus(template, base.direction, last4, merchant),
+            parseStatus = parseStatus(base.channel, base.direction, last4, merchant),
             confidence = confidence,
             parserMode = descriptor.parserMode,
             llmProvider = descriptor.provider,
@@ -247,7 +250,7 @@ class ParserPipeline(
             metadata = ParserMetadata(
                 parserMode = descriptor.parserMode,
                 parserVersion = ParserVersions.RULES,
-                templateId = template.id,
+                templateId = template?.id,
                 llmUsed = true,
                 llmAttempted = true,
                 llmProvider = descriptor.provider,
@@ -407,13 +410,13 @@ class ParserPipeline(
     }
 
     private fun parseStatus(
-        template: SmsTemplate,
+        channel: Channel,
         direction: Direction,
         last4: String?,
         merchant: String?,
     ): ParseStatus = if (
         direction != Direction.UNKNOWN &&
-        (template.channel == Channel.INSTAPAY || (last4 != null && merchant != null))
+        (channel == Channel.INSTAPAY || (last4 != null && merchant != null))
     ) {
         ParseStatus.PARSED
     } else {

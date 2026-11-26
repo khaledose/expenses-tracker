@@ -35,6 +35,13 @@ object CurrencyCodes {
             ?.takeIf { it >= 0 }
 }
 
+/** A currency + number pair found in free text, ordered by its index. */
+data class MoneyCandidate(
+    val index: Int,
+    val currencyToken: String,
+    val amountToken: String,
+)
+
 /**
  * Finds the transaction amount inside an already-isolated clause. Balance and
  * limit clauses must be removed before calling; [extract] also strips known
@@ -53,24 +60,25 @@ object MoneyParser {
         """(?i)(الرصيد\s+المتاح|available\s+limit|available\s+balance)""",
     )
 
-    private data class Candidate(
-        val index: Int,
-        val currencyToken: String,
-        val amountToken: String,
-    )
+    /**
+     * All currency/amount pairs in [text], in document order. Callers that
+     * need to exclude balance/limit figures can inspect [MoneyCandidate.index]
+     * against their own clause boundaries before converting the amount.
+     */
+    fun candidates(text: String): List<MoneyCandidate> = buildList {
+        CURRENCY_FIRST.findAll(text).forEach { match ->
+            add(MoneyCandidate(match.range.first, match.groupValues[1], match.groupValues[2]))
+        }
+        CURRENCY_LAST.findAll(text).forEach { match ->
+            add(MoneyCandidate(match.range.first, match.groupValues[2], match.groupValues[1]))
+        }
+    }.sortedBy { it.index }
 
     fun extract(amountClause: String?): MoneyExtraction {
         if (amountClause.isNullOrBlank()) return MoneyExtraction.Missing
         val clause = stripBalance(amountClause)
 
-        val candidates = buildList {
-            CURRENCY_FIRST.findAll(clause).forEach { match ->
-                add(Candidate(match.range.first, match.groupValues[1], match.groupValues[2]))
-            }
-            CURRENCY_LAST.findAll(clause).forEach { match ->
-                add(Candidate(match.range.first, match.groupValues[2], match.groupValues[1]))
-            }
-        }.sortedBy { it.index }
+        val candidates = candidates(clause)
 
         var sawKnownCurrency = false
         for (candidate in candidates) {

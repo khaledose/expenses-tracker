@@ -84,6 +84,23 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun findOnlyAndDetailedReportWhetherAProfileWasCreated() = runBlocking {
+        assertNull(profiles.findByBankAndLast4("CIB", "4017"))
+        assertNull(profiles.findByBankAndLast4("CIB", null))
+        assertNull(profiles.findByBankAndLast4(null, "4017"))
+
+        val created = profiles.findOrCreateDetailed("CIB", ProfileType.UNSPECIFIED, "4017", TEST_NOW)
+        assertTrue(created.created)
+        assertEquals("4017", created.profile?.last4)
+
+        val existing = profiles.findOrCreateDetailed("cib", ProfileType.CREDIT, "4017", TEST_NOW)
+        assertFalse(existing.created)
+        assertEquals(created.profile?.id, existing.profile?.id)
+
+        assertEquals(created.profile, profiles.findByBankAndLast4("CIB", "4017"))
+    }
+
+    @Test
     fun findOrCreateReturnsUnassignedForMissingBankOrLast4() = runBlocking {
         assertNull(profiles.findOrCreate(null, ProfileType.UNSPECIFIED, "4017", TEST_NOW))
         assertNull(profiles.findOrCreate("CIB", ProfileType.UNSPECIFIED, null, TEST_NOW))
