@@ -72,8 +72,9 @@ sealed interface ProfileWriteResult {
  *   when the type is not UNSPECIFIED and, for CREDIT, both billing dates are
  *   set with the due date after the closing date.
  * - Merge is limited to two wallets of the same group. Delete moves
- *   transactions to Unassigned. The seeded Cash wallet and the last wallet of a
- *   Cash group are protected.
+ *   transactions to Unassigned. Every wallet is deletable, including Cash
+ *   wallets and the last wallet in the Cash group; Cash stays undeletable only
+ *   as a group.
  */
 class ProfileManagementService(
     private val database: ExpensesDatabase,
@@ -120,30 +121,22 @@ class ProfileManagementService(
     }
 
     /**
-     * Deletes a wallet after moving its transactions to Unassigned. The seeded
-     * Cash wallet is protected, and a Cash group keeps at least one wallet.
-     * Its sender override is released so the sender can be reused.
+     * Deletes a wallet after moving its transactions to Unassigned. Every
+     * wallet is deletable, including Cash wallets and the last wallet in the
+     * Cash group; the Cash group itself stays undeletable. The wallet's sender
+     * override is released so the sender can be reused.
      */
     suspend fun deleteToUnassigned(
         profileId: String,
         now: Instant = Instant.now(),
     ): Int = database.withTransaction {
-        val profile = profileRepository.findById(profileId) ?: return@withTransaction 0
-        if (profile.type == ProfileType.CASH) {
-            val isSeeded = profile.id == SeedData.CASH_PROFILE_ID
-            val liveInGroup = profileDao.countActiveForGroup(profile.groupId)
-            if (isSeeded || liveInGroup <= 1) return@withTransaction 0
-        }
+        if (profileRepository.findById(profileId) == null) return@withTransaction 0
         val moved = profileRepository.deleteToUnassigned(profileId, now)
         if (profileRepository.findById(profileId) == null) {
             overrideRepository.deleteForProfile(profileId)
         }
         moved
     }
-
-    /** True when [profileId] is the seeded, undeletable Cash wallet. */
-    fun isProtectedCash(profile: Profile): Boolean =
-        profile.type == ProfileType.CASH && profile.id == SeedData.CASH_PROFILE_ID
 
     private suspend fun write(
         existing: Profile?,

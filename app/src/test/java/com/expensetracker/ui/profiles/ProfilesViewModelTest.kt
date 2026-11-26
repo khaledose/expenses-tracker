@@ -184,7 +184,7 @@ class ProfilesViewModelTest {
             state.groups.map { it.group.name },
         )
         val cash = state.groups.first { it.group.isCash }
-        assertEquals(1, cash.walletCount)
+        assertEquals("Fresh install shows Cash with no wallets", 0, cash.walletCount)
         assertTrue(cash.senders.isEmpty())
 
         val cib = state.groups.first { it.group.id == SeedData.bankProfileGroupId("CIB") }
@@ -211,8 +211,6 @@ class ProfilesViewModelTest {
         vm.setGroupType(ProfileGroupType.MOBILE_WALLET)
         vm.setGroupSenderInput("voda")
         vm.addGroupSender()
-        vm.setGroupSenderInput("vf-pay")
-        vm.addGroupSender()
         vm.saveGroup()
         advanceUntilIdle()
 
@@ -224,12 +222,33 @@ class ProfilesViewModelTest {
         assertFalse(group.needsSetup)
         assertNotNull(group.bankId)
         assertEquals(
-            setOf("VF-PAY", "VODA"),
+            setOf("VODA"),
             group.bankId
                 ?.let { database.bankDao().sendersFor(it) }
                 .orEmpty()
                 .map { it.normalizedSender }
                 .toSet(),
+        )
+    }
+
+    @Test
+    fun groupEditorRejectsASecondSenderWithAnInlineError() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        vm.openCreateGroup()
+        vm.setGroupName("Two senders")
+        vm.setGroupSenderInput("VODA")
+        vm.addGroupSender()
+        vm.setGroupSenderInput("VF-PAY")
+        vm.addGroupSender()
+        vm.saveGroup()
+        advanceUntilIdle()
+
+        val form = requireNotNull(vm.uiState.value.groupForm)
+        assertEquals("Each profile can have one sender ID.", form.senderError)
+        assertNull(
+            database.profileGroupDao().listActive()
+                .firstOrNull { it.name == "Two senders" },
         )
     }
 
@@ -408,9 +427,10 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun walletCashOnlyAllowsCashType() = runTest {        val vm = createViewModel()
+    fun walletCashOnlyAllowsCashType() = runTest {
+        val vm = createViewModel()
         advanceUntilIdle()
-        val cashGroup = requireNotNull(profiles.findCash()).groupId
+        val cashGroup = requireNotNull(database.profileGroupDao().findCash()).id
 
         vm.openCreateWallet(cashGroup)
         val form = requireNotNull(vm.uiState.value.walletForm)
@@ -482,12 +502,19 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun deletingAWalletMovesTransactionsToUnassignedAndProtectsCash() = runTest {
+    fun deletingAWalletMovesTransactionsToUnassignedAndCashWalletsAreDeletable() = runTest {
         val vm = createViewModel()
         val groupId = createGroup()
         val wallet = createWallet(groupId)
         val transaction = testTransaction(profileId = wallet.id)
         database.transactionDao().insert(transaction)
+        val cashGroup = requireNotNull(database.profileGroupDao().findCash()).id
+        val cash = createWallet(
+            groupId = cashGroup,
+            type = ProfileType.CASH,
+            name = "Pocket cash",
+            last4 = null,
+        )
         advanceUntilIdle()
 
         vm.openEditWallet(wallet.id)
@@ -498,17 +525,13 @@ class ProfilesViewModelTest {
         assertNull(database.transactionDao().findById(transaction.id)?.profileId)
         assertNull(profiles.findById(wallet.id))
 
-        vm.openEditWallet(SeedData.CASH_PROFILE_ID)
-        val cashForm = requireNotNull(vm.uiState.value.walletForm)
-        assertTrue(cashForm.isProtectedCash)
+        vm.openEditWallet(cash.id)
         vm.deleteCurrentWallet()
         advanceUntilIdle()
 
-        assertEquals(
-            ProfilesText.PROTECTED_CASH,
-            requireNotNull(vm.uiState.value.walletForm).generalError,
-        )
-        assertNotNull(profiles.findById(SeedData.CASH_PROFILE_ID))
+        assertNull("A Cash wallet is deletable through the editor", vm.uiState.value.walletForm)
+        assertNull(profiles.findById(cash.id))
+        assertNotNull(database.profileGroupDao().findCash())
     }
 
     @Test
@@ -651,8 +674,8 @@ class ProfilesViewModelTest {
     fun cashAndOtherGroupsCannotOwnGlobalSendersThroughTheEditor() = runTest {
         val vm = createViewModel()
         advanceUntilIdle()
-        val cash = requireNotNull(profiles.findCash())
-        vm.openEditGroup(cash.groupId)
+        val cash = requireNotNull(database.profileGroupDao().findCash())
+        vm.openEditGroup(cash.id)
         val form = requireNotNull(vm.uiState.value.groupForm)
         assertTrue(form.isCash)
         assertEquals(ProfileGroupType.CASH, form.type)

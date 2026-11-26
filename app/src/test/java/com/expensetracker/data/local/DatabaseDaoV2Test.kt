@@ -2,7 +2,7 @@ package com.expensetracker.data.local
 
 import com.expensetracker.domain.model.BudgetPeriodType
 import com.expensetracker.domain.model.Category
-import com.expensetracker.domain.model.ProfileType
+import com.expensetracker.domain.model.ProfileGroupType
 import com.expensetracker.domain.model.ReviewReason
 import com.expensetracker.domain.model.TransactionOrigin
 import java.time.Instant
@@ -42,14 +42,20 @@ class DatabaseDaoV2Test {
         assertEquals(Category.entries.size, database.categoryDao().count())
         assertEquals(2, database.bankDao().count())
         assertEquals(2, database.bankDao().sendersFor("CIB").size + database.bankDao().sendersFor("HSBC").size)
-        assertNotNull(database.profileDao().findCash())
+        assertEquals("Cash starts with a group and no wallet", 0, database.profileDao().count())
+        assertNull(database.profileDao().findCash())
+        assertNotNull(database.profileGroupDao().findCash())
 
         DatabaseSeeder.seed(database.openHelper.writableDatabase, TEST_NOW.toEpochMilli())
 
         assertEquals(Category.entries.size, database.categoryDao().count())
         assertEquals(2, database.bankDao().count())
         assertEquals(2, database.bankDao().sendersFor("CIB").size + database.bankDao().sendersFor("HSBC").size)
-        assertEquals(1, database.profileDao().count())
+        assertEquals("seeding is idempotent for profiles too", 0, database.profileDao().count())
+        assertEquals(3, database.profileGroupDao().count())
+        assertNotNull(database.profileGroupDao().findCash())
+        assertNotNull(database.profileGroupDao().findActive(SeedData.bankProfileGroupId("CIB")))
+        assertNotNull(database.profileGroupDao().findActive(SeedData.bankProfileGroupId("HSBC")))
     }
 
     @Test
@@ -59,10 +65,11 @@ class DatabaseDaoV2Test {
         assertFalse(cib.needsSetup)
         assertEquals("CIB", database.bankDao().findByNormalizedSender("CIB")?.id)
 
-        val cash = database.profileDao().findCash()!!
-        assertEquals(ProfileType.CASH, cash.type)
-        assertFalse(cash.autoCreated)
-        assertFalse(cash.needsSetup)
+        assertNull("No Cash wallet is seeded", database.profileDao().findCash())
+        val cashGroup = database.profileGroupDao().findCash()!!
+        assertEquals(ProfileGroupType.CASH, cashGroup.type)
+        assertFalse(cashGroup.autoCreated)
+        assertFalse(cashGroup.needsSetup)
 
         val shopping = database.categoryDao().findActiveBySystemKey(Category.SHOPPING.name)!!
         assertEquals(SeedData.categoryId(Category.SHOPPING), shopping.id)

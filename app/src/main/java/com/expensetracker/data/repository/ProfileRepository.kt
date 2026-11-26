@@ -318,18 +318,13 @@ class ProfileRepository(
 
     /**
      * Moves transactions to Unassigned (null profile) and soft-deletes the
-     * profile. The seeded Cash wallet is protected; an extra wallet inside the
-     * Cash group may be removed as long as one live Cash wallet remains.
+     * profile. Every wallet is deletable, including a Cash wallet and the last
+     * wallet in a Cash group; deleting the last one leaves the group empty.
      * Returns the number of moved rows.
      */
     suspend fun deleteToUnassigned(id: String, now: Instant = Instant.now()): Int =
         database.withTransaction {
-            val profile = profileDao.findActive(id) ?: return@withTransaction 0
-            if (profile.type == ProfileType.CASH) {
-                val isSeeded = profile.id == SeedData.CASH_PROFILE_ID
-                val liveInGroup = profileDao.countActiveForGroup(profile.groupId)
-                if (isSeeded || liveInGroup <= 1) return@withTransaction 0
-            }
+            profileDao.findActive(id) ?: return@withTransaction 0
             val affected = profileDao.idsForProfile(id)
             val moved = profileDao.unassignTransactions(profileId = id, now = now)
             profileDao.softDelete(id = id, deletedAt = now, now = now)

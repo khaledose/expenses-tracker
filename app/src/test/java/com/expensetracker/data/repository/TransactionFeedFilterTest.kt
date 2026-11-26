@@ -347,7 +347,8 @@ class TransactionFeedFilterTest {
         val options = store.observeOptions().first()
 
         assertEquals(listOf("CIB", "HSBC"), options.banks.map { it.id })
-        assertTrue(options.profiles.any { it.id == cashProfileId && it.label == "Cash" })
+        // Profiles come from live wallets only; the seeded Cash wallet is gone.
+        assertFalse(options.profiles.any { it.id == cashProfileId })
         assertTrue(options.profiles.any { it.id == cibProfileId && it.label == "CIB 4017" })
         assertTrue(options.categories.any { it.id == shoppingCategoryId })
     }

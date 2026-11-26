@@ -29,7 +29,11 @@ data class TransactionEditorOptions(
     val categories: List<CategoryRecord> = emptyList(),
     val merchants: List<Merchant> = emptyList(),
 ) {
-    /** The seeded Cash profile, which manual entry selects by default. */
+    /**
+     * The live Cash wallet manual entry selects by default, or null when the
+     * Cash group has no wallet (the install default). A null value leaves the
+     * draft Unassigned; the form never auto-creates a Cash wallet.
+     */
     val cashProfileId: String?
         get() = profiles
             .firstOrNull { it.type == ProfileType.CASH && !it.isDeleted }

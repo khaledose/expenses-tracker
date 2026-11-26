@@ -515,11 +515,7 @@ class ProfilesViewModel @Inject constructor(
                         it.copy(
                             saving = false,
                             walletForm = form.copy(
-                                generalError = if (form.type == ProfileType.CASH) {
-                                    ProfilesText.PROTECTED_CASH
-                                } else {
-                                    "Could not delete the wallet."
-                                },
+                                generalError = "Could not delete the wallet.",
                             ),
                         )
                     }
@@ -893,6 +889,9 @@ class ProfilesViewModel @Inject constructor(
             senderError = when {
                 ProfileGroupValidationError.DUPLICATE_SENDER in result.errors ->
                     "Each sender ID can appear only once."
+
+                ProfileGroupValidationError.TOO_MANY_SENDERS in result.errors ->
+                    "Each profile can have one sender ID."
 
                 ProfileGroupValidationError.SENDER_OWNED_BY_OTHER in result.errors ->
                     "This sender ID is already used by " +

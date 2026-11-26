@@ -4,6 +4,7 @@ import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.seededInMemoryDatabase
+import com.expensetracker.data.local.testCashProfile
 import com.expensetracker.data.local.testTransaction
 import com.expensetracker.data.sync.DefaultSyncOutboxWriter
 import com.expensetracker.domain.model.ProfileType
@@ -50,9 +51,11 @@ class ProfileRepositoryTest {
     }
 
     @Test
-    fun cashProfileIsSeededAndCannotBeDeletedOrMerged() = runBlocking {
+    fun cashStartsWithNoWalletButAnyCreatedCashWalletCanBeDeletedAndNotMerged() = runBlocking {
+        assertNull("fresh install has a Cash group but no wallet", profiles.findCash())
+
+        database.profileDao().insert(testCashProfile())
         val cash = requireNotNull(profiles.findCash())
-        assertEquals(SeedData.CASH_PROFILE_ID, cash.id)
         assertEquals(ProfileType.CASH, cash.type)
         assertFalse(cash.autoCreated)
         assertFalse(cash.needsSetup)
@@ -61,8 +64,13 @@ class ProfileRepositoryTest {
             profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "1111", TEST_NOW),
         )
         assertEquals(0, profiles.merge(cash.id, other.id, TEST_NOW))
-        assertEquals(0, profiles.deleteToUnassigned(cash.id, TEST_NOW))
         assertNotNull(profiles.findById(cash.id))
+
+        val transaction = testTransaction(profileId = cash.id)
+        database.transactionDao().insert(transaction)
+        assertEquals(1, profiles.deleteToUnassigned(cash.id, TEST_NOW.plusSeconds(10)))
+        assertNull(profiles.findById(cash.id))
+        assertNull(database.transactionDao().findById(transaction.id)?.profileId)
     }
 
     @Test
@@ -88,7 +96,7 @@ class ProfileRepositoryTest {
             profiles.findOrCreateForBank("cib", ProfileType.CREDIT, "4017", TEST_NOW),
         )
         assertEquals(created.id, caseInsensitive.id)
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
     }
 
     @Test
@@ -121,7 +129,7 @@ class ProfileRepositoryTest {
         val first = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "4017", TEST_NOW))
         val second = requireNotNull(profiles.findOrCreateForBank("CIB", ProfileType.CREDIT, "9999", TEST_NOW))
         assertNotEquals(first.id, second.id)
-        assertEquals(3, profiles.count())
+        assertEquals(2, profiles.count())
     }
 
     @Test
@@ -151,7 +159,7 @@ class ProfileRepositoryTest {
         assertEquals(target.id, database.transactionDao().findById(untouched.id)?.profileId)
         assertNull(profiles.findById(source.id))
         assertNotNull(database.profileDao().findById(source.id)?.deletedAt)
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
     }
 
     @Test
@@ -164,7 +172,7 @@ class ProfileRepositoryTest {
 
         assertNull(database.transactionDao().findById(transaction.id)?.profileId)
         assertNull(profiles.findById(profile.id))
-        assertEquals(1, profiles.count())
+        assertEquals(0, profiles.count())
     }
 
     @Test
@@ -189,7 +197,7 @@ class ProfileRepositoryTest {
             profiles.findOrCreate(cibGroup, ProfileType.DEBIT, "4017", TEST_NOW),
         )
         assertEquals("the same group + last4 reuses the wallet", cib.id, again.id)
-        assertEquals(3, profiles.count())
+        assertEquals(2, profiles.count())
         assertEquals(listOf(cib.id), profiles.listProfilesForGroup(cibGroup).map { it.id })
         assertEquals(1, database.profileDao().countActiveByGroupAndLast4(cibGroup, "4017"))
     }
@@ -202,7 +210,7 @@ class ProfileRepositoryTest {
         assertNull(profiles.findOrCreate("profile-group-missing", ProfileType.CREDIT, "4017", TEST_NOW))
         assertNull(profiles.findOrCreate(cibGroup, ProfileType.CREDIT, null, TEST_NOW))
         assertNull(profiles.findOrCreate(cibGroup, ProfileType.CREDIT, "  ", TEST_NOW))
-        assertEquals(1, profiles.count())
+        assertEquals(0, profiles.count())
     }
 
     @Test
@@ -238,6 +246,6 @@ class ProfileRepositoryTest {
         )
         assertNotEquals(original.id, replacement.id)
         assertEquals(ProfileType.DEBIT, replacement.type)
-        assertEquals(2, profiles.count())
+        assertEquals(1, profiles.count())
     }
 }

@@ -249,6 +249,11 @@ object RepositoryModule {
 
     @Provides
     @Singleton
+    fun provideProfileUsageStore(transactionDao: TransactionDao): ProfileUsageStore =
+        RoomProfileUsageStore(transactionDao)
+
+    @Provides
+    @Singleton
     fun provideProcessingStatusStore(
         rawSmsDao: RawSmsDao,
         reviewDao: ReviewDao,

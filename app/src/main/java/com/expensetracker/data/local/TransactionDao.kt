@@ -44,6 +44,15 @@ data class MerchantUsageRow(
 )
 
 /**
+ * Live transaction count for one wallet, for the Profiles list. Unassigned
+ * rows have no profileId and are excluded. Nothing here is user-authored text.
+ */
+data class ProfileUsageRow(
+    val profileId: String,
+    val count: Int,
+)
+
+/**
  * Processing-status projection. Excludes notes and raw SMS links; only the
  * parsed merchant, time, parse state, and sync state are safe to list.
  */
@@ -282,6 +291,17 @@ interface TransactionDao {
             "WHERE merchantId IS NOT NULL GROUP BY merchantId",
     )
     fun observeMerchantUsage(): Flow<List<MerchantUsageRow>>
+
+    /**
+     * Usage count per wallet for the Profiles list. Groups by `profileId` and
+     * ignores Unassigned (`profileId IS NULL`) rows; wallets with no rows do
+     * not appear, so callers treat a missing id as zero.
+     */
+    @Query(
+        "SELECT profileId, COUNT(*) AS count FROM transactions " +
+            "WHERE profileId IS NOT NULL GROUP BY profileId",
+    )
+    fun observeProfileUsage(): Flow<List<ProfileUsageRow>>
 
     /**
      * Safety check used by delete/reassign tests and validation: no transaction

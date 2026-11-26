@@ -22,6 +22,7 @@ enum class ProfileGroupValidationError {
     NAME_REQUIRED,
     TYPE_INVALID,
     CASH_SENDERS_NOT_ALLOWED,
+    TOO_MANY_SENDERS,
     DUPLICATE_SENDER,
     SENDER_OWNED_BY_OTHER,
     SENDER_OWNED_BY_WALLET,
@@ -64,7 +65,10 @@ sealed interface ProfileGroupDeleteResult {
  * and their global sender IDs.
  *
  * - Cash is seeded and type-locked; only its name can change and it can never
- *   own a sender.
+ *   own a sender. The Cash group may have zero wallets.
+ * - A non-Cash group owns zero or one global sender. A draft with two or more
+ *   senders is rejected before any write, so the next successful save replaces
+ *   a legacy multi-sender row with exactly one value.
  * - Sender IDs are normalized and unique across `bank_senders` and
  *   `profile_sender_overrides`. A sender bound to another group or used as a
  *   wallet override is rejected.
@@ -275,6 +279,14 @@ class ProfileGroupManagementService(
                 sender = desired.firstOrNull { sender ->
                     normalized.count { it == sender.normalized } > 1
                 }?.raw,
+            )
+        }
+        // V7-D4: one global sender per profile. Reject before any bank/owner
+        // lookup or write so a legacy two-sender draft cannot be persisted.
+        if (desired.size > 1) {
+            return ProfileGroupWriteResult.Invalid(
+                errors = listOf(ProfileGroupValidationError.TOO_MANY_SENDERS),
+                sender = desired[1].raw,
             )
         }
 

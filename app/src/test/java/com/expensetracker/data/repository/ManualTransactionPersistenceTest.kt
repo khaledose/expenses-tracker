@@ -2,6 +2,7 @@ package com.expensetracker.data.repository
 
 import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.seededInMemoryDatabase
+import com.expensetracker.data.local.testCashProfile
 import com.expensetracker.data.sync.buildTransactionsBody
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
@@ -14,9 +15,13 @@ import com.expensetracker.domain.model.ParserMode
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionOrigin
+import com.expensetracker.ui.transactions.TransactionCreateDraft
+import com.expensetracker.ui.transactions.TransactionCreateParseResult
+import com.expensetracker.ui.transactions.TransactionCreateParser
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -62,7 +67,7 @@ class ManualTransactionPersistenceTest {
 
     @Test
     fun createWritesTheRowAndAPendingOutboxRowAtomically() = runBlocking {
-        val cashId = requireNotNull(database.profileDao().findCash()).id
+        val cashId = insertCashWallet()
         val categoryId = SeedData.categoryId(Category.GROCERIES)
 
         val created = repository.createManualTransaction(
@@ -119,7 +124,7 @@ class ManualTransactionPersistenceTest {
 
     @Test
     fun syncPayloadCarriesOriginNotesAndANullBank() = runBlocking {
-        val cashId = requireNotNull(database.profileDao().findCash()).id
+        val cashId = insertCashWallet()
         val categoryId = SeedData.categoryId(Category.GROCERIES)
         val created = repository.createManualTransaction(
             ManualTransaction(
@@ -171,7 +176,7 @@ class ManualTransactionPersistenceTest {
             ),
         )
 
-        val cashId = requireNotNull(database.profileDao().findCash()).id
+        val cashId = insertCashWallet()
         val categoryId = SeedData.categoryId(Category.DINING)
         val updated = repository.updateTransaction(
             id = java.util.UUID.fromString(original.id),
@@ -213,8 +218,42 @@ class ManualTransactionPersistenceTest {
     }
 
     @Test
+    fun manualEntryWithNoCashWalletStaysUnassignedAndCreatesNoWallet() = runBlocking {
+        assertNull("fresh install has no Cash wallet", database.profileDao().findCash())
+
+        val options = RoomTransactionEditorOptionsStore(
+            profileDao = database.profileDao(),
+            categoryDao = database.categoryDao(),
+            merchantDao = database.merchantDao(),
+        ).observeOptions().first()
+        assertNull(options.cashProfileId)
+        assertTrue(options.profiles.isEmpty())
+
+        val today = LocalDate.of(2026, 11, 26)
+        val draft = TransactionCreateDraft.initial(
+            today = today,
+            time = LocalTime.of(9, 30),
+            cashProfileId = options.cashProfileId,
+        ).copy(
+            amount = "45.00",
+            merchant = "Corner Shop",
+            categoryId = SeedData.categoryId(Category.GROCERIES),
+        )
+        assertNull("the create draft starts Unassigned", draft.profileId)
+        val manual = (
+            TransactionCreateParser.parse(draft, options, today = today) as
+                TransactionCreateParseResult.Valid
+            ).manual
+        assertNull(manual.profileId)
+
+        val created = repository.createManualTransaction(manual, now)
+        assertNull(repository.findTransaction(created.id)?.profileId)
+        assertEquals("manual entry never auto-creates a Cash wallet", 0, database.profileDao().count())
+    }
+
+    @Test
     fun merchantAndNotesStayNullWhenTheUserLeavesThemBlank() = runBlocking {
-        val cashId = requireNotNull(database.profileDao().findCash()).id
+        val cashId = insertCashWallet()
         val created = repository.createManualTransaction(
             ManualTransaction(
                 amountMinor = 100,
@@ -237,5 +276,11 @@ class ManualTransactionPersistenceTest {
         assertNull(stored.notes)
         assertEquals(Channel.CARD, stored.channel)
         assertEquals(InstrumentType.ACCOUNT, stored.instrumentType)
+    }
+
+    private suspend fun insertCashWallet(): String {
+        val profile = testCashProfile()
+        database.profileDao().insert(profile)
+        return profile.id
     }
 }

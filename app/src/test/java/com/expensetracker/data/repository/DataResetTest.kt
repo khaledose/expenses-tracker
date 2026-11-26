@@ -5,6 +5,7 @@ import com.expensetracker.data.llm.local.LocalModelManager
 import com.expensetracker.data.llm.local.LocalModelStatus
 import com.expensetracker.data.local.rawSmsEntity
 import com.expensetracker.data.local.seededInMemoryDatabase
+import com.expensetracker.data.local.testCashProfile
 import com.expensetracker.data.local.testTransaction
 import com.expensetracker.data.notifications.NotificationDedupeStore
 import com.expensetracker.data.settings.SettingsRepository
@@ -92,9 +93,12 @@ class DataResetTest {
                 updatedAt = Instant.parse("2026-11-01T00:00:00Z"),
             ),
         )
+        // Fresh installs have no Cash wallet, so add one only for this fixture.
+        val cash = testCashProfile()
+        database.profileDao().insert(cash)
         database.profileSenderOverrideDao().insert(
             com.expensetracker.data.local.ProfileSenderOverrideEntity(
-                profileId = requireNotNull(database.profileDao().findCash()).id,
+                profileId = cash.id,
                 sender = "CASH-SENDER",
                 normalizedSender = "CASH-SENDER",
             ),
@@ -127,12 +131,8 @@ class DataResetTest {
             database.categoryDao().count(),
         )
         assertEquals(2, database.bankDao().count())
-        assertEquals(1, database.profileDao().count())
-        assertEquals("profile-cash", database.profileDao().listActive().single().id)
-        assertEquals(
-            com.expensetracker.data.local.SeedData.CASH_PROFILE_GROUP_ID,
-            database.profileDao().listActive().single().groupId,
-        )
+        assertEquals("data reset restores Cash with zero wallets", 0, database.profileDao().count())
+        assertTrue(database.profileDao().listActive().isEmpty())
         assertEquals(0, database.profileSenderOverrideDao().count())
         assertEquals(0, database.merchantDao().count())
         assertEquals(3, database.profileGroupDao().count())

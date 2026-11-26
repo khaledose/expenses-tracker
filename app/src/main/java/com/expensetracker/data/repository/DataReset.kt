@@ -45,8 +45,8 @@ interface DataReset {
  * - pending one-time sync work and the daily "run now" job.
  *
  * What is restored:
- * - the installed bank list, every seeded category, the Cash group + Cash
- *   wallet, and one BANK group per installed bank, with the same stable ids
+ * - the installed bank list, every seeded category, the Cash group (with no
+ *   wallet), and one BANK group per installed bank, with the same stable ids
  *   the seeder uses on first launch;
  * - the periodic sync safety net and the daily notification check, because
  *   their settings return to the enabled defaults.
