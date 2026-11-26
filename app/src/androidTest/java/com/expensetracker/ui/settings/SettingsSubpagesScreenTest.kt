@@ -242,6 +242,48 @@ class SettingsSubpagesScreenTest {
         assertFalse(
             SettingsDestination.entries.isEmpty(),
         )
-        assertEquals(8, SettingsDestination.entries.size)
+        assertEquals(9, SettingsDestination.entries.size)
+        assertEquals(
+            listOf(
+                "SMS access",
+                "Parser",
+                "Sync server",
+                "Processing & sync status",
+                "Profiles",
+                "Merchants",
+                "Categories",
+                "Notifications",
+                "Data management",
+            ),
+            SettingsDestination.entries.map { it.label },
+        )
+    }
+
+    @Test
+    fun profilesAndMerchantsCarryTheirOwnCopyAndTags() {
+        val profiles = SettingsDestination.PROFILES
+        assertEquals("Profiles", profiles.label)
+        assertEquals(
+            "Cash, banks, mobile wallets, and their cards/wallets.",
+            profiles.supporting,
+        )
+        assertEquals("settings_item_profiles", profiles.itemTag)
+        assertEquals("screen_profiles", profiles.screenTag)
+
+        val merchants = SettingsDestination.MERCHANTS
+        assertEquals("Merchants", merchants.label)
+        assertEquals("Aliases and default categories for merchants.", merchants.supporting)
+        assertEquals("settings_item_merchants", merchants.itemTag)
+        assertEquals("screen_merchants", merchants.screenTag)
+
+        // The old combined destination and its copy are gone.
+        assertFalse(SettingsDestination.entries.any { it.name == "BANKS_PROFILES" })
+        assertFalse(SettingsDestination.entries.any { it.label == "Banks & profiles" })
+        assertFalse(
+            SettingsDestination.entries.any { it.itemTag == "settings_item_banks_profiles" },
+        )
+        assertFalse(
+            SettingsDestination.entries.any { it.screenTag == "screen_banks_profiles" },
+        )
     }
 }

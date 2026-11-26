@@ -48,7 +48,7 @@ sealed interface BankDeleteResult {
 }
 
 /**
- * Bank editing and deletion for Banks & profiles.
+ * Bank editing and deletion for Profiles.
  *
  * Sender ids are normalized (trimmed, uppercased) and unique across all banks,
  * matching the `bank_senders` unique index. A successful edit clears the

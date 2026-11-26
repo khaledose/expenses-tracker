@@ -33,6 +33,8 @@ import com.expensetracker.ui.categories.CategoriesScreen
 import com.expensetracker.ui.categories.CategoriesViewModel
 import com.expensetracker.ui.components.PlaceholderScreen
 import com.expensetracker.ui.dashboard.DashboardScreen
+import com.expensetracker.ui.merchants.MerchantsScreen
+import com.expensetracker.ui.merchants.MerchantsViewModel
 import com.expensetracker.ui.profiles.BanksProfilesScreen
 import com.expensetracker.ui.profiles.ProfilesViewModel
 import com.expensetracker.ui.review.ReviewDetailViewModel
@@ -122,6 +124,7 @@ fun AppRoot(
     reviewQueueViewModel: ReviewQueueViewModel,
     reviewDetailViewModel: ReviewDetailViewModel,
     profilesViewModel: ProfilesViewModel,
+    merchantsViewModel: MerchantsViewModel,
     categoriesViewModel: CategoriesViewModel,
     processingStatusViewModel: ProcessingStatusViewModel,
     notificationsViewModel: NotificationsViewModel,
@@ -161,9 +164,16 @@ fun AppRoot(
             )
         },
         notificationReviewItemId = reviewItemId,
-        banksProfilesContent = { modifier, onBack ->
+        profilesContent = { modifier, onBack ->
             BanksProfilesScreen(
                 viewModel = profilesViewModel,
+                onBack = onBack,
+                modifier = modifier,
+            )
+        },
+        merchantsContent = { modifier, onBack ->
+            MerchantsScreen(
+                viewModel = merchantsViewModel,
                 onBack = onBack,
                 modifier = modifier,
             )
@@ -239,9 +249,16 @@ internal fun AppShell(
         )
     },
     notificationReviewItemId: String? = null,
-    banksProfilesContent: @Composable (Modifier, onBack: () -> Unit) -> Unit = { modifier, onBack ->
+    profilesContent: @Composable (Modifier, onBack: () -> Unit) -> Unit = { modifier, onBack ->
         SettingsSubpagePlaceholder(
-            destination = SettingsDestination.BANKS_PROFILES,
+            destination = SettingsDestination.PROFILES,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    },
+    merchantsContent: @Composable (Modifier, onBack: () -> Unit) -> Unit = { modifier, onBack ->
+        SettingsSubpagePlaceholder(
+            destination = SettingsDestination.MERCHANTS,
             onBack = onBack,
             modifier = modifier,
         )
@@ -343,11 +360,11 @@ internal fun AppShell(
     }
 
     // T14 invoice setup: stage the requested profile editor, then open the
-    // Banks & profiles subpage so the user lands on the form, not the hub.
+    // Profiles subpage so the user lands on the form, not the hub.
     val openProfileEditor: (String) -> Unit = { profileId ->
         onOpenProfileEditor(profileId)
         selectedIndex = AppDestination.SETTINGS.ordinal
-        settingsRoute = SettingsRoute.Subpage(SettingsDestination.BANKS_PROFILES)
+        settingsRoute = SettingsRoute.Subpage(SettingsDestination.PROFILES)
     }
 
     Scaffold(
@@ -419,11 +436,14 @@ internal fun AppShell(
                             SettingsDestination.PROCESSING_STATUS ->
                                 processingStatusContent(contentModifier, onBack)
 
+                            SettingsDestination.PROFILES ->
+                                profilesContent(contentModifier, onBack)
+
+                            SettingsDestination.MERCHANTS ->
+                                merchantsContent(contentModifier, onBack)
+
                             SettingsDestination.CATEGORIES ->
                                 categoriesContent(contentModifier, onBack)
-
-                            SettingsDestination.BANKS_PROFILES ->
-                                banksProfilesContent(contentModifier, onBack)
 
                             SettingsDestination.NOTIFICATIONS ->
                                 notificationsContent(contentModifier, onBack)

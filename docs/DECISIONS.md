@@ -473,3 +473,27 @@ ememberSaveable state inside AppShell: an index for
 - **Ownership is shown before save.** Channels already on this bank or bound to
   another bank are visible but disabled, while BankManagementService still
   enforces uniqueness as the final authority.
+
+## v6 T06 - Settings destinations for Profiles and Merchants
+
+- **Settings identity is explicit and stable.** `SettingsDestination.PROFILES`
+  replaces `BANKS_PROFILES` (`settings_item_profiles` / `screen_profiles`),
+  and `MERCHANTS` is new (`settings_item_merchants` / `screen_merchants`).
+  The enum order is the hub order: SMS access, Parser, Sync server,
+  Processing & sync status, Profiles, Merchants, Categories, Notifications,
+  Data management. Do not reintroduce a combined "Banks & profiles" row.
+- **The Profiles screen keeps its public composable name.**
+  `BanksProfilesScreen` is the historical symbol; only the visible title, the
+  destination, and the shell slot (`profilesContent`) read "Profiles". Renaming
+  the composable would churn T02 tests without a product benefit.
+- **Profiles and Merchants are separate destinations.** A profile groups
+  cash/bank/wallet instruments; a merchant is a transaction-derived payee. They
+  never share a row, because editing a merchant must not imply editing the card
+  that paid.
+- **The notification profile-editor deep link targets PROFILES.** The T14
+  invoice/new-card path stages the wallet editor and opens the Profiles subpage;
+  it must not depend on the removed enum constant.
+- **Saved-state keys stay destination names.** `SettingsRouteSaver` persists
+  `sub:<enum name>`, so renaming a destination is a state-restoration boundary.
+  The rename is acceptable in this round because the destination id also changes
+  in the product; no migration of a saved route is attempted.

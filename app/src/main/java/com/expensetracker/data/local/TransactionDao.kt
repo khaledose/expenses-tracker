@@ -243,7 +243,7 @@ interface TransactionDao {
     @Query("SELECT id FROM transactions WHERE categoryId = :categoryId")
     suspend fun idsForCategory(categoryId: String): List<String>
 
-    /** Rows with no profile, shown as the Unassigned summary on Banks & profiles. */
+    /** Rows with no profile, shown as the Unassigned summary on Profiles. */
     @Query("SELECT COUNT(*) FROM transactions WHERE profileId IS NULL")
     fun observeUnassignedProfileCount(): Flow<Int>
 

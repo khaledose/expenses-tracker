@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
@@ -166,6 +167,10 @@ class SettingsScreenshotTest {
             "dark" to Shot(dark = true, fontScale = 1f),
             "font1.3" to Shot(dark = false, fontScale = 1.3f),
         )
+        // The hub shot must cover the nine-destination list, including the two
+        // v6 destinations, in every theme/font configuration below.
+        composeRule.onNodeWithTag(SettingsDestination.PROFILES.itemTag).assertExists()
+        composeRule.onNodeWithTag(SettingsDestination.MERCHANTS.itemTag).assertExists()
         Surface.entries.forEach { current ->
             surface = current
             shots.forEach { (suffix, config) ->
