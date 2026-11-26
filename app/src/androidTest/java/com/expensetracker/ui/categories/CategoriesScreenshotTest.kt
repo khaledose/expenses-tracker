@@ -20,11 +20,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Captures light/dark/font-scale-1.3 evidence for the Categories surface while
- * T15 has not yet wired the Settings route. The screen is hosted directly, so
- * the list, the add form, and the remove/reassign dialog all render exactly as
- * they will in the app. PNGs land in the app's external files directory and are
- * pulled by the validation step.
+ * Captures light/dark/font-scale-1.3 evidence for the Categories surface. The
+ * screen is hosted directly, so the list, the full-screen add/edit editor, and
+ * the remove/reassign confirmation dialog all render exactly as they will in
+ * the app. PNGs land in the app's external files directory and are pulled by
+ * the validation step.
  */
 @RunWith(AndroidJUnit4::class)
 class CategoriesScreenshotTest {

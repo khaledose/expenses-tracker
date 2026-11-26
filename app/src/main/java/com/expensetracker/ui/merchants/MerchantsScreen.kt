@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,14 +19,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expensetracker.R
@@ -51,8 +56,8 @@ import com.expensetracker.ui.components.EmptyState
 
 /**
  * Actions the Merchants surface exposes. Grouping them keeps the stateful
- * screen, the stateless content used by Compose tests, and the edit dialog in
- * sync.
+ * screen, the stateless content used by Compose tests, and the full-screen
+ * editor in sync.
  */
 data class MerchantsActions(
     val onQuery: (String) -> Unit,
@@ -66,13 +71,14 @@ data class MerchantsActions(
 
 /**
  * Merchants destination: a searchable flat list of alias/name, category, and
- * live transaction count. Tapping a row opens a Material dialog for the alias
- * and category; the merchant name itself is read-only and there is no delete
- * action in this round.
+ * live transaction count. Tapping a row opens a full-screen editor for the
+ * alias and category; the merchant name itself is read-only and there is no
+ * delete action in this round.
  *
- * T06 hosts this screen behind the Settings hub; until then it is driven by the
- * Compose tests and screenshot hosts. It is a subpage, so it owns a top app bar
- * with a back affordance and does not re-apply system insets.
+ * It is a subpage, so it owns a top app bar with a back affordance and does not
+ * re-apply system insets. The editor is a full-size dialog with its own
+ * Scaffold so it covers the list, answers system Back, and keeps a sticky save
+ * action within one-handed reach.
  */
 @Composable
 fun MerchantsScreen(
@@ -199,7 +205,7 @@ internal fun MerchantsContent(
     }
 
     edit?.let { editState ->
-        MerchantEditDialog(
+        MerchantEditor(
             edit = editState,
             categories = state.categories,
             saving = state.saving,
@@ -340,7 +346,7 @@ private fun MerchantRow(
 }
 
 @Composable
-private fun MerchantEditDialog(
+private fun MerchantEditor(
     edit: MerchantEditState,
     categories: List<CategoryRecord>,
     saving: Boolean,
@@ -349,94 +355,154 @@ private fun MerchantEditDialog(
     onCategory: (String?) -> Unit,
     onSave: () -> Unit,
 ) {
-    AlertDialog(
+    Dialog(
         onDismissRequest = { if (!saving) onDismiss() },
         properties = DialogProperties(
-            dismissOnBackPress = !saving,
-            dismissOnClickOutside = !saving,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnClickOutside = false,
         ),
-        title = { Text(MerchantsText.EDIT_TITLE) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 520.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = MerchantsText.NAME_LABEL,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("merchant_edit_dialog"),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Scaffold(
+                topBar = {
+                    AppTopAppBar(
+                        title = MerchantsText.EDIT_TITLE,
+                        navigationIcon = {
+                            IconButton(
+                                onClick = { if (!saving) onDismiss() },
+                                enabled = !saving,
+                                modifier = Modifier.testTag("merchant_cancel"),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close),
+                                    contentDescription = MerchantsText.CANCEL,
+                                )
+                            }
+                        },
                     )
-                    Text(
-                        text = edit.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.testTag("merchant_edit_name"),
-                    )
-                    Text(
-                        text = MerchantsText.NAME_SUPPORT,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                OutlinedTextField(
-                    value = edit.alias,
-                    onValueChange = onAlias,
-                    label = { Text(MerchantsText.ALIAS_LABEL) },
-                    singleLine = true,
-                    isError = edit.aliasError != null,
-                    supportingText = {
-                        Text(edit.aliasError ?: MerchantsText.ALIAS_SUPPORT)
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                    ),
+                },
+                bottomBar = {
+                    MerchantSaveBar(saving = saving, onSave = onSave)
+                },
+            ) { innerPadding ->
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("merchant_edit_alias"),
-                )
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = MerchantsText.NAME_LABEL,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = edit.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.testTag("merchant_edit_name"),
+                        )
+                        Text(
+                            text = MerchantsText.NAME_SUPPORT,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
 
-                CategoryPicker(
-                    categories = categories,
-                    selectedCategoryId = edit.categoryId,
-                    onSelect = onCategory,
-                    label = MerchantsText.CATEGORY_LABEL,
-                    placeholder = MerchantsText.CATEGORY_PLACEHOLDER,
-                    error = edit.categoryError,
-                    enabled = !saving,
-                    testTag = "merchant_edit_category",
-                )
-
-                edit.generalError?.let { error ->
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("merchant_edit_error"),
+                    OutlinedTextField(
+                        value = edit.alias,
+                        onValueChange = onAlias,
+                        label = { Text(MerchantsText.ALIAS_LABEL) },
+                        singleLine = true,
+                        isError = edit.aliasError != null,
+                        supportingText = {
+                            Text(edit.aliasError ?: MerchantsText.ALIAS_SUPPORT)
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("merchant_edit_alias"),
                     )
+
+                    CategoryPicker(
+                        categories = categories,
+                        selectedCategoryId = edit.categoryId,
+                        onSelect = onCategory,
+                        label = MerchantsText.CATEGORY_LABEL,
+                        placeholder = MerchantsText.CATEGORY_PLACEHOLDER,
+                        error = edit.categoryError,
+                        enabled = !saving,
+                        testTag = "merchant_edit_category",
+                    )
+
+                    edit.generalError?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("merchant_edit_error"),
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
+        }
+    }
+}
+
+/**
+ * Sticky bottom action bar: one full-width primary action, above the
+ * navigation bar and keyboard insets so it stays reachable one-handed.
+ */
+@Composable
+private fun MerchantSaveBar(
+    saving: Boolean,
+    onSave: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Button(
                 onClick = onSave,
                 enabled = !saving,
-                modifier = Modifier.testTag("merchant_save"),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .heightIn(min = 48.dp)
+                    .testTag("merchant_save"),
             ) {
-                Text(if (saving) MerchantsText.SAVING else MerchantsText.SAVE)
+                if (saving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = LocalContentColor.current,
+                    )
+                    Text(
+                        text = MerchantsText.SAVING,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                } else {
+                    Text(MerchantsText.SAVE)
+                }
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !saving,
-                modifier = Modifier.testTag("merchant_cancel"),
-            ) {
-                Text(MerchantsText.CANCEL)
-            }
-        },
-        modifier = Modifier.testTag("merchant_edit_dialog"),
-    )
+        }
+    }
 }
