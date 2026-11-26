@@ -1,5 +1,6 @@
 package com.expensetracker.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,39 +14,144 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.expensetracker.R
+import com.expensetracker.ui.budgets.BudgetsScreen
+import com.expensetracker.ui.dashboard.DashboardScreen
+import com.expensetracker.ui.settings.SettingsDestination
+import com.expensetracker.ui.settings.SettingsHubScreen
 import com.expensetracker.ui.settings.SettingsScreen
+import com.expensetracker.ui.settings.SettingsSubpagePlaceholder
 import com.expensetracker.ui.settings.SettingsViewModel
 import com.expensetracker.ui.transactions.TransactionsScreen
 import com.expensetracker.ui.transactions.TransactionsViewModel
 
-/** Top-level pages reachable from the bottom dock. */
+/** Top-level pages reachable from the bottom dock, in display order. */
 enum class AppDestination(
     val label: String,
     @DrawableRes val iconRes: Int,
 ) {
+    DASHBOARD("Dashboard", R.drawable.ic_dashboard),
     TRANSACTIONS("Transactions", R.drawable.ic_receipt_long),
+    BUDGETS("Budgets", R.drawable.ic_budget),
     SETTINGS("Settings", R.drawable.ic_settings),
 }
 
+/** One Settings tab's tiny back stack; there are no nested fragment graphs. */
+sealed interface SettingsRoute {
+    data object Root : SettingsRoute
+
+    data class Subpage(val destination: SettingsDestination) : SettingsRoute
+}
+
+private val SettingsRouteSaver: Saver<SettingsRoute, String> = Saver(
+    save = { route ->
+        when (route) {
+            SettingsRoute.Root -> "root"
+            is SettingsRoute.Subpage -> "sub:${route.destination.name}"
+        }
+    },
+    restore = { saved ->
+        when {
+            saved == "root" -> SettingsRoute.Root
+            saved.startsWith("sub:") -> {
+                val name = saved.removePrefix("sub:")
+                SettingsDestination.entries
+                    .firstOrNull { it.name == name }
+                    ?.let { SettingsRoute.Subpage(it) }
+                    ?: SettingsRoute.Root
+            }
+
+            else -> SettingsRoute.Root
+        }
+    },
+)
+
 /**
- * The app shell. Keeps the two surfaces alive under one Scaffold and owns the
- * bottom navigation selection, so no navigation library is required.
+ * The app shell. Keeps the four top-level surfaces under one Scaffold and owns
+ * the dock selection plus the Settings back stack, so no navigation library is
+ * required. Each destination keeps its own saved state, and Back unwinds the
+ * Settings stack before leaving the selected tab.
  */
 @Composable
 fun AppRoot(
     settingsViewModel: SettingsViewModel,
     transactionsViewModel: TransactionsViewModel,
 ) {
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    AppShell(
+        transactionsContent = { modifier, onOpenSettings ->
+            TransactionsScreen(
+                viewModel = transactionsViewModel,
+                modifier = modifier,
+                onOpenSettings = onOpenSettings,
+            )
+        },
+        // Temporary T07 bridge: the existing setup surface stays reachable
+        // under Parser until T16 splits parser, sync, and status controls.
+        parserContent = { modifier, onBack ->
+            SettingsScreen(
+                viewModel = settingsViewModel,
+                modifier = modifier,
+                title = SettingsDestination.PARSER.label,
+                onBack = onBack,
+            )
+        },
+    )
+}
+
+/**
+ * Stateful shell with the feature content injected. Keeping the Transactions
+ * and Parser bodies as lambdas lets Compose UI tests exercise dock selection,
+ * the Settings hub, Back, and state restoration without Hilt or a real feed.
+ */
+@Composable
+internal fun AppShell(
+    transactionsContent: @Composable (Modifier, onOpenSettings: () -> Unit) -> Unit,
+    parserContent: @Composable (Modifier, onBack: () -> Unit) -> Unit,
+    startDestination: AppDestination = AppDestination.TRANSACTIONS,
+) {
+    var selectedIndex by rememberSaveable { mutableIntStateOf(startDestination.ordinal) }
+    var settingsRoute by rememberSaveable(stateSaver = SettingsRouteSaver) {
+        mutableStateOf<SettingsRoute>(SettingsRoute.Root)
+    }
     val destinations = AppDestination.entries
     val current = destinations[selectedIndex.coerceIn(0, destinations.lastIndex)]
+    val hasSettingsSubpage =
+        current == AppDestination.SETTINGS && settingsRoute is SettingsRoute.Subpage
+
+    fun select(destination: AppDestination) {
+        if (destination == current) {
+            // Re-selecting the current destination returns it to its root.
+            if (destination == AppDestination.SETTINGS) {
+                settingsRoute = SettingsRoute.Root
+            }
+        } else {
+            selectedIndex = destination.ordinal
+        }
+    }
+
+    BackHandler(enabled = hasSettingsSubpage || current != startDestination) {
+        when {
+            hasSettingsSubpage -> settingsRoute = SettingsRoute.Root
+            current != startDestination -> selectedIndex = startDestination.ordinal
+        }
+    }
+
+    val saveableStateHolder = rememberSaveableStateHolder()
+    val stateKey = when {
+        current == AppDestination.SETTINGS && settingsRoute is SettingsRoute.Subpage ->
+            "settings_${(settingsRoute as SettingsRoute.Subpage).destination.name}"
+
+        else -> current.name
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -55,17 +161,19 @@ fun AppRoot(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar(
+                modifier = Modifier.testTag("app_bottom_dock"),
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 tonalElevation = 0.dp,
             ) {
-                destinations.forEachIndexed { index, destination ->
+                destinations.forEach { destination ->
                     NavigationBarItem(
                         selected = current == destination,
-                        onClick = { selectedIndex = index },
+                        onClick = { select(destination) },
                         icon = {
                             Icon(
                                 painter = painterResource(destination.iconRes),
-                                contentDescription = destination.label,
+                                // The visible label already names the item.
+                                contentDescription = null,
                             )
                         },
                         label = { Text(destination.label) },
@@ -78,17 +186,36 @@ fun AppRoot(
         },
     ) { innerPadding ->
         val contentModifier = Modifier.padding(innerPadding)
-        when (current) {
-            AppDestination.TRANSACTIONS -> TransactionsScreen(
-                viewModel = transactionsViewModel,
-                modifier = contentModifier,
-                onOpenSettings = { selectedIndex = AppDestination.SETTINGS.ordinal },
-            )
+        saveableStateHolder.SaveableStateProvider(stateKey) {
+            when (current) {
+                AppDestination.DASHBOARD -> DashboardScreen(contentModifier)
 
-            AppDestination.SETTINGS -> SettingsScreen(
-                viewModel = settingsViewModel,
-                modifier = contentModifier,
-            )
+                AppDestination.TRANSACTIONS -> transactionsContent(contentModifier) {
+                    select(AppDestination.SETTINGS)
+                }
+
+                AppDestination.BUDGETS -> BudgetsScreen(contentModifier)
+
+                AppDestination.SETTINGS -> when (val route = settingsRoute) {
+                    SettingsRoute.Root -> SettingsHubScreen(
+                        onOpenDestination = { settingsRoute = SettingsRoute.Subpage(it) },
+                        modifier = contentModifier,
+                    )
+
+                    is SettingsRoute.Subpage -> {
+                        val onBack = { settingsRoute = SettingsRoute.Root }
+                        if (route.destination == SettingsDestination.PARSER) {
+                            parserContent(contentModifier, onBack)
+                        } else {
+                            SettingsSubpagePlaceholder(
+                                destination = route.destination,
+                                onBack = onBack,
+                                modifier = contentModifier,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
