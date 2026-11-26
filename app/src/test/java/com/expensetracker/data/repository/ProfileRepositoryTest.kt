@@ -5,6 +5,7 @@ import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.seededInMemoryDatabase
 import com.expensetracker.data.local.testTransaction
+import com.expensetracker.data.sync.DefaultSyncOutboxWriter
 import com.expensetracker.domain.model.ProfileType
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -34,6 +35,11 @@ class ProfileRepositoryTest {
             database = database,
             profileDao = database.profileDao(),
             bankDao = database.bankDao(),
+            syncOutboxWriter = DefaultSyncOutboxWriter(
+                database = database,
+                outboxDao = database.outboxDao(),
+                transactionDao = database.transactionDao(),
+            ),
         )
     }
 

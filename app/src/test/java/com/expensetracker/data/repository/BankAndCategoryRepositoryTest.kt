@@ -4,6 +4,7 @@ import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.TEST_NOW
 import com.expensetracker.data.local.seededInMemoryDatabase
+import com.expensetracker.data.sync.DefaultSyncOutboxWriter
 import com.expensetracker.domain.model.Bank
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.CategoryRecord
@@ -34,7 +35,14 @@ class BankAndCategoryRepositoryTest {
     fun setUp() {
         database = seededInMemoryDatabase()
         banks = BankRepository(database.bankDao())
-        categories = CategoryRepository(database.categoryDao())
+        categories = CategoryRepository(
+            database.categoryDao(),
+            DefaultSyncOutboxWriter(
+                database = database,
+                outboxDao = database.outboxDao(),
+                transactionDao = database.transactionDao(),
+            ),
+        )
     }
 
     @After

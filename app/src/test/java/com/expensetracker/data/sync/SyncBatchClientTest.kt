@@ -81,7 +81,7 @@ class SyncBatchClientTest {
             id = clientId,
             reference = "REF-9",
         )
-        val result = client().send(endpoint(), SYNC_TEST_TOKEN, listOf(transaction))
+        val result = client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(transaction))
 
         assertEquals(
             SyncBatchResult.Parsed(
@@ -114,12 +114,16 @@ class SyncBatchClientTest {
                 "occurredOn",
                 "timePrecision",
                 "bankCode",
+                "profileClientId",
+                "categoryClientId",
                 "merchant",
                 "amountMinor",
                 "currency",
                 "direction",
                 "category",
                 "channel",
+                "origin",
+                "notes",
                 "reference",
                 "parserVersion",
             ),
@@ -130,12 +134,16 @@ class SyncBatchClientTest {
         assertEquals("2026-11-25", item["occurredOn"]!!.jsonPrimitive.content)
         assertEquals("EXACT", item["timePrecision"]!!.jsonPrimitive.content)
         assertEquals("CIB", item["bankCode"]!!.jsonPrimitive.content)
+        assertEquals("profile-cib-primary", item["profileClientId"]!!.jsonPrimitive.content)
+        assertEquals("category-shopping", item["categoryClientId"]!!.jsonPrimitive.content)
         assertEquals("Flash Technolog", item["merchant"]!!.jsonPrimitive.content)
         assertEquals(8_721L, item["amountMinor"]!!.jsonPrimitive.long)
         assertEquals("EGP", item["currency"]!!.jsonPrimitive.content)
         assertEquals("DEBIT", item["direction"]!!.jsonPrimitive.content)
         assertEquals("SHOPPING", item["category"]!!.jsonPrimitive.content)
         assertEquals("CARD", item["channel"]!!.jsonPrimitive.content)
+        assertEquals("SMS", item["origin"]!!.jsonPrimitive.content)
+        assertTrue(item["notes"] is JsonNull)
         assertEquals("REF-9", item["reference"]!!.jsonPrimitive.content)
         assertEquals("rules-1.0", item["parserVersion"]!!.jsonPrimitive.content)
 
@@ -144,13 +152,14 @@ class SyncBatchClientTest {
         assertFalse(body.contains("instrumentLast4"))
         assertFalse(body.contains("rawSmsId"))
         assertFalse(body.contains("receivedAt"))
+        assertFalse(body.contains("sender"))
     }
 
     @Test
     fun absentReferenceIsSentAsExplicitNull() = runBlocking {
         server.enqueue(enqueueJson(200, """{"accepted":[],"rejected":[]}"""))
 
-        client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction(merchant = null)))
+        client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction(merchant = null)))
 
         val body = recordedBody(server.takeRequest(1, TimeUnit.SECONDS)!!)
         val item = Json.parseToJsonElement(body)
@@ -171,8 +180,8 @@ class SyncBatchClientTest {
 
         val sync = client()
         val transactions = listOf(syncTransaction())
-        sync.send(endpoint(), SYNC_TEST_TOKEN, transactions)
-        sync.send(endpoint(), SYNC_TEST_TOKEN, transactions)
+        sync.sendTransactions(endpoint(), SYNC_TEST_TOKEN, transactions)
+        sync.sendTransactions(endpoint(), SYNC_TEST_TOKEN, transactions)
 
         val first = server.takeRequest(1, TimeUnit.SECONDS)!!.getHeader("Idempotency-Key")
         val second = server.takeRequest(1, TimeUnit.SECONDS)!!.getHeader("Idempotency-Key")
@@ -197,7 +206,7 @@ class SyncBatchClientTest {
             ),
         )
 
-        val result = client().send(
+        val result = client().sendTransactions(
             endpoint(),
             SYNC_TEST_TOKEN,
             listOf(syncTransaction(id = acceptedId), syncTransaction(id = rejectedId)),
@@ -233,7 +242,7 @@ class SyncBatchClientTest {
             ),
         )
 
-        val result = client().send(
+        val result = client().sendTransactions(
             endpoint(),
             SYNC_TEST_TOKEN,
             listOf(syncTransaction(id = retryableId), syncTransaction(id = permanentId)),
@@ -248,13 +257,13 @@ class SyncBatchClientTest {
         server.enqueue(enqueueJson(401, """{"error":"unauthorized"}"""))
         assertEquals(
             SyncBatchResult.AuthFailure,
-            client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+            client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
         )
 
         server.enqueue(enqueueJson(403, """{"error":"forbidden"}"""))
         assertEquals(
             SyncBatchResult.AuthFailure,
-            client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+            client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
         )
     }
 
@@ -264,7 +273,7 @@ class SyncBatchClientTest {
 
         assertEquals(
             SyncBatchResult.Conflict,
-            client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+            client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
         )
     }
 
@@ -279,7 +288,7 @@ class SyncBatchClientTest {
 
         assertEquals(
             SyncBatchResult.RateLimited(42),
-            client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+            client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
         )
     }
 
@@ -288,13 +297,13 @@ class SyncBatchClientTest {
         server.enqueue(enqueueJson(500, """{"error":"boom"}"""))
         assertEquals(
             SyncBatchResult.ServerFailure(500),
-            client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+            client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
         )
 
         server.enqueue(enqueueJson(408, ""))
         assertEquals(
             SyncBatchResult.ServerFailure(408),
-            client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+            client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
         )
     }
 
@@ -308,7 +317,7 @@ class SyncBatchClientTest {
 
         assertEquals(
             SyncBatchResult.UnexpectedStatus(302),
-            client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+            client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
         )
         // Redirects are disabled, so only the original request reached the server.
         assertEquals(1, server.requestCount)
@@ -322,7 +331,7 @@ class SyncBatchClientTest {
             assertEquals(
                 "body: $body",
                 SyncBatchResult.MalformedResponse,
-                sync.send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+                sync.sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
             )
         }
     }
@@ -333,7 +342,7 @@ class SyncBatchClientTest {
 
         assertEquals(
             SyncBatchResult.Parsed(accepted = emptyList(), rejected = emptyList()),
-            client().send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
+            client().sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction())),
         )
     }
 
@@ -342,7 +351,7 @@ class SyncBatchClientTest {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
 
         val result = client(readMillis = 250, callMillis = 1_000)
-            .send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction()))
+            .sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction()))
 
         assertEquals(SyncBatchResult.Timeout, result)
     }
@@ -352,14 +361,107 @@ class SyncBatchClientTest {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
 
         val result = client()
-            .send(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction()))
+            .sendTransactions(endpoint(), SYNC_TEST_TOKEN, listOf(syncTransaction()))
 
         assertEquals(SyncBatchResult.NetworkFailure, result)
     }
 
     @Test
+    fun manualTransactionSendsNullBankAndNullParents() = runBlocking {
+        server.enqueue(enqueueJson(200, """{"accepted":[],"rejected":[]}"""))
+
+        client().sendTransactions(
+            endpoint(),
+            SYNC_TEST_TOKEN,
+            listOf(
+                syncTransaction(
+                    bankId = null,
+                    profileId = null,
+                    categoryId = null,
+                    origin = com.expensetracker.domain.model.TransactionOrigin.MANUAL,
+                    notes = "lunch with team",
+                ),
+            ),
+        )
+
+        val item = Json.parseToJsonElement(recordedBody(server.takeRequest(1, TimeUnit.SECONDS)!!))
+            .jsonObject["transactions"]!!
+            .jsonArray
+            .single()
+            .jsonObject
+
+        assertTrue(item["bankCode"] is JsonNull)
+        assertTrue(item["profileClientId"] is JsonNull)
+        assertTrue(item["categoryClientId"] is JsonNull)
+        assertEquals("MANUAL", item["origin"]!!.jsonPrimitive.content)
+        assertEquals("lunch with team", item["notes"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun profilePayloadHasOnlyStableIdentityAndDisplayFields() = runBlocking {
+        server.enqueue(enqueueJson(200, """{"accepted":[],"rejected":[]}"""))
+
+        client().sendProfiles(
+            endpoint(),
+            SYNC_TEST_TOKEN,
+            listOf(syncProfile(id = "profile-1", name = "CIB 4017 card", last4 = "4017")),
+        )
+
+        val request = server.takeRequest(1, TimeUnit.SECONDS)!!
+        assertEquals("/v1/profiles:batch", request.path)
+        val body = recordedBody(request)
+        val item = Json.parseToJsonElement(body)
+            .jsonObject["profiles"]!!
+            .jsonArray
+            .single()
+            .jsonObject
+
+        assertEquals(
+            setOf("clientId", "type", "name", "bankCode", "deleted"),
+            item.keys,
+        )
+        assertEquals("profile-1", item["clientId"]!!.jsonPrimitive.content)
+        assertEquals("CREDIT", item["type"]!!.jsonPrimitive.content)
+        assertEquals("CIB card", item["name"]!!.jsonPrimitive.content)
+        assertEquals("CIB", item["bankCode"]!!.jsonPrimitive.content)
+        assertEquals("false", item["deleted"]!!.jsonPrimitive.content)
+
+        // Privacy: no card suffix or SMS sender ids.
+        assertFalse(body.contains("4017"))
+        assertFalse(body.contains("last4"))
+        assertFalse(body.contains("sender"))
+    }
+
+    @Test
+    fun categoryPayloadAndTombstoneFlag() = runBlocking {
+        server.enqueue(enqueueJson(200, """{"accepted":[],"rejected":[]}"""))
+        server.enqueue(enqueueJson(200, """{"accepted":[],"rejected":[]}"""))
+
+        val sync = client()
+        sync.sendCategories(endpoint(), SYNC_TEST_TOKEN, listOf(syncCategory()))
+        sync.sendCategories(
+            endpoint(),
+            SYNC_TEST_TOKEN,
+            listOf(syncCategory(deletedAt = SYNC_TEST_NOW)),
+        )
+
+        val live = Json.parseToJsonElement(
+            recordedBody(server.takeRequest(1, TimeUnit.SECONDS)!!),
+        ).jsonObject["categories"]!!.jsonArray.single().jsonObject
+        assertEquals(setOf("clientId", "name", "icon", "color", "deleted"), live.keys)
+        assertEquals("shopping", live["icon"]!!.jsonPrimitive.content)
+        assertEquals("#7A5C00", live["color"]!!.jsonPrimitive.content)
+        assertEquals("false", live["deleted"]!!.jsonPrimitive.content)
+
+        val tombstone = Json.parseToJsonElement(
+            recordedBody(server.takeRequest(1, TimeUnit.SECONDS)!!),
+        ).jsonObject["categories"]!!.jsonArray.single().jsonObject
+        assertEquals("true", tombstone["deleted"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun blankTokenNeverSendsARequest() = runBlocking {
-        val result = client().send(endpoint(), "   ", listOf(syncTransaction()))
+        val result = client().sendTransactions(endpoint(), "   ", listOf(syncTransaction()))
 
         assertEquals(SyncBatchResult.AuthFailure, result)
         assertEquals(0, server.requestCount)

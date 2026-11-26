@@ -6,6 +6,7 @@ import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
+import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
@@ -84,7 +85,8 @@ class DatabaseDaoTest {
         )
         outboxDao.insert(
             OutboxEntity(
-                transactionId = transactionId,
+                entityType = OutboxEntityType.TRANSACTION,
+                entityId = transactionId,
                 state = OutboxState.PENDING,
                 attemptCount = 0,
                 lastError = null,
@@ -140,55 +142,77 @@ class DatabaseDaoTest {
     }
 
     @Test
-    fun duplicateOutboxTransactionIdAborts() = runBlocking {
+    fun duplicateOutboxEntityAbortsButTheSameIdMayExistForAnotherType() = runBlocking {
         val rawSmsId = rawSmsDao.insert(rawSms())
         val transactionId = UUID.randomUUID()
         transactionDao.insert(transaction(id = transactionId.toString(), rawSmsId = rawSmsId))
 
-        val outbox = outbox(transactionId = transactionId)
+        val outbox = outbox(entityId = transactionId.toString())
         outboxDao.insert(outbox)
         assertThrows(SQLiteConstraintException::class.java) {
             runBlocking { outboxDao.insert(outbox) }
         }
         assertEquals(1, outboxDao.count())
+
+        // The same string id under a different entity type is a different row.
+        outboxDao.insert(outbox.copy(entityType = OutboxEntityType.PROFILE))
+        assertEquals(2, outboxDao.count())
     }
 
     @Test
-    fun pendingQueryIncludesOnlyDuePendingRowsInAgeOrder() = runBlocking {
+    fun pendingQueryIncludesOnlyDuePendingRowsOfTheRequestedTypeInAgeOrder() = runBlocking {
         val now = Instant.parse("2026-11-25T10:00:00Z")
         val eligible = insertOutbox("eligible", createdAt = now.minusSeconds(30), nextAttemptAt = null)
         val due = insertOutbox("due", createdAt = now.minusSeconds(20), nextAttemptAt = now.minusSeconds(1))
         insertOutbox("future", createdAt = now.minusSeconds(10), nextAttemptAt = now.plusSeconds(60))
 
         val blocked = insertOutbox("blocked", createdAt = now.minusSeconds(40))
-        outboxDao.markBlocked(blocked, "400")
+        outboxDao.markBlocked(OutboxEntityType.TRANSACTION, blocked, "400")
 
-        val pending = outboxDao.pending(now = now, limit = 10)
+        // A category row must not leak into the transaction queue.
+        insertOutbox(
+            "category-pending",
+            createdAt = now.minusSeconds(50),
+            entityType = OutboxEntityType.CATEGORY,
+            createTransaction = false,
+        )
 
-        assertEquals(listOf(eligible, due), pending.map { it.transactionId })
+        val pending = outboxDao.pending(
+            now = now,
+            limit = 10,
+            entityType = OutboxEntityType.TRANSACTION,
+        )
+
+        assertEquals(listOf(eligible, due), pending.map { it.entityId })
     }
 
     @Test
     fun stateTransitionsUpdateCountsAndFields() = runBlocking {
         val now = Instant.parse("2026-11-25T10:00:00Z")
-        val transactionId = insertOutbox("transition", createdAt = now)
+        val entityId = insertOutbox("transition", createdAt = now)
 
-        assertEquals(1, outboxDao.markRetry(transactionId, "timeout", now.plusSeconds(30)))
-        var row = outboxDao.findByTransactionId(transactionId)
+        assertEquals(
+            1,
+            outboxDao.markRetry(OutboxEntityType.TRANSACTION, entityId, "timeout", now.plusSeconds(30)),
+        )
+        var row = outboxDao.findByEntity(OutboxEntityType.TRANSACTION, entityId)
         assertNotNull(row)
         assertEquals(OutboxState.PENDING, row!!.state)
         assertEquals(1, row.attemptCount)
         assertEquals("timeout", row.lastError)
         assertEquals(now.plusSeconds(30), row.nextAttemptAt)
 
-        assertEquals(1, outboxDao.markBlocked(transactionId, "422 unprocessable"))
-        row = outboxDao.findByTransactionId(transactionId)
+        assertEquals(
+            1,
+            outboxDao.markBlocked(OutboxEntityType.TRANSACTION, entityId, "422 unprocessable"),
+        )
+        row = outboxDao.findByEntity(OutboxEntityType.TRANSACTION, entityId)
         assertEquals(OutboxState.BLOCKED, row!!.state)
         assertEquals("422 unprocessable", row.lastError)
         assertNull(row.nextAttemptAt)
 
-        assertEquals(1, outboxDao.markSynced(transactionId))
-        row = outboxDao.findByTransactionId(transactionId)
+        assertEquals(1, outboxDao.markSynced(OutboxEntityType.TRANSACTION, entityId))
+        row = outboxDao.findByEntity(OutboxEntityType.TRANSACTION, entityId)
         assertEquals(OutboxState.SYNCED, row!!.state)
         assertNull(row.lastError)
         assertNull(row.nextAttemptAt)
@@ -200,22 +224,25 @@ class DatabaseDaoTest {
 
     @Test
     fun missingOutboxRowTransitionsReportNoChange() = runBlocking {
-        assertEquals(0, outboxDao.markSynced("missing"))
-        assertEquals(0, outboxDao.markBlocked("missing", "error"))
-        assertEquals(0, outboxDao.markRetry("missing", "error", null))
+        assertEquals(0, outboxDao.markSynced(OutboxEntityType.TRANSACTION, "missing"))
+        assertEquals(0, outboxDao.markBlocked(OutboxEntityType.TRANSACTION, "missing", "error"))
+        assertEquals(0, outboxDao.markRetry(OutboxEntityType.TRANSACTION, "missing", "error", null))
     }
 
     @Test
     fun markRetryRequeuesABlockedRow() = runBlocking {
         val now = Instant.parse("2026-11-25T10:00:00Z")
-        val transactionId = insertOutbox("requeue", createdAt = now)
+        val entityId = insertOutbox("requeue", createdAt = now)
 
-        outboxDao.markBlocked(transactionId, "500")
+        outboxDao.markBlocked(OutboxEntityType.TRANSACTION, entityId, "500")
         assertEquals(1, outboxDao.countByState(OutboxState.BLOCKED))
 
-        assertEquals(1, outboxDao.markRetry(transactionId, "retry", now.plusSeconds(60)))
+        assertEquals(
+            1,
+            outboxDao.markRetry(OutboxEntityType.TRANSACTION, entityId, "retry", now.plusSeconds(60)),
+        )
 
-        val row = outboxDao.findByTransactionId(transactionId)!!
+        val row = outboxDao.findByEntity(OutboxEntityType.TRANSACTION, entityId)!!
         assertEquals(OutboxState.PENDING, row.state)
         assertEquals(1, row.attemptCount)
         assertEquals(now.plusSeconds(60), row.nextAttemptAt)
@@ -223,17 +250,36 @@ class DatabaseDaoTest {
         assertEquals(1, outboxDao.countByState(OutboxState.PENDING))
     }
 
+    @Test
+    fun countDuePendingIgnoresFutureAndBlockedRows() = runBlocking {
+        val now = Instant.parse("2026-11-25T10:00:00Z")
+        insertOutbox("due", createdAt = now.minusSeconds(30))
+        insertOutbox("future", createdAt = now.minusSeconds(20), nextAttemptAt = now.plusSeconds(60))
+        val blocked = insertOutbox("blocked", createdAt = now.minusSeconds(10))
+        outboxDao.markBlocked(OutboxEntityType.TRANSACTION, blocked, "400")
+
+        assertEquals(1, outboxDao.countDuePending(now))
+    }
+
     private suspend fun insertOutbox(
-        transactionId: String,
+        label: String,
         createdAt: Instant,
         nextAttemptAt: Instant? = null,
+        entityType: OutboxEntityType = OutboxEntityType.TRANSACTION,
+        createTransaction: Boolean = true,
     ): String {
-        val uuid = UUID.randomUUID().toString()
-        val rawSmsId = rawSmsDao.insert(rawSms(fingerprint = "fp-$transactionId-${UUID.randomUUID()}"))
-        transactionDao.insert(transaction(id = uuid, rawSmsId = rawSmsId))
+        val entityId = if (createTransaction) {
+            val uuid = UUID.randomUUID().toString()
+            val rawSmsId = rawSmsDao.insert(rawSms(fingerprint = "fp-$label-${UUID.randomUUID()}"))
+            transactionDao.insert(transaction(id = uuid, rawSmsId = rawSmsId))
+            uuid
+        } else {
+            "category-$label-${UUID.randomUUID()}"
+        }
         outboxDao.insert(
             OutboxEntity(
-                transactionId = uuid,
+                entityType = entityType,
+                entityId = entityId,
                 state = OutboxState.PENDING,
                 attemptCount = 0,
                 lastError = null,
@@ -241,7 +287,7 @@ class DatabaseDaoTest {
                 createdAt = createdAt,
             ),
         )
-        return uuid
+        return entityId
     }
 
     private fun rawSms(
@@ -290,9 +336,11 @@ class DatabaseDaoTest {
     )
 
     private fun outbox(
-        transactionId: UUID = UUID.randomUUID(),
+        entityId: String = UUID.randomUUID().toString(),
+        entityType: OutboxEntityType = OutboxEntityType.TRANSACTION,
     ): OutboxEntity = OutboxEntity(
-        transactionId = transactionId.toString(),
+        entityType = entityType,
+        entityId = entityId,
         state = OutboxState.PENDING,
         attemptCount = 0,
         lastError = null,

@@ -11,6 +11,7 @@ import com.expensetracker.data.local.RawSmsDao
 import com.expensetracker.data.local.RejectedMessageDao
 import com.expensetracker.data.local.ReviewDao
 import com.expensetracker.data.local.TransactionDao
+import com.expensetracker.data.sync.SyncOutboxWriter
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -46,16 +47,23 @@ object RepositoryModule {
         database: ExpensesDatabase,
         profileDao: ProfileDao,
         bankDao: BankDao,
+        syncOutboxWriter: SyncOutboxWriter,
     ): ProfileRepository = ProfileRepository(
         database = database,
         profileDao = profileDao,
         bankDao = bankDao,
+        syncOutboxWriter = syncOutboxWriter,
     )
 
     @Provides
     @Singleton
-    fun provideCategoryRepository(categoryDao: CategoryDao): CategoryRepository =
-        CategoryRepository(categoryDao)
+    fun provideCategoryRepository(
+        categoryDao: CategoryDao,
+        syncOutboxWriter: SyncOutboxWriter,
+    ): CategoryRepository = CategoryRepository(
+        categoryDao = categoryDao,
+        syncOutboxWriter = syncOutboxWriter,
+    )
 
     @Provides
     @Singleton

@@ -1,5 +1,6 @@
 package com.expensetracker.data.sync
 
+import com.expensetracker.domain.model.OutboxEntityType
 import java.net.URI
 import java.net.URISyntaxException
 
@@ -21,29 +22,37 @@ sealed interface SyncEndpointResult {
 }
 
 /**
- * A validated sync endpoint. [batchUrl] is the exact request target rebuilt
- * from parsed components, so credentials, a query string, or a fragment can
- * never survive normalization.
+ * A validated sync endpoint. All request targets are rebuilt from parsed
+ * components, so credentials, a query string, or a fragment can never survive
+ * normalization.
+ *
+ * [batchUrl] stays the canonical transaction target for compatibility with the
+ * existing configuration/UI; [profilesUrl] and [categoriesUrl] are derived
+ * from the same base path.
  */
 data class SyncEndpoint(
     val batchUrl: String,
+    val profilesUrl: String,
+    val categoriesUrl: String,
     val scheme: String,
     val host: String,
     val port: Int,
 ) {
-    private companion object {
-        const val BATCH_SUFFIX = "/transactions:batch"
-    }
+    fun urlFor(entityType: OutboxEntityType): String =
+        when (entityType) {
+            OutboxEntityType.TRANSACTION -> batchUrl
+            OutboxEntityType.PROFILE -> profilesUrl
+            OutboxEntityType.CATEGORY -> categoriesUrl
+        }
 
     /**
      * Normalized configuration value that reproduces [batchUrl] when parsed
      * again. The setup screen persists this instead of the user's raw input.
      */
     val baseUrl: String
-        get() = if (batchUrl.endsWith(BATCH_SUFFIX, ignoreCase = true)) {
-            batchUrl.dropLast(BATCH_SUFFIX.length)
-        } else {
-            batchUrl
+        get() {
+            val suffix = BATCH_SUFFIXES.firstOrNull { batchUrl.endsWith(it, ignoreCase = true) }
+            return if (suffix != null) batchUrl.dropLast(suffix.length) else batchUrl
         }
 
     /** Canonical `scheme://host[:port]`; useful for diagnostics/UI in Phase 6. */
@@ -53,6 +62,14 @@ data class SyncEndpoint(
             val defaultPort = if (scheme == "https") 443 else 80
             return if (port == defaultPort) "$scheme://$hostPart" else "$scheme://$hostPart:$port"
         }
+
+    private companion object {
+        val BATCH_SUFFIXES = listOf(
+            "/transactions:batch",
+            "/profiles:batch",
+            "/categories:batch",
+        )
+    }
 }
 
 /**
@@ -64,16 +81,25 @@ data class SyncEndpoint(
  *   along in the URL);
  * - rejects cleartext HTTP unless the caller explicitly allows loopback
  *   (debug builds), which keeps release builds TLS-only;
- * - derives the batch path:
- *   - empty or root base path -> `/v1/transactions:batch`;
- *   - a path ending in `/v1` -> append `/transactions:batch`;
- *   - a full `.../transactions:batch` URL is accepted as-is;
- *   - any other path -> append `/transactions:batch`.
+ * - derives the batch paths:
+ *   - empty or root base path -> `/v1/{transactions,profiles,categories}:batch`;
+ *   - a path ending in `/v1` -> append the batch suffixes;
+ *   - any full `.../transactions:batch`, `.../profiles:batch`, or
+ *     `.../categories:batch` URL is reduced to its base path;
+ *   - any other path -> append the batch suffixes.
  */
 object SyncEndpointParser {
 
-    private const val BATCH_SUFFIX = "/transactions:batch"
-    private const val DEFAULT_BATCH_PATH = "/v1/transactions:batch"
+    private const val TRANSACTIONS_SUFFIX = "/transactions:batch"
+    private const val PROFILES_SUFFIX = "/profiles:batch"
+    private const val CATEGORIES_SUFFIX = "/categories:batch"
+    private const val DEFAULT_BASE_PATH = "/v1"
+
+    private val KNOWN_SUFFIXES = listOf(
+        TRANSACTIONS_SUFFIX,
+        PROFILES_SUFFIX,
+        CATEGORIES_SUFFIX,
+    )
 
     fun parse(rawBaseUrl: String, allowCleartextLoopback: Boolean = false): SyncEndpointResult {
         val trimmed = rawBaseUrl.trim()
@@ -121,10 +147,13 @@ object SyncEndpointParser {
         }
 
         val rawPath = (uri.rawPath ?: "").trimEnd('/')
-        val batchPath = when {
-            rawPath.endsWith(BATCH_SUFFIX, ignoreCase = true) -> rawPath
-            rawPath.isEmpty() -> DEFAULT_BATCH_PATH
-            else -> rawPath + BATCH_SUFFIX
+        val matchedSuffix = KNOWN_SUFFIXES.firstOrNull {
+            rawPath.endsWith(it, ignoreCase = true)
+        }
+        val basePath = when {
+            matchedSuffix != null -> rawPath.dropLast(matchedSuffix.length)
+            rawPath.isEmpty() -> DEFAULT_BASE_PATH
+            else -> rawPath
         }
 
         val hostPart = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
@@ -136,7 +165,9 @@ object SyncEndpointParser {
 
         return SyncEndpointResult.Valid(
             SyncEndpoint(
-                batchUrl = origin + batchPath,
+                batchUrl = origin + basePath + TRANSACTIONS_SUFFIX,
+                profilesUrl = origin + basePath + PROFILES_SUFFIX,
+                categoriesUrl = origin + basePath + CATEGORIES_SUFFIX,
                 scheme = scheme,
                 host = host,
                 port = port,

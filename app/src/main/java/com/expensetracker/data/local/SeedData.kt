@@ -1,6 +1,7 @@
 package com.expensetracker.data.local
 
 import com.expensetracker.domain.model.Category
+import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -54,12 +55,26 @@ object SeedData {
         banks.firstOrNull { it.id.equals(bankId, ignoreCase = true) }?.name ?: bankId
 
     /**
-     * Deterministic id for a profile backfilled from existing transactions.
-     * Stable across a re-run, which keeps the migration idempotent.
+     * Deterministic, opaque id for a profile backfilled from existing
+     * transactions. Stable across a re-run, which keeps the migration
+     * idempotent.
+     *
+     * The card suffix is hashed rather than embedded: the id is uploaded as
+     * `profileClientId`, so `"CIB 4017"` must never be readable from it.
      */
-    fun autoProfileId(bankId: String, instrumentType: String, last4: String?): String =
-        "profile-auto-${sanitize(bankId)}-${sanitize(instrumentType)}-${last4 ?: "none"}"
-
-    private fun sanitize(value: String): String =
-        value.lowercase(Locale.ROOT).map { if (it.isLetterOrDigit()) it else '-' }.joinToString("")
+    fun autoProfileId(bankId: String, instrumentType: String, last4: String?): String {
+        val material = buildString {
+            append(bankId.trim().lowercase(Locale.ROOT))
+            append('|')
+            append(instrumentType.trim().uppercase(Locale.ROOT))
+            append('|')
+            append(last4?.trim() ?: "none")
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(material.toByteArray(Charsets.UTF_8))
+        val hex = digest.take(16).joinToString("") { byte ->
+            String.format(Locale.ROOT, "%02x", byte.toInt() and 0xff)
+        }
+        return "profile-auto-$hex"
+    }
 }

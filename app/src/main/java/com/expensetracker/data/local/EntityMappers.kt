@@ -117,7 +117,8 @@ fun TransactionWithSyncRow.toDomain(): TransactionListItem = TransactionListItem
 
 fun OutboxEntity.toDomain(): OutboxItem = OutboxItem(
     id = id,
-    transactionId = UUID.fromString(transactionId),
+    entityType = entityType,
+    entityId = entityId,
     state = state,
     attemptCount = attemptCount,
     lastError = lastError,

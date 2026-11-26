@@ -1,5 +1,8 @@
 package com.expensetracker.data.sync
 
+import com.expensetracker.domain.model.CategoryRecord
+import com.expensetracker.domain.model.OutboxEntityType
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.Transaction
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -101,23 +104,45 @@ sealed interface SyncBatchResult {
     data object NetworkFailure : SyncBatchResult
 }
 
-/** Narrow seam used by the sync engine; tests substitute a fake sender. */
+/**
+ * Narrow seam used by the sync engine; tests substitute a fake sender.
+ *
+ * Each entity kind has its own endpoint so a profile/category payload can never
+ * be posted to the transaction endpoint. All three share the same status and
+ * per-item response contract.
+ */
 interface SyncBatchSender {
     fun normalizeEndpoint(baseUrl: String): SyncEndpointResult
 
-    suspend fun send(
+    suspend fun sendTransactions(
         endpoint: SyncEndpoint,
         token: String,
         transactions: List<Transaction>,
     ): SyncBatchResult
+
+    suspend fun sendProfiles(
+        endpoint: SyncEndpoint,
+        token: String,
+        profiles: List<Profile>,
+    ): SyncBatchResult
+
+    suspend fun sendCategories(
+        endpoint: SyncEndpoint,
+        token: String,
+        categories: List<CategoryRecord>,
+    ): SyncBatchResult
 }
 
 /**
- * HTTP client for `POST {base}/transactions:batch`.
+ * HTTP client for `POST {base}/{transactions,profiles,categories}:batch`.
  *
- * The request body contains only parsed transaction data. Raw SMS bodies,
- * card/account suffixes, API keys, and the sync token are never sent. The
- * client does not log requests, responses, or error bodies.
+ * Request bodies contain only parsed entity data:
+ * - transactions: no raw SMS, card/account suffix, card sender id, API key, or
+ *   sync token;
+ * - profiles: no last4 and no SMS sender ids;
+ * - categories: id/name/icon/color plus the soft-delete tombstone flag.
+ *
+ * The client does not log requests, responses, or error bodies.
  */
 class SyncBatchClient(
     private val httpClient: OkHttpClient = buildSyncHttpClient(),
@@ -128,17 +153,43 @@ class SyncBatchClient(
     override fun normalizeEndpoint(baseUrl: String): SyncEndpointResult =
         SyncEndpointParser.parse(baseUrl, allowCleartextLoopback)
 
-    override suspend fun send(
+    override suspend fun sendTransactions(
         endpoint: SyncEndpoint,
         token: String,
         transactions: List<Transaction>,
-    ): SyncBatchResult {
+    ): SyncBatchResult = post(
+        url = endpoint.urlFor(OutboxEntityType.TRANSACTION),
+        token = token,
+        body = buildTransactionsBody(transactions),
+    )
+
+    override suspend fun sendProfiles(
+        endpoint: SyncEndpoint,
+        token: String,
+        profiles: List<Profile>,
+    ): SyncBatchResult = post(
+        url = endpoint.urlFor(OutboxEntityType.PROFILE),
+        token = token,
+        body = buildProfilesBody(profiles),
+    )
+
+    override suspend fun sendCategories(
+        endpoint: SyncEndpoint,
+        token: String,
+        categories: List<CategoryRecord>,
+    ): SyncBatchResult = post(
+        url = endpoint.urlFor(OutboxEntityType.CATEGORY),
+        token = token,
+        body = buildCategoriesBody(categories),
+    )
+
+    private suspend fun post(url: String, token: String, body: String): SyncBatchResult {
         val trimmedToken = token.trim()
         if (trimmedToken.isEmpty()) return SyncBatchResult.AuthFailure
 
         val request = Request.Builder()
-            .url(endpoint.batchUrl)
-            .post(buildBatchBody(transactions).toRequestBody(JSON_MEDIA_TYPE))
+            .url(url)
+            .post(body.toRequestBody(JSON_MEDIA_TYPE))
             .header(HEADER_AUTHORIZATION, bearer(trimmedToken))
             .header(HEADER_CONTENT_TYPE, JSON_CONTENT_TYPE)
             .header(HEADER_ACCEPT, JSON_CONTENT_TYPE)
@@ -265,10 +316,14 @@ class SyncBatchClient(
 
 /**
  * Only parsed transaction data crosses the wire. The exact field set is
- * asserted by tests: no raw SMS, card suffix, account suffix, API key, token,
- * parse confidence, or local server id.
+ * asserted by tests: no raw SMS, card suffix, account suffix, card sender id,
+ * API key, token, parse confidence, or local server id.
+ *
+ * `profileClientId`/`categoryClientId` reference the stable client ids synced
+ * through the profile/category endpoints; `bankCode` is null for manual/Cash
+ * rows. `notes` are user-authored, never extracted from a raw SMS body.
  */
-internal fun buildBatchBody(transactions: List<Transaction>): String = buildJsonObject {
+internal fun buildTransactionsBody(transactions: List<Transaction>): String = buildJsonObject {
     putJsonArray("transactions") {
         transactions.forEach { transaction ->
             addJsonObject {
@@ -277,14 +332,72 @@ internal fun buildBatchBody(transactions: List<Transaction>): String = buildJson
                 put("occurredOn", transaction.occurredOn.toString())
                 put("timePrecision", transaction.timePrecision.name)
                 put("bankCode", transaction.bankId)
+                put("profileClientId", transaction.profileId)
+                put("categoryClientId", transaction.categoryId)
                 put("merchant", transaction.merchant)
                 put("amountMinor", transaction.amountMinor)
                 put("currency", transaction.currency)
                 put("direction", transaction.direction.name)
                 put("category", transaction.category.name)
                 put("channel", transaction.channel.name)
+                put("origin", transaction.origin.name)
+                put("notes", transaction.notes)
                 put("reference", transaction.reference)
                 put("parserVersion", transaction.parserVersion)
+            }
+        }
+    }
+}.toString()
+
+/**
+ * Stable identity + display fields only. `last4` and SMS sender ids stay local;
+ * the server keys profiles on `clientId`. `deleted` is the soft-delete
+ * tombstone.
+ */
+internal fun buildProfilesBody(profiles: List<Profile>): String = buildJsonObject {
+    putJsonArray("profiles") {
+        profiles.forEach { profile ->
+            addJsonObject {
+                put("clientId", profile.id)
+                put("type", profile.type.name)
+                put("name", syncProfileName(profile))
+                put("bankCode", profile.bankId)
+                put("deleted", profile.deletedAt != null)
+            }
+        }
+    }
+}.toString()
+
+/**
+ * Auto-created profile names embed the local card suffix (`"CIB 4017"`). The
+ * server only needs a display name, so the suffix is stripped. The full name
+ * stays local and `clientId` remains the identity.
+ */
+internal fun syncProfileName(profile: Profile): String {
+    val name = profile.name.trim()
+    val last4 = profile.last4?.trim()?.takeIf { it.isNotEmpty() }
+    val scrubbed = if (last4 != null) {
+        name.replace(last4, "").trim().replace(WHITESPACE, " ")
+    } else {
+        name
+    }
+    return scrubbed.ifEmpty {
+        profile.bankId?.trim()?.takeIf { it.isNotEmpty() } ?: profile.type.name
+    }
+}
+
+private val WHITESPACE = Regex("\\s+")
+
+/** Category display fields plus the soft-delete tombstone flag. */
+internal fun buildCategoriesBody(categories: List<CategoryRecord>): String = buildJsonObject {
+    putJsonArray("categories") {
+        categories.forEach { category ->
+            addJsonObject {
+                put("clientId", category.id)
+                put("name", category.name)
+                put("icon", category.icon)
+                put("color", category.color)
+                put("deleted", category.deletedAt != null)
             }
         }
     }

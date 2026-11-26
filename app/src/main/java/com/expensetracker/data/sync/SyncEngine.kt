@@ -1,6 +1,9 @@
 package com.expensetracker.data.sync
 
+import com.expensetracker.domain.model.CategoryRecord
+import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxItem
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.Transaction
 import java.time.Instant
 import java.util.UUID
@@ -34,16 +37,44 @@ interface SyncEngine {
 /**
  * The subset of repository operations the engine needs. Keeping it narrow lets
  * unit tests substitute an in-memory store (including impossible states such
- * as an outbox row whose transaction vanished).
+ * as an outbox row whose entity vanished).
+ *
+ * Every mutation is keyed by the full [OutboxItem] so a profile edit cannot
+ * accidentally transition a transaction row with the same string id.
  */
 interface SyncStore {
-    suspend fun pendingOutbox(now: Instant, limit: Int): List<OutboxItem>
+    suspend fun pendingOutbox(
+        now: Instant,
+        limit: Int,
+        entityType: OutboxEntityType,
+    ): List<OutboxItem>
+
+    /** Parent lookup used to decide whether a transaction may be sent. */
+    suspend fun outboxFor(entityType: OutboxEntityType, entityId: String): OutboxItem?
+
+    /**
+     * Bootstrap seam: insert PENDING rows for live parents that predate the
+     * multi-entity queue (seeded categories and the Cash profile). Must be
+     * idempotent and must not reset an existing row.
+     */
+    suspend fun ensureParentRowsExist(now: Instant) = Unit
+
+    /** Number of due PENDING rows across all entity kinds. */
+    suspend fun duePendingCount(now: Instant): Int = 0
 
     suspend fun findTransaction(id: UUID): Transaction?
 
-    suspend fun markSynced(transactionId: UUID, serverId: String?, now: Instant): Boolean
+    suspend fun findProfile(id: String): Profile?
 
-    suspend fun markBlocked(transactionId: UUID, error: String?): Boolean
+    suspend fun findCategory(id: String): CategoryRecord?
 
-    suspend fun markRetry(transactionId: UUID, error: String?, nextAttemptAt: Instant?): Boolean
+    suspend fun markSynced(item: OutboxItem, serverId: String?, now: Instant): Boolean
+
+    suspend fun markBlocked(item: OutboxItem, error: String?): Boolean
+
+    suspend fun markRetry(
+        item: OutboxItem,
+        error: String?,
+        nextAttemptAt: Instant?,
+    ): Boolean
 }

@@ -72,7 +72,7 @@ interface TransactionDao {
                o.nextAttemptAt AS syncNextAttemptAt
         FROM transactions t
         LEFT JOIN raw_sms r ON r.id = t.rawSmsId
-        LEFT JOIN outbox o ON o.transactionId = t.id
+        LEFT JOIN outbox o ON o.entityType = 'TRANSACTION' AND o.entityId = t.id
         WHERE (:bankId IS NULL OR t.bankId = :bankId)
           AND (:fromInstant IS NULL OR t.occurredAt >= :fromInstant)
           AND (:toExclusiveInstant IS NULL OR t.occurredAt < :toExclusiveInstant)
@@ -105,4 +105,12 @@ interface TransactionDao {
     /** Banks that actually have rows, so the filter never offers an empty option. */
     @Query("SELECT DISTINCT bankId FROM transactions WHERE bankId IS NOT NULL ORDER BY bankId ASC")
     fun observeBankIds(): Flow<List<String>>
+
+    /** Transaction ids currently assigned to a profile; used for tombstone re-queue. */
+    @Query("SELECT id FROM transactions WHERE profileId = :profileId")
+    suspend fun idsForProfile(profileId: String): List<String>
+
+    /** Transaction ids currently assigned to a category; used for reassign re-queue. */
+    @Query("SELECT id FROM transactions WHERE categoryId = :categoryId")
+    suspend fun idsForCategory(categoryId: String): List<String>
 }

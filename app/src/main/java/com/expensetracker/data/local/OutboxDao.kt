@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxState
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -11,45 +12,56 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface OutboxDao {
 
-    /** Returns the new row id. A duplicate transactionId aborts the transaction. */
+    /** Returns the new row id. A duplicate `(entityType, entityId)` aborts. */
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(entity: OutboxEntity): Long
 
-    @Query("SELECT * FROM outbox WHERE transactionId = :transactionId")
-    suspend fun findByTransactionId(transactionId: String): OutboxEntity?
+    /** Enqueue-or-ignore; the caller re-queues when the return value is `-1`. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(entity: OutboxEntity): Long
+
+    @Query(
+        "SELECT * FROM outbox WHERE entityType = :entityType AND entityId = :entityId LIMIT 1",
+    )
+    suspend fun findByEntity(entityType: OutboxEntityType, entityId: String): OutboxEntity?
 
     /**
-     * Durable pending work: state PENDING and either never attempted or due.
-     * Oldest first so sync preserves transaction order as far as possible.
+     * Durable pending work for one entity type: state PENDING and either never
+     * attempted or due. Oldest first so sync preserves creation order.
      */
     @Query(
         """
         SELECT * FROM outbox
         WHERE state = 'PENDING'
+          AND entityType = :entityType
           AND (nextAttemptAt IS NULL OR nextAttemptAt <= :now)
         ORDER BY createdAt ASC, id ASC
         LIMIT :limit
         """,
     )
-    suspend fun pending(now: Instant, limit: Int): List<OutboxEntity>
+    suspend fun pending(
+        now: Instant,
+        limit: Int,
+        entityType: OutboxEntityType,
+    ): List<OutboxEntity>
 
     @Query(
         """
         UPDATE outbox
         SET state = 'SYNCED', lastError = NULL, nextAttemptAt = NULL
-        WHERE transactionId = :transactionId
+        WHERE entityType = :entityType AND entityId = :entityId
         """,
     )
-    suspend fun markSynced(transactionId: String): Int
+    suspend fun markSynced(entityType: OutboxEntityType, entityId: String): Int
 
     @Query(
         """
         UPDATE outbox
         SET state = 'BLOCKED', lastError = :error, nextAttemptAt = NULL
-        WHERE transactionId = :transactionId
+        WHERE entityType = :entityType AND entityId = :entityId
         """,
     )
-    suspend fun markBlocked(transactionId: String, error: String?): Int
+    suspend fun markBlocked(entityType: OutboxEntityType, entityId: String, error: String?): Int
 
     @Query(
         """
@@ -58,11 +70,17 @@ interface OutboxDao {
             attemptCount = attemptCount + 1,
             lastError = :error,
             nextAttemptAt = :nextAttemptAt
-        WHERE transactionId = :transactionId
+        WHERE entityType = :entityType AND entityId = :entityId
         """,
     )
-    suspend fun markRetry(transactionId: String, error: String?, nextAttemptAt: Instant?): Int
+    suspend fun markRetry(
+        entityType: OutboxEntityType,
+        entityId: String,
+        error: String?,
+        nextAttemptAt: Instant?,
+    ): Int
 
+    /** Resets a row to immediately-due PENDING, e.g. after an edit. */
     @Query(
         """
         UPDATE outbox
@@ -70,13 +88,23 @@ interface OutboxDao {
             attemptCount = 0,
             lastError = NULL,
             nextAttemptAt = NULL
-        WHERE transactionId = :transactionId
+        WHERE entityType = :entityType AND entityId = :entityId
         """,
     )
-    suspend fun requeueForEdit(transactionId: String): Int
+    suspend fun requeue(entityType: OutboxEntityType, entityId: String): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM outbox
+        WHERE state = 'PENDING'
+          AND (nextAttemptAt IS NULL OR nextAttemptAt <= :now)
+        """,
+    )
+    suspend fun countDuePending(now: Instant): Int
 
     @Query("SELECT COUNT(*) FROM outbox WHERE state = :state")
     suspend fun countByState(state: OutboxState): Int
+
     @Query("SELECT COUNT(*) FROM outbox WHERE state = :state")
     fun observeCountByState(state: OutboxState): Flow<Int>
 

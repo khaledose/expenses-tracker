@@ -6,6 +6,7 @@ import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.local.ProfileDao
 import com.expensetracker.data.local.toDomain
 import com.expensetracker.data.local.toEntity
+import com.expensetracker.data.sync.SyncOutboxWriter
 import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileType
 import java.time.Instant
@@ -27,6 +28,7 @@ class ProfileRepository(
     private val database: ExpensesDatabase,
     private val profileDao: ProfileDao,
     private val bankDao: BankDao,
+    private val syncOutboxWriter: SyncOutboxWriter,
 ) {
 
     fun observeProfiles(): Flow<List<Profile>> =
@@ -73,17 +75,33 @@ class ProfileRepository(
                     createdAt = now,
                     updatedAt = now,
                     deletedAt = null,
-                ).also { profileDao.insert(it.toEntity()) }
+                ).also {
+                    profileDao.insert(it.toEntity())
+                    syncOutboxWriter.enqueueProfile(it.id, now)
+                }
         }
     }
 
-    suspend fun update(profile: Profile): Boolean = profileDao.update(profile.toEntity()) > 0
+    /** Saves the profile and re-queues its sync row (a no-op if unchanged). */
+    suspend fun update(profile: Profile): Boolean = database.withTransaction {
+        if (profileDao.update(profile.toEntity()) <= 0) {
+            return@withTransaction false
+        }
+        syncOutboxWriter.enqueueProfile(profile.id, profile.updatedAt)
+        true
+    }
 
     suspend fun setNeedsSetup(
         id: String,
         needsSetup: Boolean,
         now: Instant = Instant.now(),
-    ): Boolean = profileDao.setNeedsSetup(id, needsSetup, now) > 0
+    ): Boolean = database.withTransaction {
+        if (profileDao.setNeedsSetup(id, needsSetup, now) <= 0) {
+            return@withTransaction false
+        }
+        syncOutboxWriter.enqueueProfile(id, now)
+        true
+    }
 
     suspend fun clearNeedsSetup(id: String, now: Instant = Instant.now()): Boolean =
         setNeedsSetup(id = id, needsSetup = false, now = now)
@@ -111,6 +129,11 @@ class ProfileRepository(
                 now = now,
             )
             profileDao.softDelete(id = sourceId, deletedAt = now, now = now)
+            // The source tombstone propagates, and every moved row is sent
+            // again against its new parent.
+            syncOutboxWriter.enqueueProfile(sourceId, now)
+            syncOutboxWriter.enqueueProfile(targetId, now)
+            syncOutboxWriter.requeueTransactionsForProfile(targetId, now)
             moved
         }
     }
@@ -123,8 +146,11 @@ class ProfileRepository(
         database.withTransaction {
             val profile = profileDao.findActive(id) ?: return@withTransaction 0
             if (profile.type == ProfileType.CASH) return@withTransaction 0
+            val affected = profileDao.idsForProfile(id)
             val moved = profileDao.unassignTransactions(profileId = id, now = now)
             profileDao.softDelete(id = id, deletedAt = now, now = now)
+            syncOutboxWriter.enqueueProfile(id, now)
+            syncOutboxWriter.requeueTransactions(affected, now)
             moved
         }
 

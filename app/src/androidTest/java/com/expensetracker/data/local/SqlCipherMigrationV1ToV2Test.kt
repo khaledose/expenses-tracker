@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
+import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
@@ -51,7 +52,7 @@ class SqlCipherMigrationV1ToV2Test {
                 DATABASE_NAME,
             )
                 .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
 
             try {
@@ -96,7 +97,8 @@ class SqlCipherMigrationV1ToV2Test {
                 )
 
                 // Outbox was rebuilt without losing the pending row.
-                val outbox = database.outboxDao().findByTransactionId(TRANSACTION_ID)
+                val outbox = database.outboxDao()
+                    .findByEntity(OutboxEntityType.TRANSACTION, TRANSACTION_ID)
                 assertNotNull(outbox)
                 assertEquals(OutboxState.PENDING, outbox!!.state)
                 assertEquals(0, outbox.attemptCount)
