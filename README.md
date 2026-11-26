@@ -2,9 +2,10 @@
 
 An Android app that reads allowlisted bank SMS messages, extracts transactions,
 stores them in an encrypted local database, and uploads them to a configurable
-sync API. A transactions page shows filtered, paginated parsed messages with their
-live sync status and allows correcting parse mistakes; a bottom navigation dock
-leads to setup/settings.
+sync API. Transactions, Dashboard, Budgets, and Settings live under a bottom
+navigation dock; the Dashboard answers spend/trend/budget questions, the feed
+supports filtering and correction, and Settings contains the setup and profile
+surfaces.
 
 ## What it does
 
@@ -23,15 +24,18 @@ leads to setup/settings.
 - Provides a setup/settings screen for permissions, parser choice, model
   download, API credentials/consent, sync credentials, and status counts.
 - Shows a date-grouped transactions feed with one actionable outbox status per
-  row, a half-height filter sheet for bank and date range, automatic paging
-  through the full local history, and a full-screen correction editor with
-  Material date/time pickers. Older CIB/HSBC inbox messages can be imported from
-  Settings on demand.
-- Settings → Profiles manages two levels: Cash/bank/mobile-wallet/other profiles
-  with global sender IDs, and their wallets/cards with an optional sender
-  override. Cash can hold multiple wallets.
+  row, a filter sheet for bank/date/invoice window, automatic paging through the
+  full local history, and full-screen create/edit forms with Material pickers.
+  Older CIB/HSBC inbox messages can be imported from Settings on demand.
+- Settings → Profiles is a list → detail → editor flow: one sender ID per
+  profile, wallets with an optional sender override, live transaction counts,
+  and full-date credit-card billing anchors. Cash starts with no wallets and
+  any wallet can be deleted to Unassigned.
 - Settings → Merchants manages the merchant mappings created from transactions:
   a display alias and a default category used by future automatic rows.
+- Dashboard shows D8 spending for one currency, income separately, a trend
+  chart, category breakdown/top categories, and budget status, filtered by
+  period, profile, and currency.
 - Ships a complete light/dark Material 3 theme; the design contract is
   `DESIGN.md`.
 
@@ -114,7 +118,7 @@ Cleartext loopback is a debug-only convenience. Release builds require HTTPS.
 - Local inference is CPU-only and may fall back to rules on low-RAM/OOM devices.
 - SMS only: RCS or banking-app push notifications are not read.
 - The sync API is user-provided; the contract is documented, not hosted here.
-- Corrections apply to one parsed transaction at a time; there is no manual entry
-  for a transaction that never arrived by SMS. Inbox import scans at most the
-  newest 2,000 matching messages.
+- Dashboard aggregates one currency at a time; there is no exchange-rate
+  conversion.
+- Inbox import scans at most the newest 2,000 matching messages.
 - Bank templates are currently limited to the four locked CIB/HSBC samples.

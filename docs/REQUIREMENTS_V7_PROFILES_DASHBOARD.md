@@ -1,6 +1,7 @@
 # Requirements v7 — Profiles UX, full-screen forms, and Dashboard
 
-Status: **planned**, 2026-11-26. Implementation runs in fresh agent sessions.
+Status: **implemented and validated**, 2026-11-27. Final evidence:
+`docs/validation/v7-e2e.md`.
 
 Baseline: `master` at `acbf814` (v6 merged). Baseline gates on this checkout:
 
@@ -8,13 +9,25 @@ Baseline: `master` at `acbf814` (v6 merged). Baseline gates on this checkout:
 | --- | --- |
 | `scripts/build.ps1` | PASS |
 | `scripts/test.ps1` | PASS |
-| `emulator-5554` connected | PASS — 119 tests, 1 skipped (local model), 0 failed |
-| `scripts/emulator-smoke.ps1` | per task |
+| `emulator-5554` connected | PASS — 149 tests, 1 skipped (local model), 0 failed |
+| `scripts/emulator-smoke.ps1` | PASS (`v7-final`) |
 
 Baseline connected note: a first attempt failed in `AppShellTest` because the
 AVD was asleep ("No compose hierarchies found"). `scripts/connected-test.ps1`
 and `scripts/emulator-smoke.ps1` now wake the device, dismiss the keyguard, and
-set `stayon true`; rerun on an awake device is the baseline.
+set `stayon true`.
+
+Final task gates:
+
+| Task | Result |
+| --- | --- |
+| T01 schema v5 + billing dates | 125 connected, migration PASS, smoke PASS |
+| T04 full-screen forms | 124 connected, smoke PASS, screenshots |
+| T02 profile data | 125 connected, smoke PASS, fresh-install evidence |
+| T05 dashboard data | 914 unit/Room, 125 connected, smoke PASS |
+| T03 Profiles UX | 132 connected, smoke PASS, 12 screenshots, manual E2E |
+| T06 dashboard UI | 149 connected, smoke PASS, 6 screenshots |
+| T07 integration/E2E/docs | 149 connected, smoke PASS, four-fixture device E2E |
 
 This round has three product changes and one deferred v5 deliverable:
 
