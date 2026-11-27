@@ -39,12 +39,6 @@ object ReviewText {
             "Rejected messages cannot be viewed or restored."
     const val REJECT_CONFIRM = "Reject message"
     const val CANCEL = "Cancel"
-    const val LOW_CONFIDENCE_HINT =
-        "The parser was not confident enough to save this as a transaction. " +
-            "Check the fields and approve, or reject the message."
-    const val PARSE_FAILURE_HINT =
-        "The parser could not read a transaction from this message. Fill in the " +
-            "details and approve, or reject the message."
 
     const val SAVED = "Transaction added and queued for sync."
     const val ALREADY_APPROVED = "This message was already approved."
@@ -55,12 +49,6 @@ object ReviewText {
 
     private val DATE_TIME: DateTimeFormatter =
         DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.US)
-
-    fun queueCountLabel(count: Int): String = when {
-        count == 0 -> "No messages waiting"
-        count == 1 -> "1 message needs review"
-        else -> "$count messages need review"
-    }
 
     fun reasonLabel(reason: ReviewReason): String = when (reason) {
         ReviewReason.LOW_CONFIDENCE -> "Low confidence"

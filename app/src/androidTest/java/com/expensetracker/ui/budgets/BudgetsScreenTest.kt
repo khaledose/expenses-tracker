@@ -3,11 +3,10 @@ package com.expensetracker.ui.budgets
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -200,8 +199,10 @@ class BudgetsScreenTest {
         composeRule.onNodeWithText("Weekly · 23-29 Nov 2026").assertIsDisplayed()
         composeRule.onNodeWithText("Near limit · EGP 150.00 left").assertIsDisplayed()
         composeRule.onNodeWithText("Over by EGP 250.00").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Alert at 80%", useUnmergedTree = true)
-            .assertCountEquals(2)
+        composeRule.onNodeWithTag("budget_progress_budget-groceries", useUnmergedTree = true)
+            .assertContentDescriptionEquals("Alert at 80%")
+        composeRule.onNodeWithTag("budget_progress_budget-dining", useUnmergedTree = true)
+            .assertContentDescriptionEquals("Alert at 80%")
     }
 
     @Test

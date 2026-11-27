@@ -20,9 +20,8 @@ object MerchantsText {
 
     const val EDIT_TITLE = "Edit merchant"
     const val NAME_LABEL = "Merchant"
-    const val NAME_SUPPORT = "The name comes from transactions and cannot be changed."
     const val ALIAS_LABEL = "Alias (optional)"
-    const val ALIAS_SUPPORT = "Shown instead of the merchant name. 120 characters or fewer."
+    const val ALIAS_SUPPORT = "120 characters or fewer."
     const val CATEGORY_LABEL = "Category"
     const val CATEGORY_PLACEHOLDER = "Choose a category"
     const val SAVE = "Save changes"

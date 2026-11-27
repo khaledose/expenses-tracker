@@ -1,7 +1,6 @@
 package com.expensetracker.ui.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,15 +16,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.expensetracker.R
 import com.expensetracker.data.repository.ProcessingListKind
 import com.expensetracker.data.repository.ProcessingListRow
 import com.expensetracker.data.repository.ProcessingTone
+import com.expensetracker.ui.components.AppListRow
 import com.expensetracker.ui.components.EmptyState
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -94,42 +89,36 @@ internal fun ProcessingCounters(
         }
         CounterRow(
             label = "Received",
-            supporting = "Messages stored from SMS or import",
             count = state.counts.received,
             testTag = "processing_count_received",
             onClick = { onOpen(ProcessingListKind.RECEIVED) },
         )
         CounterRow(
             label = "Parsed",
-            supporting = "Transactions created",
             count = state.counts.parsed,
             testTag = "processing_count_parsed",
             onClick = { onOpen(ProcessingListKind.PARSED) },
         )
         CounterRow(
             label = "Awaiting review",
-            supporting = "Low-confidence parses",
             count = state.counts.awaitingReview,
             testTag = "processing_count_awaiting_review",
             onClick = { onOpen(ProcessingListKind.AWAITING_REVIEW) },
         )
         CounterRow(
             label = "Failed",
-            supporting = "Messages the parser could not read",
             count = state.counts.failed,
             testTag = "processing_count_failed",
             onClick = { onOpen(ProcessingListKind.FAILED) },
         )
         CounterRow(
             label = "Synced",
-            supporting = "Outbox rows accepted by the server",
             count = state.counts.synced,
             testTag = "processing_count_synced",
             onClick = { onOpen(ProcessingListKind.SYNCED) },
         )
         CounterRow(
             label = "Pending",
-            supporting = "Outbox rows waiting for the network or a retry",
             count = state.counts.pending,
             testTag = "processing_count_pending",
             onClick = { onOpen(ProcessingListKind.PENDING) },
@@ -140,50 +129,24 @@ internal fun ProcessingCounters(
 @Composable
 private fun CounterRow(
     label: String,
-    supporting: String,
     count: Int,
     testTag: String,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .testTag(testTag)
-            .clickable(
-                onClickLabel = "Open $label list",
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics(mergeDescendants = true) {}
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+    AppListRow(
+        title = label,
+        onClick = onClick,
+        onClickLabel = "Open $label list",
+        testTag = testTag,
+        // SettingsSubpage already applies the 16 dp gutter.
+        horizontalPadding = 0.dp,
+        trailing = {
             Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium,
+                text = count.toString(),
+                style = MaterialTheme.typography.titleLarge,
             )
-            Text(
-                text = supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 12.dp),
-        )
-    }
+        },
+    )
 }
 
 @Composable

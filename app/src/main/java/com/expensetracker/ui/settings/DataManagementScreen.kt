@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -17,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.expensetracker.ui.components.AppButton
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -65,6 +65,7 @@ internal fun DataManagementContent(
         title = "Delete all data",
         supporting = "Removes message copies, transactions, review items, budgets, cards, " +
             "categories, settings, secret keys, and the downloaded local model.",
+        showDivider = false,
         modifier = Modifier.testTag("section_delete_all"),
     ) {
         Text(
@@ -73,7 +74,7 @@ internal fun DataManagementContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(
+        AppButton(
             onClick = onDelete,
             enabled = !state.deleting,
             colors = ButtonDefaults.buttonColors(
@@ -116,19 +117,6 @@ internal fun DataManagementContent(
                 modifier = Modifier.testTag("data_delete_error"),
             )
         }
-    }
-
-    SettingsSection(
-        title = "Import & export",
-        supporting = "CSV import and export are not part of this version.",
-        showDivider = false,
-    ) {
-        Text(
-            text = "SMS inbox import lives under SMS access. A CSV file flow is deferred, so " +
-                "this page has no file picker or share action.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

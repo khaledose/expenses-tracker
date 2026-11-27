@@ -41,7 +41,6 @@ object DashboardText {
 
     const val TOTAL_SPEND = "Total spend"
     const val INCOME = "Income"
-    const val INCOME_SUPPORT = "Credits, never subtracted from spend"
     const val D8_NOTE: String = DashboardUiState.D8_NOTE
 
     const val BUDGETS = "Budgets"
@@ -54,7 +53,6 @@ object DashboardText {
 
     const val TREND_EMPTY = "No spending to chart for this period."
     const val CATEGORY_BREAKDOWN = "Category breakdown"
-    const val CATEGORY_LEGEND_SUPPORT = "Top categories and their share of spending"
     const val TOP_CATEGORIES = "Top categories"
     const val OTHER = "Other"
     const val OTHER_CATEGORIES = "Other categories"

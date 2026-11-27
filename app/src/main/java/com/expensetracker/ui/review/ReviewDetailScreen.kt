@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -32,7 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -71,10 +69,14 @@ import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.parse.SmsNormalizer
 import com.expensetracker.ui.components.AppBackButton
+import com.expensetracker.ui.components.AppButton
+import com.expensetracker.ui.components.AppOutlinedButton
+import com.expensetracker.ui.components.AppTextButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
 import com.expensetracker.ui.components.SectionHeader
 import com.expensetracker.ui.theme.AmountLargeTextStyle
+import com.expensetracker.ui.theme.AppDimens
 import com.expensetracker.ui.transactions.TransactionEditDraft
 import com.expensetracker.ui.transactions.TransactionEditErrors
 import com.expensetracker.ui.transactions.TransactionEditParseResult
@@ -92,6 +94,8 @@ private val REVIEW_RECEIVED_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.US)
 private val REVIEW_TIME_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+private val REVIEW_DATE_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
 
 /**
  * Full-screen review detail. This is the only app surface allowed to render the
@@ -240,10 +244,7 @@ internal fun ReviewDetailContent(
                         SectionHeader(title = ReviewText.ORIGINAL_MESSAGE)
                         OriginalMessageCard(detail = detail)
 
-                        SectionHeader(
-                            title = ReviewText.TRANSACTION_DETAILS,
-                            supporting = if (state.saving) ReviewText.APPROVING else null,
-                        )
+                        SectionHeader(title = ReviewText.TRANSACTION_DETAILS)
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -287,7 +288,7 @@ internal fun ReviewDetailContent(
 
                         ReadOnlyValueField(
                             label = "Date",
-                            value = draft.date,
+                            value = formattedDate(draft),
                             iconRes = R.drawable.ic_calendar,
                             error = errors.date,
                             testTag = "review_date",
@@ -323,7 +324,7 @@ internal fun ReviewDetailContent(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Category", style = MaterialTheme.typography.titleSmall)
                             Box(modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
+                                AppOutlinedButton(
                                     onClick = { categoryExpanded = true },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -428,53 +429,35 @@ private fun ReviewHeader(
     detail: ReviewDetail,
     saving: Boolean,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("review_header"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = ReviewText.reasonLabel(detail.item.reason),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = when (detail.item.reason) {
-                        ReviewReason.LOW_CONFIDENCE -> MaterialTheme.colorScheme.tertiary
-                        ReviewReason.PARSE_FAILURE -> MaterialTheme.colorScheme.error
-                    },
-                )
-                if (detail.item.reason == ReviewReason.LOW_CONFIDENCE) {
-                    Text(
-                        text = ReviewText.confidenceLabel(detail.item.confidence),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("review_confidence"),
-                    )
-                }
-            }
+        Text(
+            text = ReviewText.reasonLabel(detail.item.reason),
+            style = MaterialTheme.typography.titleSmall,
+            color = when (detail.item.reason) {
+                ReviewReason.LOW_CONFIDENCE -> MaterialTheme.colorScheme.tertiary
+                ReviewReason.PARSE_FAILURE -> MaterialTheme.colorScheme.error
+            },
+        )
+        if (detail.item.reason == ReviewReason.LOW_CONFIDENCE) {
             Text(
-                text = when (detail.item.reason) {
-                    ReviewReason.LOW_CONFIDENCE -> ReviewText.LOW_CONFIDENCE_HINT
-                    ReviewReason.PARSE_FAILURE -> ReviewText.PARSE_FAILURE_HINT
-                },
-                style = MaterialTheme.typography.bodySmall,
+                text = ReviewText.confidenceLabel(detail.item.confidence),
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("review_confidence"),
             )
-            if (saving) {
-                Text(
-                    text = ReviewText.APPROVING,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+        }
+        if (saving) {
+            Text(
+                text = ReviewText.APPROVING,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -528,16 +511,16 @@ private fun ReviewActionBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .heightIn(min = AppDimens.saveBarHeight)
+                    .padding(horizontal = AppDimens.gutter, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
+                AppTextButton(
                     onClick = onReject,
                     enabled = !saving,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
                         .testTag("review_reject"),
                 ) {
                     Text(
@@ -545,17 +528,16 @@ private fun ReviewActionBar(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Button(
+                AppButton(
                     onClick = onApprove,
                     enabled = !saving,
                     modifier = Modifier
                         .weight(2f)
-                        .heightIn(min = 48.dp)
                         .testTag("review_approve"),
                 ) {
                     if (saving) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(AppDimens.iconInline),
                             strokeWidth = 2.dp,
                             color = LocalContentColor.current,
                         )
@@ -647,7 +629,7 @@ private fun ReadOnlyValueField(
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
-            shape = MaterialTheme.shapes.small,
+            shape = MaterialTheme.shapes.extraSmall,
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, borderColor),
             modifier = Modifier.fillMaxWidth(),
@@ -800,6 +782,12 @@ internal fun initialDraft(detail: ReviewDetail?): TransactionEditDraft {
 private fun formattedTime(draft: TransactionEditDraft): String {
     val time = parsedTime(draft) ?: return draft.time
     return time.format(REVIEW_TIME_FORMAT)
+}
+
+/** The draft keeps ISO for parsing; the field shows a full date. */
+private fun formattedDate(draft: TransactionEditDraft): String {
+    val date = runCatching { LocalDate.parse(draft.date) }.getOrNull() ?: return draft.date
+    return date.format(REVIEW_DATE_FORMAT)
 }
 
 private fun parsedTime(draft: TransactionEditDraft): LocalTime? =

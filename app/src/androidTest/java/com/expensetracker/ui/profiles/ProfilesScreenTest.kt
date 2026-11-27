@@ -759,7 +759,6 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("profile_editor_sender_row").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_editor_sender_empty").assertIsDisplayed()
         composeRule.onNodeWithText("No sender ID").assertIsDisplayed()
-        composeRule.onNodeWithText("Choose from inbox to add one.").assertIsDisplayed()
     }
 
     @Test
@@ -893,7 +892,6 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("wallet_editor_override_empty").performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("No override").assertIsDisplayed()
-        composeRule.onNodeWithText("Choose from inbox to add one.").assertIsDisplayed()
     }
 
     @Test

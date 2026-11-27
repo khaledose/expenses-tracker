@@ -202,7 +202,7 @@ class TransactionsScreenshotTest {
             ),
             InvoicePeriod(
                 profileId = "profile-cib",
-                label = "21 Oct - 20 Nov",
+                label = "21 Oct 2026 - 20 Nov 2026",
                 from = LocalDate.of(2026, 10, 21),
                 toInclusive = LocalDate.of(2026, 11, 20),
                 dueDate = LocalDate.of(2026, 12, 15),

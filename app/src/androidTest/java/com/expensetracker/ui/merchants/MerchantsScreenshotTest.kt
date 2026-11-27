@@ -16,6 +16,7 @@ import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import java.io.File
 import java.time.Instant
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -118,6 +119,29 @@ class MerchantsScreenshotTest {
 
     @Test
     fun capturesMerchantsInLightDarkAndLargeFont() {
+        setContent()
+
+        capture("merchants_list_light.png", Shot(Mode.LIST))
+        capture("merchants_list_dark.png", Shot(Mode.LIST, dark = true))
+        capture("merchants_list_font1.3.png", Shot(Mode.LIST, fontScale = 1.3f))
+        capture("merchant_edit_light.png", Shot(Mode.EDIT))
+        capture("merchant_edit_dark.png", Shot(Mode.EDIT, dark = true))
+    }
+
+    @Test
+    fun capturesMerchantEditorAtLargeFont() {
+        // The editor is a Dialog, so it reads fontScale from the host activity's
+        // configuration instead of the test LocalDensity. Skip rather than write
+        // a mislabelled 1.0 capture.
+        assumeTrue(
+            "Run with system font_scale 1.3 (see docs/validation/ui-pass/README.md)",
+            systemFontScale() > 1.25f,
+        )
+        setContent()
+        capture("merchant_edit_font1.3.png", Shot(Mode.EDIT, fontScale = 1.3f))
+    }
+
+    private fun setContent() {
         composeRule.setContent {
             val current = shot.value
             ExpensesTrackerTheme(darkTheme = current.dark) {
@@ -135,14 +159,11 @@ class MerchantsScreenshotTest {
                 }
             }
         }
-
-        capture("merchants_list_light.png", Shot(Mode.LIST))
-        capture("merchants_list_dark.png", Shot(Mode.LIST, dark = true))
-        capture("merchants_list_font1.3.png", Shot(Mode.LIST, fontScale = 1.3f))
-        capture("merchant_edit_light.png", Shot(Mode.EDIT))
-        capture("merchant_edit_dark.png", Shot(Mode.EDIT, dark = true))
-        capture("merchant_edit_font1.3.png", Shot(Mode.EDIT, fontScale = 1.3f))
     }
+
+    private fun systemFontScale(): Float =
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .resources.configuration.fontScale
 
     private fun noOpActions() = MerchantsActions(
         onQuery = {},

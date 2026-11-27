@@ -1,30 +1,20 @@
 package com.expensetracker.ui.settings
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.expensetracker.R
+import com.expensetracker.ui.components.AppListRow
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.PlaceholderScreen
+import com.expensetracker.ui.theme.AppDimens
 
 /**
  * The nine destinations behind Settings, in display order. The lists users edit
@@ -116,9 +106,12 @@ internal fun SettingsHubScreen(
                 .verticalScroll(rememberScrollState()),
         ) {
             SettingsDestination.entries.forEachIndexed { index, destination ->
-                SettingsHubRow(
-                    destination = destination,
+                AppListRow(
+                    title = destination.label,
                     onClick = { onOpenDestination(destination) },
+                    onClickLabel = "Open ${destination.label}",
+                    minHeight = AppDimens.rowMin,
+                    testTag = destination.itemTag,
                 )
                 if (index != SettingsDestination.entries.lastIndex) {
                     HorizontalDivider(
@@ -129,48 +122,6 @@ internal fun SettingsHubScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SettingsHubRow(
-    destination: SettingsDestination,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .testTag(destination.itemTag)
-            .clickable(
-                onClickLabel = "Open ${destination.label}",
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics(mergeDescendants = true) {}
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = destination.label,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = destination.supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 12.dp),
-        )
     }
 }
 

@@ -194,7 +194,6 @@ class MerchantsScreenTest {
         composeRule.onNodeWithTag("merchant_edit_name").assertTextContains("Flash Technolog")
         composeRule.onNodeWithTag("merchant_edit_alias").assertTextContains("Flash")
         composeRule.onNodeWithTag("merchant_edit_category").assertTextContains("Shopping")
-        composeRule.onNodeWithText(MerchantsText.NAME_SUPPORT).assertIsDisplayed()
         composeRule.onNodeWithTag("merchant_save").assertIsDisplayed()
         composeRule.onNodeWithTag("merchant_cancel").assertIsDisplayed()
 

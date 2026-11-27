@@ -3,9 +3,7 @@ package com.expensetracker.ui.settings
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -27,6 +25,8 @@ import com.expensetracker.BuildConfig
 import com.expensetracker.data.sync.SyncEndpointParser
 import com.expensetracker.data.sync.SyncEndpointResult
 import com.expensetracker.data.sync.SyncRunResult
+import com.expensetracker.ui.components.AppButton
+import com.expensetracker.ui.components.AppOutlinedButton
 
 /**
  * Sync server subpage: base URL, masked token, save, test connection, manual
@@ -94,7 +94,6 @@ internal fun SyncServerContent(
 
     SettingsSection(
         title = SettingsText.SYNC_SECTION_TITLE,
-        supporting = SettingsText.SYNC_SECTION_SUBTITLE,
         showDivider = false,
         modifier = Modifier.testTag("section_sync"),
     ) {
@@ -168,34 +167,27 @@ internal fun SyncServerContent(
         }
 
         SettingsButtonRow {
-            Button(
+            AppButton(
                 onClick = { onSave(baseUrl, token) },
                 enabled = !state.syncBusy,
                 modifier = Modifier.testTag("sync_save"),
             ) {
                 Text("Save sync settings")
             }
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onTest,
                 enabled = configured && !state.syncTestRunning,
                 modifier = Modifier.testTag("sync_test"),
             ) {
                 Text(if (state.syncTestRunning) "Testing..." else "Test connection")
             }
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onSyncNow,
                 enabled = configured && !state.syncBusy,
                 modifier = Modifier.testTag("sync_now"),
             ) {
                 Text(if (state.syncBusy) "Working..." else "Sync now")
             }
-        }
-        if (!configured) {
-            Text(
-                text = SettingsText.SYNC_NOT_CONFIGURED,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
 
         state.syncTestResult?.let { result ->

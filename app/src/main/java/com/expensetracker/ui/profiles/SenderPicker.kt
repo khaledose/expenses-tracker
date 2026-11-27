@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +51,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.expensetracker.R
 import com.expensetracker.ingest.SmsSenderDirectory
 import com.expensetracker.ui.components.AppBackButton
+import com.expensetracker.ui.components.AppButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
 
@@ -352,10 +352,9 @@ private fun AddSendersBar(
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Button(
+            AppButton(
                 onClick = onAdd,
                 enabled = selectedCount > 0,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)

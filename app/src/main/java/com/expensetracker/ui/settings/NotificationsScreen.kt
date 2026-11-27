@@ -12,10 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -35,6 +34,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expensetracker.domain.model.ParserSettings
+import com.expensetracker.ui.components.AppButton
+import com.expensetracker.ui.components.AppOutlinedButton
+import com.expensetracker.ui.theme.AppDimens
 import kotlin.math.roundToInt
 
 /**
@@ -91,42 +93,14 @@ fun NotificationsScreen(
 }
 
 /** Toggles are keyed by a stable id so the screen and tests share one list. */
-enum class NotificationToggle(val key: String, val label: String, val supporting: String) {
-    BUDGET_NEAR(
-        key = "budget_near",
-        label = "Budget near limit",
-        supporting = "When spending reaches the warning threshold.",
-    ),
-    BUDGET_EXCEEDED(
-        key = "budget_exceeded",
-        label = "Budget exceeded",
-        supporting = "When a category passes its limit.",
-    ),
-    INVOICE_DUE(
-        key = "invoice_due",
-        label = "Credit-card invoice due",
-        supporting = "Three days and one day before the due date.",
-    ),
-    REVIEW_ADDED(
-        key = "review_added",
-        label = "New review items",
-        supporting = "Aggregated after a parse or import run.",
-    ),
-    PARSER_FAILURE(
-        key = "parser_failure",
-        label = "Parser failures",
-        supporting = "Aggregated when messages cannot be read.",
-    ),
-    NEW_CARD(
-        key = "new_card",
-        label = "New cards detected",
-        supporting = "When an auto-created card appears.",
-    ),
-    DAILY_CHECK(
-        key = "daily_check",
-        label = "Daily budget and invoice check",
-        supporting = "Runs once a day even when the app is closed.",
-    ),
+enum class NotificationToggle(val key: String, val label: String) {
+    BUDGET_NEAR(key = "budget_near", label = "Budget near limit"),
+    BUDGET_EXCEEDED(key = "budget_exceeded", label = "Budget exceeded"),
+    INVOICE_DUE(key = "invoice_due", label = "Credit-card invoice due"),
+    REVIEW_ADDED(key = "review_added", label = "New review items"),
+    PARSER_FAILURE(key = "parser_failure", label = "Parser failures"),
+    NEW_CARD(key = "new_card", label = "New cards detected"),
+    DAILY_CHECK(key = "daily_check", label = "Daily budget and invoice check"),
 }
 
 /** Stateless notification body shared by the screen, previews, and UI tests. */
@@ -141,7 +115,6 @@ internal fun NotificationsContent(
     val settings = state.settings
     SettingsSection(
         title = "Permission",
-        supporting = "Android 13 and later ask before the app may post notifications.",
         modifier = Modifier.testTag("section_notification_permission"),
     ) {
         SettingsStatusLine(
@@ -155,14 +128,14 @@ internal fun NotificationsContent(
         )
         SettingsButtonRow {
             if (!state.permissionGranted) {
-                Button(
+                AppButton(
                     onClick = onRequestPermission,
                     modifier = Modifier.testTag("notification_request_permission"),
                 ) {
                     Text("Allow notifications")
                 }
             }
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onOpenSystemSettings,
                 modifier = Modifier.testTag("notification_open_settings"),
             ) {
@@ -171,8 +144,7 @@ internal fun NotificationsContent(
         }
         if (!state.permissionGranted) {
             Text(
-                text = "With notifications off, review items, budget warnings, and invoice " +
-                    "reminders still appear in the app; nothing is posted.",
+                text = "Alerts still appear in the app; nothing is posted.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -181,7 +153,7 @@ internal fun NotificationsContent(
 
     SettingsSection(
         title = "Alert types",
-        supporting = "Turn off any type you do not want. Content never includes message text.",
+        supporting = "Content never includes message text.",
         modifier = Modifier.testTag("section_notification_types"),
     ) {
         NotificationToggle.entries
@@ -189,7 +161,6 @@ internal fun NotificationsContent(
             .forEach { toggle ->
                 ToggleRow(
                     label = toggle.label,
-                    supporting = toggle.supporting,
                     checked = settings.isEnabled(toggle),
                     testTag = "notification_toggle_${toggle.key}",
                     onCheckedChange = { onToggle(toggle, it) },
@@ -198,7 +169,6 @@ internal fun NotificationsContent(
         val daily = NotificationToggle.DAILY_CHECK
         ToggleRow(
             label = daily.label,
-            supporting = daily.supporting,
             checked = settings.isEnabled(daily),
             testTag = "notification_toggle_${daily.key}",
             onCheckedChange = { onToggle(daily, it) },
@@ -232,7 +202,6 @@ private fun ParserSettings.isEnabled(toggle: NotificationToggle): Boolean = when
 @Composable
 private fun ToggleRow(
     label: String,
-    supporting: String,
     checked: Boolean,
     testTag: String,
     onCheckedChange: (Boolean) -> Unit,
@@ -240,18 +209,16 @@ private fun ToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = AppDimens.controlMin)
             .clickable { onCheckedChange(!checked) }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

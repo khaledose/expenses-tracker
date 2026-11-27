@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -28,7 +27,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +48,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expensetracker.R
 import com.expensetracker.ingest.SmsImportRange
+import com.expensetracker.ui.components.AppButton
+import com.expensetracker.ui.components.AppOutlinedButton
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -146,7 +146,7 @@ internal fun SmsAccessContent(
         )
         if (!state.smsPermissionGranted) {
             SettingsButtonRow {
-                Button(
+                AppButton(
                     onClick = onRequestReceivePermission,
                     modifier = Modifier.testTag("sms_request_permission"),
                 ) {
@@ -191,7 +191,6 @@ internal fun SmsAccessContent(
                     label = { Text(range.label) },
                     enabled = !state.importing,
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
                         .testTag("inbox_import_range_${range.name.lowercase()}"),
                 )
             }
@@ -206,7 +205,7 @@ internal fun SmsAccessContent(
         }
 
         SettingsButtonRow {
-            Button(
+            AppButton(
                 onClick = {
                     if (state.importRange == SmsImportRange.CUSTOM &&
                         state.customImportDate == null
@@ -308,10 +307,9 @@ private fun SmsCustomDateField(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(
+    AppOutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)

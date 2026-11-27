@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
@@ -81,6 +80,8 @@ import com.expensetracker.domain.dashboard.DashboardTrend
 import com.expensetracker.domain.dashboard.DashboardTrendGranularity
 import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.ui.components.AmountText
+import com.expensetracker.ui.components.AppButton
+import com.expensetracker.ui.components.AppSection
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.CategoryVisuals
 import com.expensetracker.ui.components.EmptyState
@@ -517,17 +518,11 @@ private fun SummaryBand(state: DashboardUiState) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = DashboardText.INCOME,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = DashboardText.INCOME_SUPPORT,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = DashboardText.INCOME,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
                 AmountText(
                     amount = DashboardText.formatMoney(
                         state.totals.creditMinor,
@@ -699,7 +694,7 @@ private fun TrendSection(
     trend: DashboardTrend,
     currency: String,
 ) {
-    SectionHeader(
+    AppSection(
         title = DashboardText.trendTitle(trend.granularity),
         supporting = if (trend.isEmpty) {
             null
@@ -789,15 +784,6 @@ private fun TrendSection(
                 )
             }
         }
-
-        Text(
-            text = summary,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .testTag("dashboard_trend_summary"),
-        )
     }
 }
 
@@ -899,10 +885,7 @@ private fun CategoryBreakdownSection(
         DashboardText.bandSegments(categories).filter { it.spendMinor > 0L }
     }
 
-    SectionHeader(
-        title = DashboardText.CATEGORY_BREAKDOWN,
-        supporting = DashboardText.CATEGORY_LEGEND_SUPPORT,
-    )
+    AppSection(title = DashboardText.CATEGORY_BREAKDOWN)
 
     if (segments.isEmpty()) {
         Text(
@@ -1013,7 +996,7 @@ private fun TopCategoriesSection(
 ) {
     if (categories.isEmpty()) return
 
-    SectionHeader(title = DashboardText.TOP_CATEGORIES)
+    AppSection(title = DashboardText.TOP_CATEGORIES)
 
     val fallback = MaterialTheme.colorScheme.primary
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -1268,7 +1251,7 @@ internal fun DashboardFilterSheetContent(
             ) {
                 Text(DashboardText.CLEAR_FILTERS)
             }
-            Button(
+            AppButton(
                 onClick = onDone,
                 modifier = Modifier
                     .heightIn(min = 48.dp)

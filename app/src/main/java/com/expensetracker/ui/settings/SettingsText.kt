@@ -59,20 +59,11 @@ object SettingsText {
     const val CUSTOM_DATE_MISSING = "Choose a date to import from."
     const val HELP_DIALOG_CLOSE = "Close"
 
-    const val PARSER_SECTION_SUBTITLE = "Rules always run first; the selected provider fills gaps."
-    const val LOCAL_MODE_NOTE =
-        "On-device parsing keeps message text on this phone; bank rules are used when the model " +
-            "is unavailable or fails."
     const val MODEL_KEEP_OPEN_NOTE = "Keep this screen open while the model downloads."
-    const val API_MODE_NOTE =
-        "API mode sends bank message text to the configured host; the app never switches to it silently."
     const val CONSENT_NOTE =
         "Consent covers this exact scheme, host, and port; changing the base URL clears it."
 
     const val SYNC_SECTION_TITLE = "Sync"
-    const val SYNC_SECTION_SUBTITLE =
-        "Parsed transactions are queued in an encrypted outbox and uploaded when the network is available."
-    const val SYNC_NOT_CONFIGURED = "Sync is disabled until a base URL and token are saved."
 
     /** Compact but complete bank-local date, e.g. "12 Nov 2026". */
     fun formatImportDate(date: java.time.LocalDate): String =

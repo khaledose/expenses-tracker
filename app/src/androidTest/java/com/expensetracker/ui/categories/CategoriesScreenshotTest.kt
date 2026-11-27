@@ -15,6 +15,7 @@ import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import java.io.File
 import java.time.Instant
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,6 +123,31 @@ class CategoriesScreenshotTest {
 
     @Test
     fun capturesCategoriesInLightDarkAndLargeFont() {
+        setContent()
+
+        capture("categories_list_light.png", Shot(Mode.LIST))
+        capture("categories_list_dark.png", Shot(Mode.LIST, dark = true))
+        capture("categories_list_font1.3.png", Shot(Mode.LIST, fontScale = 1.3f))
+        capture("category_form_light.png", Shot(Mode.FORM))
+        capture("category_form_dark.png", Shot(Mode.FORM, dark = true))
+        capture("category_delete_light.png", Shot(Mode.DELETE))
+    }
+
+    @Test
+    fun capturesCategoryDialogsAtLargeFont() {
+        // The form and confirmation are Dialog windows, so they read fontScale
+        // from the host activity's configuration, not from the test LocalDensity.
+        // Skip rather than overwrite the real 1.3 evidence with 1.0 captures.
+        assumeTrue(
+            "Run with system font_scale 1.3 (see docs/validation/ui-pass/README.md)",
+            systemFontScale() > 1.25f,
+        )
+        setContent()
+        capture("category_form_font1.3.png", Shot(Mode.FORM, fontScale = 1.3f))
+        capture("category_delete_font1.3.png", Shot(Mode.DELETE, fontScale = 1.3f))
+    }
+
+    private fun setContent() {
         composeRule.setContent {
             val current = shot.value
             ExpensesTrackerTheme(darkTheme = current.dark) {
@@ -139,16 +165,11 @@ class CategoriesScreenshotTest {
                 }
             }
         }
-
-        capture("categories_list_light.png", Shot(Mode.LIST))
-        capture("categories_list_dark.png", Shot(Mode.LIST, dark = true))
-        capture("categories_list_font1.3.png", Shot(Mode.LIST, fontScale = 1.3f))
-        capture("category_form_light.png", Shot(Mode.FORM))
-        capture("category_form_dark.png", Shot(Mode.FORM, dark = true))
-        capture("category_form_font1.3.png", Shot(Mode.FORM, fontScale = 1.3f))
-        capture("category_delete_light.png", Shot(Mode.DELETE))
-        capture("category_delete_font1.3.png", Shot(Mode.DELETE, fontScale = 1.3f))
     }
+
+    private fun systemFontScale(): Float =
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .resources.configuration.fontScale
 
     private fun noOpActions() = CategoriesActions(
         onAdd = {},

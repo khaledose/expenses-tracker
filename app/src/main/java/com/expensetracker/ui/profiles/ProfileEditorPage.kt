@@ -81,7 +81,6 @@ internal fun ProfileEditorPage(
             ProfileValueRow(
                 label = ProfilesText.GROUP_TYPE_LABEL,
                 value = ProfilesText.profileGroupTypeLabel(ProfileGroupType.CASH),
-                supporting = ProfilesText.CASH_LOCKED,
                 modifier = Modifier.testTag("profile_editor_cash_type"),
             )
         } else {
@@ -108,10 +107,7 @@ internal fun ProfileEditorPage(
                 testTag = "profile_editor_type",
             )
 
-            SectionHeader(
-                title = ProfilesText.SENDER_ID_LABEL,
-                supporting = ProfilesText.SENDER_SUPPORT,
-            )
+            SectionHeader(title = ProfilesText.SENDER_ID_LABEL)
 
             val sender = form.sender
             if (sender != null) {
@@ -124,9 +120,7 @@ internal fun ProfileEditorPage(
                 )
             } else {
                 ProfileValueRow(
-                    label = ProfilesText.SENDER_ID_LABEL,
                     value = ProfilesText.NO_SENDER,
-                    supporting = ProfilesText.PICK_FROM_INBOX_SUPPORT,
                     modifier = Modifier.testTag("profile_editor_sender_empty"),
                 )
             }

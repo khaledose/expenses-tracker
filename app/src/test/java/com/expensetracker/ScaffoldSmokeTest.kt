@@ -16,7 +16,6 @@ class ScaffoldSmokeTest {
     fun settingsSubpagesHaveCopy() {
         assertTrue(SettingsText.SMS_ACCESS_DISCLOSURE.isNotBlank())
         assertTrue(SettingsText.SMS_ACCESS_HELP_BODY.isNotBlank())
-        assertTrue(SettingsText.SYNC_SECTION_SUBTITLE.isNotBlank())
-        assertTrue(SettingsText.SYNC_NOT_CONFIGURED.isNotBlank())
+        assertTrue(SettingsText.CONSENT_NOTE.isNotBlank())
     }
 }

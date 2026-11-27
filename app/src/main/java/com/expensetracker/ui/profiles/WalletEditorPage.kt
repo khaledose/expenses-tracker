@@ -92,7 +92,6 @@ internal fun WalletEditorPage(
             ProfileValueRow(
                 label = ProfilesText.WALLET_TYPE_LABEL,
                 value = profileTypeLabel(ProfileType.CASH),
-                supporting = ProfilesText.CASH_WALLET_LOCKED,
                 modifier = Modifier.testTag("wallet_editor_cash_type"),
             )
         } else {
@@ -121,7 +120,7 @@ internal fun WalletEditorPage(
                 label = { Text(ProfilesText.PROFILE_LAST4_LABEL) },
                 singleLine = true,
                 isError = form.last4Error != null,
-                supportingText = { Text(form.last4Error ?: ProfilesText.PROFILE_LAST4_SUPPORT) },
+                supportingText = form.last4Error?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Next,
@@ -133,10 +132,7 @@ internal fun WalletEditorPage(
         }
 
         if (form.supportsOverride) {
-            SectionHeader(
-                title = ProfilesText.OVERRIDE_SECTION,
-                supporting = ProfilesText.OVERRIDE_SUPPORT,
-            )
+            SectionHeader(title = ProfilesText.OVERRIDE_SECTION)
 
             val override = form.overrideSender
             if (override != null) {
@@ -149,9 +145,7 @@ internal fun WalletEditorPage(
                 )
             } else {
                 ProfileValueRow(
-                    label = ProfilesText.OVERRIDE_SECTION,
                     value = ProfilesText.NO_OVERRIDE,
-                    supporting = ProfilesText.PICK_FROM_INBOX_SUPPORT,
                     modifier = Modifier.testTag("wallet_editor_override_empty"),
                 )
             }
@@ -173,10 +167,7 @@ internal fun WalletEditorPage(
         }
 
         if (form.showsBillingCycle) {
-            SectionHeader(
-                title = ProfilesText.BILLING_SECTION,
-                supporting = ProfilesText.BILLING_SUPPORT,
-            )
+            SectionHeader(title = ProfilesText.BILLING_SECTION)
 
             OutlinedTextField(
                 value = form.billingStartDay,
@@ -184,9 +175,7 @@ internal fun WalletEditorPage(
                 label = { Text(ProfilesText.CYCLE_START_LABEL) },
                 singleLine = true,
                 isError = form.billingStartDayError != null,
-                supportingText = {
-                    Text(form.billingStartDayError ?: ProfilesText.CYCLE_START_SUPPORT)
-                },
+                supportingText = form.billingStartDayError?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Next,
@@ -202,9 +191,7 @@ internal fun WalletEditorPage(
                 label = { Text(ProfilesText.CYCLE_LENGTH_LABEL) },
                 singleLine = true,
                 isError = form.billingCycleDaysError != null,
-                supportingText = {
-                    Text(form.billingCycleDaysError ?: ProfilesText.CYCLE_LENGTH_SUPPORT)
-                },
+                supportingText = form.billingCycleDaysError?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done,

@@ -9,13 +9,6 @@ import org.junit.Test
 class ReviewTextTest {
 
     @Test
-    fun queueCountCopyHandlesZeroOneAndMany() {
-        assertEquals("No messages waiting", ReviewText.queueCountLabel(0))
-        assertEquals("1 message needs review", ReviewText.queueCountLabel(1))
-        assertEquals("4 messages need review", ReviewText.queueCountLabel(4))
-    }
-
-    @Test
     fun reasonAndConfidenceAreTextual() {
         assertEquals("Low confidence", ReviewText.reasonLabel(ReviewReason.LOW_CONFIDENCE))
         assertEquals("Parse failure", ReviewText.reasonLabel(ReviewReason.PARSE_FAILURE))

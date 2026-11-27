@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -61,6 +60,7 @@ import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionSort
 import com.expensetracker.ui.components.AmountText
+import com.expensetracker.ui.components.AppOutlinedButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
 import com.expensetracker.ui.review.ReviewDetailScreen
@@ -802,7 +802,7 @@ private fun FeedFooter(
                 strokeWidth = 2.dp,
             )
 
-            state.hasMore -> OutlinedButton(
+            state.hasMore -> AppOutlinedButton(
                 onClick = onLoadMore,
                 modifier = Modifier.testTag("transactions_load_more"),
             ) {

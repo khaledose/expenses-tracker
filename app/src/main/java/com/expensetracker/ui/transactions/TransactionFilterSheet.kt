@@ -19,7 +19,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,7 +26,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -57,6 +55,8 @@ import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TransactionSort
 import com.expensetracker.domain.parse.MoneyParser
+import com.expensetracker.ui.components.AppButton
+import com.expensetracker.ui.components.AppOutlinedButton
 import com.expensetracker.ui.components.CategorySwatch
 import com.expensetracker.ui.components.SectionHeader
 import java.math.BigDecimal
@@ -271,7 +271,7 @@ internal fun TransactionFilterSheetContent(
             ) {
                 Text(TransactionsText.CLEAR_ALL)
             }
-            Button(
+            AppButton(
                 onClick = onDone,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -631,7 +631,6 @@ private fun PeriodSection(
                     },
                     label = { Text(presetLabel(preset)) },
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
                         .testTag("filter_period_${preset.name.lowercase()}"),
                 )
             }
@@ -641,7 +640,6 @@ private fun PeriodSection(
             onClick = onOpenCustomRange,
             label = { Text(TransactionsText.CUSTOM_RANGE) },
             modifier = Modifier
-                .heightIn(min = 48.dp)
                 .testTag("filter_period_custom"),
         )
     }
@@ -679,7 +677,6 @@ private fun PeriodSection(
                     onClick = { actions.selectInvoicePeriod(period) },
                     label = { Text(period.label) },
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
                         .testTag("filter_invoice_${period.profileId}_${period.from}"),
                 )
             }
@@ -786,7 +783,7 @@ private fun AmountSection(
         )
     }
 
-    OutlinedButton(
+    AppOutlinedButton(
         onClick = {
             val min = parseAmount(minText)
             val max = parseAmount(maxText)
@@ -842,7 +839,6 @@ private fun SyncStateChips(
             onClick = { onSelect(null) },
             label = { Text(TransactionsText.ALL) },
             modifier = Modifier
-                .heightIn(min = 48.dp)
                 .testTag("filter_sync_all"),
         )
         listOf(OutboxState.PENDING, OutboxState.SYNCED, OutboxState.BLOCKED).forEach { state ->
@@ -851,7 +847,6 @@ private fun SyncStateChips(
                 onClick = { onSelect(state) },
                 label = { Text(TransactionsText.syncLabel(state)) },
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
                     .testTag("filter_sync_${state.name.lowercase()}"),
             )
         }

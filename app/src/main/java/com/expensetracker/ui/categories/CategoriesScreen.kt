@@ -3,7 +3,6 @@ package com.expensetracker.ui.categories
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,17 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,12 +46,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expensetracker.R
 import com.expensetracker.domain.model.CategoryRecord
 import com.expensetracker.ui.components.AppBackButton
+import com.expensetracker.ui.components.AppFormScreen
+import com.expensetracker.ui.components.AppListRow
+import com.expensetracker.ui.components.AppSaveBar
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.CategoryPicker
 import com.expensetracker.ui.components.CategorySwatch
@@ -92,9 +88,9 @@ data class CategoriesActions(
  * remove/reassign.
  *
  * It is a subpage, so it owns a top app bar with a back affordance and does not
- * re-apply system insets. The editor is a full-size dialog with its own
- * Scaffold so it covers the list, answers system Back, and keeps a sticky save
- * action within one-handed reach.
+ * re-apply system insets. The editor is the shared full-screen form so it covers
+ * the list, answers system Back, and keeps a sticky save action within
+ * one-handed reach.
  */
 @Composable
 fun CategoriesScreen(
@@ -284,34 +280,18 @@ private fun CategoryRow(
     display: CategoryRowDisplay,
     onEdit: (String) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .testTag(display.testTag)
-            .clickable(
-                onClickLabel = CategoriesText.EDIT_ACTION,
-                role = Role.Button,
-            ) { onEdit(display.id) }
-            .semantics(mergeDescendants = true) {}
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CategorySwatch(
-            iconKey = display.iconKey,
-            colorHex = display.colorHex,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = display.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    AppListRow(
+        title = display.name,
+        onClick = { onEdit(display.id) },
+        onClickLabel = CategoriesText.EDIT_ACTION,
+        testTag = display.testTag,
+        leading = {
+            CategorySwatch(
+                iconKey = display.iconKey,
+                colorHex = display.colorHex,
             )
+        },
+        supportingContent = {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -332,13 +312,8 @@ private fun CategoryRow(
                     )
                 }
             }
-        }
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+        },
+    )
 }
 
 @Composable
@@ -352,178 +327,101 @@ private fun CategoryFormEditor(
     onSave: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = { if (!saving) onDismiss() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnClickOutside = false,
-        ),
+    AppFormScreen(
+        title = form.title,
+        onDismiss = onDismiss,
+        dismissEnabled = !saving,
+        dismissOnClickOutside = false,
+        testTag = "category_form",
+        closeTag = "category_form_cancel",
+        closeLabel = CategoriesText.CANCEL,
+        saveBar = {
+            AppSaveBar(
+                label = CategoriesText.SAVE,
+                savingLabel = CategoriesText.SAVING,
+                saving = saving,
+                onSave = onSave,
+                testTag = "category_form_save",
+            )
+        },
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("category_form"),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Scaffold(
-                topBar = {
-                    AppTopAppBar(
-                        title = form.title,
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { if (!saving) onDismiss() },
-                                enabled = !saving,
-                                modifier = Modifier.testTag("category_form_cancel"),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = CategoriesText.CANCEL,
-                                )
-                            }
-                        },
-                    )
-                },
-                bottomBar = {
-                    CategorySaveBar(saving = saving, onSave = onSave)
-                },
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    form.generalError?.let { error ->
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("category_form_error"),
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = form.name,
-                        onValueChange = onName,
-                        label = { Text(CategoriesText.NAME_LABEL) },
-                        singleLine = true,
-                        isError = form.nameError != null,
-                        supportingText = {
-                            Text(form.nameError ?: MAX_NAME_HINT)
-                        },
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Words,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("category_form_name"),
-                    )
-
-                    SectionHeader(
-                        title = CategoriesText.ICON_SECTION,
-                    )
-                    form.iconError?.let { error ->
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    IconPalette(
-                        selectedKey = form.iconKey,
-                        enabled = !saving,
-                        onSelect = onIcon,
-                    )
-
-                    SectionHeader(
-                        title = CategoriesText.COLOR_SECTION,
-                    )
-                    form.colorError?.let { error ->
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    ColorPalette(
-                        selectedHex = form.colorHex,
-                        enabled = !saving,
-                        onSelect = onColor,
-                    )
-
-                    if (form.isEditing && form.isOtherFallback) {
-                        Text(
-                            text = CategoriesText.OTHER_PROTECTION,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("category_form_other_note"),
-                        )
-                    }
-
-                    if (form.isEditing && !form.isOtherFallback) {
-                        TextButton(
-                            onClick = onRemove,
-                            enabled = !saving,
-                            modifier = Modifier.testTag("category_form_remove"),
-                        ) {
-                            Text(
-                                text = CategoriesText.REMOVE,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                }
-            }
+        form.generalError?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("category_form_error"),
+            )
         }
-    }
-}
 
-/**
- * Sticky bottom action bar: one full-width primary action, above the
- * navigation bar and keyboard insets so it stays reachable one-handed.
- */
-@Composable
-private fun CategorySaveBar(
-    saving: Boolean,
-    onSave: () -> Unit,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-    ) {
-        Column(
+        OutlinedTextField(
+            value = form.name,
+            onValueChange = onName,
+            label = { Text(CategoriesText.NAME_LABEL) },
+            singleLine = true,
+            isError = form.nameError != null,
+            supportingText = {
+                Text(form.nameError ?: MAX_NAME_HINT)
+            },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Button(
-                onClick = onSave,
+                .testTag("category_form_name"),
+        )
+
+        SectionHeader(
+            title = CategoriesText.ICON_SECTION,
+        )
+        form.iconError?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        IconPalette(
+            selectedKey = form.iconKey,
+            enabled = !saving,
+            onSelect = onIcon,
+        )
+
+        SectionHeader(
+            title = CategoriesText.COLOR_SECTION,
+        )
+        form.colorError?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        ColorPalette(
+            selectedHex = form.colorHex,
+            enabled = !saving,
+            onSelect = onColor,
+        )
+
+        if (form.isEditing && form.isOtherFallback) {
+            Text(
+                text = CategoriesText.OTHER_PROTECTION,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("category_form_other_note"),
+            )
+        }
+
+        if (form.isEditing && !form.isOtherFallback) {
+            TextButton(
+                onClick = onRemove,
                 enabled = !saving,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .heightIn(min = 48.dp)
-                    .testTag("category_form_save"),
+                modifier = Modifier.testTag("category_form_remove"),
             ) {
-                if (saving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = LocalContentColor.current,
-                    )
-                    Text(
-                        text = CategoriesText.SAVING,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                } else {
-                    Text(CategoriesText.SAVE)
-                }
+                Text(
+                    text = CategoriesText.REMOVE,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }

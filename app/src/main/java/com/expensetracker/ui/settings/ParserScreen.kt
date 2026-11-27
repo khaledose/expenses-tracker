@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -20,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -53,6 +51,8 @@ import com.expensetracker.data.llm.remote.RemoteEndpointResult
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.domain.model.StructuredOutputMode
+import com.expensetracker.ui.components.AppButton
+import com.expensetracker.ui.components.AppOutlinedButton
 import kotlin.math.roundToInt
 
 /**
@@ -118,7 +118,6 @@ internal fun ParserContent(
 ) {
     SettingsSection(
         title = "Parser mode",
-        supporting = SettingsText.PARSER_SECTION_SUBTITLE,
         modifier = Modifier.testTag("section_parser"),
     ) {
         val options = listOf(
@@ -167,7 +166,6 @@ internal fun ParserContent(
 
     SettingsSection(
         title = "Parsing rules",
-        supporting = "Rules always run first. These controls decide what reaches review.",
         showDivider = false,
     ) {
         ConfidenceThresholdControl(
@@ -186,12 +184,6 @@ internal fun ParserContent(
                 Text(
                     text = "Create banks from unknown senders",
                     style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = "When off, only configured bank senders are parsed and unknown " +
-                        "cards stay Unassigned.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Switch(
@@ -293,7 +285,7 @@ private fun LocalParserContent(
         state.modelStatus is LocalModelStatus.Downloading ||
             state.modelStatus is LocalModelStatus.Verifying
     SettingsButtonRow {
-        Button(
+        AppButton(
             onClick = onDownloadModel,
             enabled = !state.modelBusy &&
                 !downloadingOrVerifying &&
@@ -309,7 +301,7 @@ private fun LocalParserContent(
                 },
             )
         }
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = onDeleteModel,
             enabled = !state.modelBusy &&
                 !downloadingOrVerifying &&
@@ -335,12 +327,7 @@ private fun LocalParserContent(
             )
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = SettingsText.LOCAL_MODE_NOTE,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    if (downloadingOrVerifying) {
         Text(
             text = SettingsText.MODEL_KEEP_OPEN_NOTE,
             style = MaterialTheme.typography.bodySmall,
@@ -387,12 +374,6 @@ private fun RemoteParserContent(
     }
     val urlError = (parsed as? RemoteEndpointResult.Invalid)?.error
     val consentOrigin = (parsed as? RemoteEndpointResult.Valid)?.endpoint?.consentOrigin
-
-    Text(
-        text = SettingsText.API_MODE_NOTE,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 
     OutlinedTextField(
         value = baseUrl,
@@ -452,11 +433,6 @@ private fun RemoteParserContent(
             }
         }
     }
-    Text(
-        text = "The key is stored in Android Keystore-backed storage and is never shown again.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 
     OutlinedTextField(
         value = modelId,
@@ -469,7 +445,7 @@ private fun RemoteParserContent(
             .testTag("remote_model_id"),
     )
     SettingsButtonRow {
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = onFetchModels,
             enabled = state.hasApiKey && !state.modelsLoading,
             modifier = Modifier.testTag("remote_fetch_models"),
@@ -477,7 +453,7 @@ private fun RemoteParserContent(
             Text(if (state.modelsLoading) "Fetching..." else "Fetch models")
         }
         Box {
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = { modelsExpanded = true },
                 enabled = state.models.isNotEmpty(),
                 modifier = Modifier.testTag("remote_choose_model"),
@@ -546,14 +522,14 @@ private fun RemoteParserContent(
     )
 
     SettingsButtonRow {
-        Button(
+        AppButton(
             onClick = { onSaveRemote(baseUrl, modelId, mode, consent, apiKey) },
             enabled = !state.remoteBusy,
             modifier = Modifier.testTag("remote_save"),
         ) {
             Text("Save parser settings")
         }
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = { onTestRemote(baseUrl, modelId, mode, consent, apiKey) },
             enabled = !state.remoteBusy,
             modifier = Modifier.testTag("remote_test"),

@@ -57,8 +57,6 @@ class ReviewScreenTest {
         }
 
         composeRule.onNodeWithTag("review_queue_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("review_queue_count")
-            .assertTextContains("1 message needs review")
         composeRule.onNodeWithText("Low confidence").assertIsDisplayed()
         composeRule.onNodeWithText("60% confidence").assertIsDisplayed()
         composeRule.onNodeWithText("Flash Technolog").assertIsDisplayed()

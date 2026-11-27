@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -21,10 +20,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +37,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.expensetracker.R
 import com.expensetracker.ui.components.AppBackButton
+import com.expensetracker.ui.components.AppOutlinedButton
+import com.expensetracker.ui.components.AppSaveBar
+import com.expensetracker.ui.components.AppTextButton
 import com.expensetracker.ui.components.AppTopAppBar
 
 /**
@@ -77,50 +77,25 @@ internal fun EditorPage(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
         )
-        EditorSaveBar(
+        AppSaveBar(
+            label = ProfilesText.SAVE,
+            savingLabel = ProfilesText.SAVING,
             saving = saving,
             enabled = saveEnabled,
             onSave = onSave,
             testTag = saveTag,
+            // The app shell already pads for the bottom dock.
+            applyNavigationBarsPadding = false,
         )
-    }
-}
-
-@Composable
-internal fun EditorSaveBar(
-    saving: Boolean,
-    enabled: Boolean,
-    onSave: () -> Unit,
-    testTag: String,
-) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            androidx.compose.material3.Button(
-                onClick = onSave,
-                enabled = enabled && !saving,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag(testTag),
-            ) {
-                Text(if (saving) ProfilesText.SAVING else ProfilesText.SAVE)
-            }
-        }
     }
 }
 
 /** Read-only label/value pair used by the profile detail surface. */
 @Composable
 internal fun ProfileValueRow(
-    label: String,
     value: String,
     modifier: Modifier = Modifier,
+    label: String? = null,
     supporting: String? = null,
 ) {
     Column(
@@ -130,11 +105,13 @@ internal fun ProfileValueRow(
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium,
@@ -235,9 +212,8 @@ internal fun PickerField(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = { expanded = true },
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -286,13 +262,11 @@ internal fun ChooseFromInboxButton(
     enabled: Boolean,
     testTag: String,
 ) {
-    OutlinedButton(
+    AppOutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
             .testTag(testTag),
     ) {
         Icon(
@@ -330,12 +304,10 @@ internal fun SenderValueRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        TextButton(
+        AppTextButton(
             onClick = onRemove,
             enabled = enabled,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag(removeTag),
+            modifier = Modifier.testTag(removeTag),
         ) {
             Text(ProfilesText.REMOVE)
         }

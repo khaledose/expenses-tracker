@@ -132,8 +132,6 @@ class DashboardScreenTest {
             .assertTextContains("EGP 5,000.00")
         composeRule.onNodeWithTag("dashboard_d8_note")
             .assertTextContains("Debits only · transfers and cash withdrawals are excluded")
-        composeRule.onNodeWithText("Credits, never subtracted from spend")
-            .assertIsDisplayed()
     }
 
     @Test
@@ -396,8 +394,6 @@ class DashboardScreenTest {
 
         scrollTo("dashboard_trend_chart")
         composeRule.onNodeWithTag("dashboard_trend_chart").assertIsDisplayed()
-        composeRule.onNodeWithTag("dashboard_trend_summary")
-            .assertTextContains("Peak 5 Nov 2026 at EGP 500.00", substring = true)
         composeRule.onNodeWithText("Peak 5 Nov 2026 · EGP 500.00")
             .assertIsDisplayed()
         composeRule.onNodeWithText("1 Nov 2026").assertExists()

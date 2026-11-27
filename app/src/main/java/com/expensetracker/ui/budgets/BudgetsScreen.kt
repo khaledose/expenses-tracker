@@ -21,12 +21,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -37,10 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -60,13 +54,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expensetracker.R
 import com.expensetracker.domain.budget.BudgetStanding
 import com.expensetracker.domain.model.BudgetPeriodType
 import com.expensetracker.ui.components.AmountText
+import com.expensetracker.ui.components.AppFormScreen
+import com.expensetracker.ui.components.AppOutlinedButton
+import com.expensetracker.ui.components.AppSaveBar
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
 import com.expensetracker.ui.components.SectionHeader
@@ -194,14 +189,6 @@ private fun BudgetsList(
                     )
                 }
             },
-        )
-
-        // D8: the spend definition is stated on the surface, not buried in help.
-        Text(
-            text = "Spend excludes transfers and cash withdrawals.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )
 
         when {
@@ -345,26 +332,19 @@ private fun BudgetRow(
             progressFraction = display.progressFraction,
             thresholdFraction = display.thresholdPercent / 100f,
             progressColor = progressColor,
-            modifier = Modifier.fillMaxWidth(),
+            contentDescription = display.thresholdLabel,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("budget_progress_${display.budgetId}"),
         )
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = display.statusLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = statusColor,
-                modifier = Modifier.weight(1f),
-            )
-            display.thresholdLabel?.let { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Text(
+            text = display.statusLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = statusColor,
+        )
 
         display.creditsLabel?.let { credits ->
             Text(
@@ -377,19 +357,28 @@ private fun BudgetRow(
 }
 
 /**
- * A progress bar with a 2 dp marker at the alert threshold. The marker is
- * decorative; the "Alert at 80%" label carries the same information for TalkBack
- * and for anyone who cannot distinguish the track colors.
+ * A progress bar with a 2 dp marker at the alert threshold. The marker stays
+ * decorative; the threshold sentence is exposed as the bar's content
+ * description so TalkBack still reports it.
  */
 @Composable
 private fun ThresholdProgressBar(
     progressFraction: Float,
     thresholdFraction: Float,
     progressColor: androidx.compose.ui.graphics.Color,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
-        modifier = modifier.height(8.dp),
+        modifier = modifier
+            .height(8.dp)
+            .then(
+                if (contentDescription == null) {
+                    Modifier
+                } else {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                },
+            ),
     ) {
         LinearProgressIndicator(
             progress = { progressFraction.coerceIn(0f, 1f) },
@@ -436,303 +425,248 @@ private fun BudgetFormDialog(
     var showEndPicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Dialog(
-        onDismissRequest = { if (!saving) onDismiss() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    AppFormScreen(
+        title = form.title,
+        onDismiss = onDismiss,
+        dismissEnabled = !saving,
+        testTag = "budget_form",
+        closeTag = "budget_form_close",
+        closeLabel = BudgetsText.CANCEL,
+        saveBar = {
+            AppSaveBar(
+                label = BudgetsText.SAVE,
+                savingLabel = BudgetsText.SAVING,
+                saving = saving,
+                onSave = onSave,
+                testTag = "budget_form_save",
+            )
+        },
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("budget_form"),
-            color = MaterialTheme.colorScheme.background,
+        form.generalError?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("budget_form_error"),
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Scaffold(
-                topBar = {
-                    AppTopAppBar(
-                        title = form.title,
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { if (!saving) onDismiss() },
-                                enabled = !saving,
-                                modifier = Modifier.testTag("budget_form_close"),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = BudgetsText.CANCEL,
-                                )
-                            }
-                        },
+            OutlinedTextField(
+                value = form.amountInput,
+                onValueChange = { value ->
+                    onAmount(
+                        value.filter {
+                            it.isDigit() || it == '.' || it == ','
+                        }.take(15),
                     )
                 },
-                bottomBar = { BudgetSaveBar(saving = saving, onSave = onSave) },
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    form.generalError?.let { error ->
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("budget_form_error"),
-                        )
-                    }
+                label = { Text(BudgetsText.AMOUNT_LABEL) },
+                singleLine = true,
+                isError = form.amountError != null,
+                supportingText = form.amountError?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                ),
+                modifier = Modifier
+                    .weight(2f)
+                    .testTag("budget_form_amount"),
+            )
+            OutlinedTextField(
+                value = form.currency,
+                onValueChange = { value ->
+                    onCurrency(
+                        value.filter { it.isLetter() }.take(3),
+                    )
+                },
+                label = { Text(BudgetsText.CURRENCY_LABEL) },
+                singleLine = true,
+                isError = form.currencyError != null,
+                supportingText = form.currencyError?.let { { Text(it) } },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("budget_form_currency"),
+            )
+        }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.Top,
+        LabeledPicker(
+            label = BudgetsText.CATEGORY_LABEL,
+            value = categories.firstOrNull { it.id == form.categoryId }?.name
+                ?: BudgetsText.PICK_CATEGORY,
+            error = form.categoryError,
+            testTag = "budget_form_category",
+            options = categories.map { category ->
+                PickerOption(
+                    key = category.id,
+                    label = category.name,
+                    supporting = if (
+                        category.id in budgetedCategoryIds &&
+                        category.id != form.categoryId
                     ) {
-                        OutlinedTextField(
-                            value = form.amountInput,
-                            onValueChange = { value ->
-                                onAmount(
-                                    value.filter {
-                                        it.isDigit() || it == '.' || it == ','
-                                    }.take(15),
-                                )
-                            },
-                            label = { Text(BudgetsText.AMOUNT_LABEL) },
-                            singleLine = true,
-                            isError = form.amountError != null,
-                            supportingText = form.amountError?.let { { Text(it) } },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
-                            ),
-                            modifier = Modifier
-                                .weight(2f)
-                                .testTag("budget_form_amount"),
-                        )
-                        OutlinedTextField(
-                            value = form.currency,
-                            onValueChange = { value ->
-                                onCurrency(
-                                    value.filter { it.isLetter() }.take(3),
-                                )
-                            },
-                            label = { Text(BudgetsText.CURRENCY_LABEL) },
-                            singleLine = true,
-                            isError = form.currencyError != null,
-                            supportingText = form.currencyError?.let { { Text(it) } },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("budget_form_currency"),
-                        )
-                    }
+                        BudgetsText.ALREADY_BUDGETED
+                    } else {
+                        null
+                    },
+                    enabled = category.id == form.categoryId ||
+                        category.id !in budgetedCategoryIds,
+                )
+            },
+            selectedKey = form.categoryId,
+            onSelect = onCategory,
+        )
 
-                    LabeledPicker(
-                        label = BudgetsText.CATEGORY_LABEL,
-                        value = categories.firstOrNull { it.id == form.categoryId }?.name
-                            ?: BudgetsText.PICK_CATEGORY,
-                        error = form.categoryError,
-                        testTag = "budget_form_category",
-                        options = categories.map { category ->
-                            PickerOption(
-                                key = category.id,
-                                label = category.name,
-                                supporting = if (
-                                    category.id in budgetedCategoryIds &&
-                                    category.id != form.categoryId
-                                ) {
-                                    BudgetsText.ALREADY_BUDGETED
-                                } else {
-                                    null
-                                },
-                                enabled = category.id == form.categoryId ||
-                                    category.id !in budgetedCategoryIds,
-                            )
-                        },
-                        selectedKey = form.categoryId,
-                        onSelect = onCategory,
-                    )
-
-                    LabeledPicker(
-                        label = BudgetsText.PERIOD_LABEL,
-                        value = BudgetsText.periodTypeLabel(form.periodType),
-                        error = null,
-                        testTag = "budget_form_period",
-                        options = BudgetPeriodType.entries.map { type ->
-                            PickerOption(
-                                key = type.name,
-                                label = BudgetsText.periodTypeLabel(type),
-                            )
-                        },
-                        selectedKey = form.periodType.name,
-                        onSelect = { key ->
-                            key?.let { name ->
-                                BudgetPeriodType.entries
-                                    .firstOrNull { it.name == name }
-                                    ?.let(onPeriodType)
-                            }
-                        },
-                    )
-
-                    Text(
-                        text = BudgetsText.periodSupport(form.periodType),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (form.periodType == BudgetPeriodType.EVERY_N_DAYS) {
-                        OutlinedTextField(
-                            value = form.intervalInput,
-                            onValueChange = { value ->
-                                onInterval(value.filter { it.isDigit() }.take(4))
-                            },
-                            label = { Text(BudgetsText.INTERVAL_LABEL) },
-                            singleLine = true,
-                            isError = form.intervalError != null,
-                            supportingText = form.intervalError?.let { { Text(it) } },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("budget_form_interval"),
-                        )
-                    }
-
-                    if (form.periodType == BudgetPeriodType.EVERY_N_DAYS ||
-                        form.periodType == BudgetPeriodType.FIXED
-                    ) {
-                        BudgetDateField(
-                            label = BudgetsText.START_LABEL,
-                            date = form.startDate,
-                            error = null,
-                            testTag = "budget_form_start",
-                            onClick = { showStartPicker = true },
-                        )
-                    }
-
-                    if (form.periodType == BudgetPeriodType.FIXED) {
-                        BudgetDateField(
-                            label = BudgetsText.END_LABEL,
-                            date = form.endDate,
-                            error = form.dateError,
-                            testTag = "budget_form_end",
-                            onClick = { showEndPicker = true },
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = form.thresholdInput,
-                        onValueChange = { value ->
-                            onThreshold(value.filter { it.isDigit() }.take(3))
-                        },
-                        label = { Text(BudgetsText.THRESHOLD_LABEL) },
-                        singleLine = true,
-                        isError = form.thresholdError != null,
-                        supportingText = {
-                            Text(
-                                form.thresholdError ?: BudgetsText.THRESHOLD_SUPPORT,
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("budget_form_threshold"),
-                    )
-
-                    if (form.isEditing) {
-                        TextButton(
-                            onClick = { confirmDelete = true },
-                            enabled = !saving,
-                            modifier = Modifier.testTag("budget_form_delete"),
-                        ) {
-                            Text(
-                                text = BudgetsText.DELETE,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
+        LabeledPicker(
+            label = BudgetsText.PERIOD_LABEL,
+            value = BudgetsText.periodTypeLabel(form.periodType),
+            error = null,
+            testTag = "budget_form_period",
+            options = BudgetPeriodType.entries.map { type ->
+                PickerOption(
+                    key = type.name,
+                    label = BudgetsText.periodTypeLabel(type),
+                )
+            },
+            selectedKey = form.periodType.name,
+            onSelect = { key ->
+                key?.let { name ->
+                    BudgetPeriodType.entries
+                        .firstOrNull { it.name == name }
+                        ?.let(onPeriodType)
                 }
-            }
+            },
+        )
 
-            if (showStartPicker) {
-                BudgetDatePickerDialog(
-                    initialDate = form.startDate,
-                    onDismiss = { showStartPicker = false },
-                    onPick = { date ->
-                        onStartDate(date)
-                        showStartPicker = false
-                    },
+        Text(
+            text = BudgetsText.periodSupport(form.periodType),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (form.periodType == BudgetPeriodType.EVERY_N_DAYS) {
+            OutlinedTextField(
+                value = form.intervalInput,
+                onValueChange = { value ->
+                    onInterval(value.filter { it.isDigit() }.take(4))
+                },
+                label = { Text(BudgetsText.INTERVAL_LABEL) },
+                singleLine = true,
+                isError = form.intervalError != null,
+                supportingText = form.intervalError?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("budget_form_interval"),
+            )
+        }
+
+        if (form.periodType == BudgetPeriodType.EVERY_N_DAYS ||
+            form.periodType == BudgetPeriodType.FIXED
+        ) {
+            BudgetDateField(
+                label = BudgetsText.START_LABEL,
+                date = form.startDate,
+                error = null,
+                testTag = "budget_form_start",
+                onClick = { showStartPicker = true },
+            )
+        }
+
+        if (form.periodType == BudgetPeriodType.FIXED) {
+            BudgetDateField(
+                label = BudgetsText.END_LABEL,
+                date = form.endDate,
+                error = form.dateError,
+                testTag = "budget_form_end",
+                onClick = { showEndPicker = true },
+            )
+        }
+
+        OutlinedTextField(
+            value = form.thresholdInput,
+            onValueChange = { value ->
+                onThreshold(value.filter { it.isDigit() }.take(3))
+            },
+            label = { Text(BudgetsText.THRESHOLD_LABEL) },
+            singleLine = true,
+            isError = form.thresholdError != null,
+            supportingText = {
+                Text(
+                    form.thresholdError ?: BudgetsText.THRESHOLD_SUPPORT,
                 )
-            }
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("budget_form_threshold"),
+        )
 
-            if (showEndPicker) {
-                BudgetDatePickerDialog(
-                    initialDate = form.endDate ?: form.startDate,
-                    onDismiss = { showEndPicker = false },
-                    onPick = { date ->
-                        onEndDate(date)
-                        showEndPicker = false
-                    },
-                )
-            }
-
-            if (confirmDelete) {
-                AlertDialog(
-                    onDismissRequest = { confirmDelete = false },
-                    title = { Text(BudgetsText.DELETE_TITLE) },
-                    text = { Text(BudgetsText.DELETE_MESSAGE) },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                confirmDelete = false
-                                onDelete()
-                            },
-                            modifier = Modifier.testTag("budget_delete_confirm"),
-                        ) {
-                            Text(
-                                text = BudgetsText.DELETE_CONFIRM,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { confirmDelete = false }) {
-                            Text(BudgetsText.CANCEL)
-                        }
-                    },
+        if (form.isEditing) {
+            TextButton(
+                onClick = { confirmDelete = true },
+                enabled = !saving,
+                modifier = Modifier.testTag("budget_form_delete"),
+            ) {
+                Text(
+                    text = BudgetsText.DELETE,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun BudgetSaveBar(saving: Boolean, onSave: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Button(
-                onClick = onSave,
-                enabled = !saving,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("budget_form_save"),
-            ) {
-                Text(if (saving) BudgetsText.SAVING else BudgetsText.SAVE)
-            }
+        if (showStartPicker) {
+            BudgetDatePickerDialog(
+                initialDate = form.startDate,
+                onDismiss = { showStartPicker = false },
+                onPick = { date ->
+                    onStartDate(date)
+                    showStartPicker = false
+                },
+            )
+        }
+
+        if (showEndPicker) {
+            BudgetDatePickerDialog(
+                initialDate = form.endDate ?: form.startDate,
+                onDismiss = { showEndPicker = false },
+                onPick = { date ->
+                    onEndDate(date)
+                    showEndPicker = false
+                },
+            )
+        }
+
+        if (confirmDelete) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(BudgetsText.DELETE_TITLE) },
+                text = { Text(BudgetsText.DELETE_MESSAGE) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmDelete = false
+                            onDelete()
+                        },
+                        modifier = Modifier.testTag("budget_delete_confirm"),
+                    ) {
+                        Text(
+                            text = BudgetsText.DELETE_CONFIRM,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) {
+                        Text(BudgetsText.CANCEL)
+                    }
+                },
+            )
         }
     }
 }
@@ -766,9 +700,8 @@ private fun LabeledPicker(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = { expanded = true },
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -836,9 +769,8 @@ private fun BudgetDateField(
     onClick: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)

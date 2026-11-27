@@ -21,6 +21,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -64,8 +65,13 @@ class TransactionEditorScreenshotTest {
 
     @Test
     fun capturesLargeFont() {
-        // The host activity's configuration supplies fontScale, so this shot is
-        // taken from a run with the system font scale set to 1.3.
+        // The Dialog reads fontScale from the host activity's configuration, not
+        // from the test's LocalDensity, so this shot needs the system font scale
+        // at 1.3. Skip instead of writing a mislabelled 1.0 capture.
+        assumeTrue(
+            "Run with system font_scale 1.3 (see docs/validation/ui-pass/README.md)",
+            systemFontScale() > 1.25f,
+        )
         composeRule.setContent {
             ExpensesTrackerTheme(darkTheme = false) {
                 TransactionCreateScreen(
@@ -101,6 +107,10 @@ class TransactionEditorScreenshotTest {
         }
         assertTrue("Missing screenshot $name", file.length() > 0L)
     }
+
+    private fun systemFontScale(): Float =
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .resources.configuration.fontScale
 
     private fun options(): TransactionEditorOptions = TransactionEditorOptions(
         profiles = listOf(

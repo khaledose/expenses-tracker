@@ -364,10 +364,9 @@ class SettingsSubpagesScreenTest {
             )
         }
 
+        composeRule.onNodeWithTag("data_delete_button").assertIsDisplayed()
         composeRule.onNodeWithTag("data_delete_button").performClick()
         assertEquals(1, deletionRequested)
-        composeRule.onNodeWithText("CSV import and export are not part of this version.")
-            .assertIsDisplayed()
     }
 
     @Test

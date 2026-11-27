@@ -4,35 +4,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -56,8 +39,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.expensetracker.R
 import com.expensetracker.data.repository.TransactionEditorOptions
 import com.expensetracker.domain.model.Category
@@ -66,7 +47,8 @@ import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionListItem
-import com.expensetracker.ui.components.AppTopAppBar
+import com.expensetracker.ui.components.AppFormScreen
+import com.expensetracker.ui.components.AppSaveBar
 import com.expensetracker.ui.components.CategoryPicker
 import com.expensetracker.ui.components.ProfilePicker
 import com.expensetracker.ui.theme.AmountLargeTextStyle
@@ -130,153 +112,138 @@ internal fun TransactionEditScreen(
         }
     }
 
-    EditorDialog(onDismiss = { if (!saving) onDismiss() }) {
-        Scaffold(
-            topBar = {
-                AppTopAppBar(
-                    title = TITLE_EDIT,
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!saving) onDismiss() },
-                            enabled = !saving,
-                            modifier = Modifier.testTag("edit_cancel"),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = "Cancel",
-                            )
-                        }
-                    },
+    AppFormScreen(
+        title = TITLE_EDIT,
+        onDismiss = onDismiss,
+        dismissEnabled = !saving,
+        testTag = "transaction_editor_dialog",
+        closeTag = "edit_cancel",
+        closeLabel = "Cancel",
+        saveBar = {
+            AppSaveBar(
+                label = "Save changes",
+                savingLabel = "Saving...",
+                saving = saving,
+                onSave = ::submit,
+                testTag = "edit_save",
+            )
+        },
+    ) {
+        Text(
+            text = editorSubtitle(item),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        AmountCurrencyFields(
+            amount = draft.amount,
+            currency = draft.currency,
+            amountError = errors.amount,
+            currencyError = errors.currency,
+            amountTag = "edit_amount",
+            currencyTag = "edit_currency",
+            onAmount = { draft = draft.copy(amount = it) },
+            onCurrency = { draft = draft.copy(currency = it.uppercase(Locale.ROOT)) },
+        )
+
+        TypeField(
+            selected = draft.direction,
+            tagPrefix = "edit_direction",
+            onSelect = { draft = draft.copy(direction = it) },
+        )
+
+        DateTimeFields(
+            date = draft.dateDisplay(),
+            time = draft.timeDisplay(),
+            dateError = errors.date,
+            timeError = errors.time,
+            dateTag = "edit_date",
+            timeTag = "edit_time",
+            onPickDate = { showDatePicker = true },
+            onPickTime = { showTimePicker = true },
+        )
+
+        val merchantCategoryName = options.knownMerchantCategoryName(draft.merchant)
+        OutlinedTextField(
+            value = draft.merchant,
+            onValueChange = { draft = draft.copy(merchant = it) },
+            label = { Text("Merchant") },
+            singleLine = true,
+            supportingText = merchantCategoryName?.let { categoryName ->
+                {
+                    Text(
+                        TransactionsText.knownMerchantHint(categoryName),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("edit_merchant"),
+        )
+
+        CategoryPicker(
+            categories = options.categories,
+            selectedCategoryId = draft.categoryId,
+            onSelect = { categoryId ->
+                val record = options.categories.firstOrNull { it.id == categoryId }
+                draft = draft.copy(
+                    categoryId = categoryId,
+                    category = record?.enumValue() ?: draft.category,
                 )
             },
-            bottomBar = {
-                EditorSaveBar(
-                    saving = saving,
-                    label = "Save changes",
-                    savingLabel = "Saving...",
-                    onSave = ::submit,
-                    testTag = "edit_save",
-                )
-            },
-        ) { innerPadding ->
-            EditorFormColumn(innerPadding) {
-                Text(
-                    text = editorSubtitle(item),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            label = "Category",
+            error = errors.category,
+            testTag = "edit_category",
+        )
 
-                AmountCurrencyFields(
-                    amount = draft.amount,
-                    currency = draft.currency,
-                    amountError = errors.amount,
-                    currencyError = errors.currency,
-                    amountTag = "edit_amount",
-                    currencyTag = "edit_currency",
-                    onAmount = { draft = draft.copy(amount = it) },
-                    onCurrency = { draft = draft.copy(currency = it.uppercase(Locale.ROOT)) },
-                )
+        ProfilePicker(
+            profiles = options.profiles,
+            selectedProfileId = draft.profileId,
+            onSelect = { draft = draft.copy(profileId = it) },
+            label = "Wallet",
+            includeUnassigned = true,
+            error = errors.profile,
+            testTag = "edit_profile",
+        )
 
-                TypeField(
-                    selected = draft.direction,
-                    tagPrefix = "edit_direction",
-                    onSelect = { draft = draft.copy(direction = it) },
-                )
+        OutlinedTextField(
+            value = draft.reference,
+            onValueChange = { draft = draft.copy(reference = it) },
+            label = { Text("Reference") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("edit_reference"),
+        )
 
-                DateTimeFields(
-                    date = draft.dateDisplay(),
-                    time = draft.timeDisplay(),
-                    dateError = errors.date,
-                    timeError = errors.time,
-                    dateTag = "edit_date",
-                    timeTag = "edit_time",
-                    onPickDate = { showDatePicker = true },
-                    onPickTime = { showTimePicker = true },
-                )
+        NotesField(
+            notes = draft.notes,
+            error = errors.notes,
+            testTag = "edit_notes",
+            onNotes = { draft = draft.copy(notes = it) },
+        )
 
-                val merchantCategoryName = options.knownMerchantCategoryName(draft.merchant)
-                OutlinedTextField(
-                    value = draft.merchant,
-                    onValueChange = { draft = draft.copy(merchant = it) },
-                    label = { Text("Merchant") },
-                    singleLine = true,
-                    supportingText = merchantCategoryName?.let { categoryName ->
-                        {
-                            Text(
-                                TransactionsText.knownMerchantHint(categoryName),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("edit_merchant"),
-                )
+        if (showDatePicker) {
+            EditorDatePickerDialog(
+                initialIsoDate = draft.date,
+                onDismiss = { showDatePicker = false },
+                onPick = { date ->
+                    draft = draft.copy(date = date.toString())
+                    showDatePicker = false
+                },
+            )
+        }
 
-                CategoryPicker(
-                    categories = options.categories,
-                    selectedCategoryId = draft.categoryId,
-                    onSelect = { categoryId ->
-                        val record = options.categories.firstOrNull { it.id == categoryId }
-                        draft = draft.copy(
-                            categoryId = categoryId,
-                            category = record?.enumValue() ?: draft.category,
-                        )
-                    },
-                    label = "Category",
-                    error = errors.category,
-                    testTag = "edit_category",
-                )
-
-                ProfilePicker(
-                    profiles = options.profiles,
-                    selectedProfileId = draft.profileId,
-                    onSelect = { draft = draft.copy(profileId = it) },
-                    label = "Wallet",
-                    includeUnassigned = true,
-                    error = errors.profile,
-                    testTag = "edit_profile",
-                )
-
-                OutlinedTextField(
-                    value = draft.reference,
-                    onValueChange = { draft = draft.copy(reference = it) },
-                    label = { Text("Reference") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("edit_reference"),
-                )
-
-                NotesField(
-                    notes = draft.notes,
-                    error = errors.notes,
-                    testTag = "edit_notes",
-                    onNotes = { draft = draft.copy(notes = it) },
-                )
-            }
-
-            if (showDatePicker) {
-                EditorDatePickerDialog(
-                    initialIsoDate = draft.date,
-                    onDismiss = { showDatePicker = false },
-                    onPick = { date ->
-                        draft = draft.copy(date = date.toString())
-                        showDatePicker = false
-                    },
-                )
-            }
-
-            if (showTimePicker) {
-                EditorTimePickerDialog(
-                    initialTime = draft.localTimeOrNull() ?: LocalTime.NOON,
-                    onDismiss = { showTimePicker = false },
-                    onPick = { time ->
-                        draft = draft.copy(time = formatEditorTime(time))
-                        showTimePicker = false
-                    },
-                )
-            }
+        if (showTimePicker) {
+            EditorTimePickerDialog(
+                initialTime = draft.localTimeOrNull() ?: LocalTime.NOON,
+                onDismiss = { showTimePicker = false },
+                onPick = { time ->
+                    draft = draft.copy(time = formatEditorTime(time))
+                    showTimePicker = false
+                },
+            )
         }
     }
 }
@@ -326,202 +293,148 @@ internal fun TransactionCreateScreen(
         }
     }
 
-    EditorDialog(onDismiss = { if (!saving) onDismiss() }) {
-        Scaffold(
-            topBar = {
-                AppTopAppBar(
-                    title = TITLE_CREATE,
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!saving) onDismiss() },
-                            enabled = !saving,
-                            modifier = Modifier.testTag("create_cancel"),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = "Cancel",
-                            )
-                        }
-                    },
-                )
-            },
-            bottomBar = {
-                EditorSaveBar(
-                    saving = saving,
-                    label = "Add transaction",
-                    savingLabel = "Adding...",
-                    onSave = ::submit,
-                    testTag = "create_save",
-                )
-            },
-        ) { innerPadding ->
-            EditorFormColumn(innerPadding) {
-                Text(
-                    text = "Manual entry · no bank message",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                AmountCurrencyFields(
-                    amount = draft.amount,
-                    currency = draft.currency,
-                    amountError = errors.amount,
-                    currencyError = errors.currency,
-                    amountTag = "create_amount",
-                    currencyTag = "create_currency",
-                    onAmount = { draft = draft.copy(amount = it) },
-                    onCurrency = { draft = draft.copy(currency = it.uppercase(Locale.ROOT)) },
-                )
-
-                TypeField(
-                    selected = draft.direction,
-                    tagPrefix = "create_direction",
-                    onSelect = { draft = draft.copy(direction = it) },
-                )
-
-                DateTimeFields(
-                    date = draft.dateDisplay(),
-                    time = draft.timeDisplay(),
-                    dateError = errors.date,
-                    timeError = errors.time,
-                    dateTag = "create_date",
-                    timeTag = "create_time",
-                    onPickDate = { showDatePicker = true },
-                    onPickTime = { showTimePicker = true },
-                )
-
-                val merchantCategoryName = options.knownMerchantCategoryName(draft.merchant)
-                OutlinedTextField(
-                    value = draft.merchant,
-                    onValueChange = { draft = draft.copy(merchant = it) },
-                    label = { Text("Merchant (optional)") },
-                    singleLine = true,
-                    isError = errors.merchant != null,
-                    supportingText = when {
-                        errors.merchant != null -> {
-                            { Text(requireNotNull(errors.merchant)) }
-                        }
-
-                        merchantCategoryName != null -> {
-                            {
-                                Text(
-                                    TransactionsText.knownMerchantHint(merchantCategoryName),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-
-                        else -> null
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("create_merchant"),
-                )
-
-                CategoryPicker(
-                    categories = options.categories,
-                    selectedCategoryId = draft.categoryId,
-                    onSelect = { draft = draft.copy(categoryId = it) },
-                    label = "Category",
-                    error = errors.category,
-                    testTag = "create_category",
-                )
-
-                ProfilePicker(
-                    profiles = options.profiles,
-                    selectedProfileId = draft.profileId,
-                    onSelect = {
-                        profileTouched = true
-                        draft = draft.copy(profileId = it)
-                    },
-                    label = "Wallet",
-                    includeUnassigned = true,
-                    error = errors.profile,
-                    testTag = "create_profile",
-                )
-
-                OutlinedTextField(
-                    value = draft.reference,
-                    onValueChange = { draft = draft.copy(reference = it) },
-                    label = { Text("Reference") },
-                    singleLine = true,
-                    isError = errors.reference != null,
-                    supportingText = errors.reference?.let { { Text(it) } },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("create_reference"),
-                )
-
-                NotesField(
-                    notes = draft.notes,
-                    error = errors.notes,
-                    testTag = "create_notes",
-                    onNotes = { draft = draft.copy(notes = it) },
-                )
-            }
-
-            if (showDatePicker) {
-                EditorDatePickerDialog(
-                    initialIsoDate = draft.date,
-                    onDismiss = { showDatePicker = false },
-                    onPick = { date ->
-                        draft = draft.copy(date = date.toString())
-                        showDatePicker = false
-                    },
-                )
-            }
-
-            if (showTimePicker) {
-                EditorTimePickerDialog(
-                    initialTime = draft.localTimeOrNull() ?: LocalTime.NOON,
-                    onDismiss = { showTimePicker = false },
-                    onPick = { time ->
-                        draft = draft.copy(time = formatEditorTime(time))
-                        showTimePicker = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EditorDialog(
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    AppFormScreen(
+        title = TITLE_CREATE,
+        onDismiss = onDismiss,
+        dismissEnabled = !saving,
+        testTag = "transaction_editor_dialog",
+        closeTag = "create_cancel",
+        closeLabel = "Cancel",
+        saveBar = {
+            AppSaveBar(
+                label = "Add transaction",
+                savingLabel = "Adding...",
+                saving = saving,
+                onSave = ::submit,
+                testTag = "create_save",
+            )
+        },
     ) {
-        Surface(
+        Text(
+            text = "Manual entry · no bank message",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        AmountCurrencyFields(
+            amount = draft.amount,
+            currency = draft.currency,
+            amountError = errors.amount,
+            currencyError = errors.currency,
+            amountTag = "create_amount",
+            currencyTag = "create_currency",
+            onAmount = { draft = draft.copy(amount = it) },
+            onCurrency = { draft = draft.copy(currency = it.uppercase(Locale.ROOT)) },
+        )
+
+        TypeField(
+            selected = draft.direction,
+            tagPrefix = "create_direction",
+            onSelect = { draft = draft.copy(direction = it) },
+        )
+
+        DateTimeFields(
+            date = draft.dateDisplay(),
+            time = draft.timeDisplay(),
+            dateError = errors.date,
+            timeError = errors.time,
+            dateTag = "create_date",
+            timeTag = "create_time",
+            onPickDate = { showDatePicker = true },
+            onPickTime = { showTimePicker = true },
+        )
+
+        val merchantCategoryName = options.knownMerchantCategoryName(draft.merchant)
+        OutlinedTextField(
+            value = draft.merchant,
+            onValueChange = { draft = draft.copy(merchant = it) },
+            label = { Text("Merchant (optional)") },
+            singleLine = true,
+            isError = errors.merchant != null,
+            supportingText = when {
+                errors.merchant != null -> {
+                    { Text(requireNotNull(errors.merchant)) }
+                }
+
+                merchantCategoryName != null -> {
+                    {
+                        Text(
+                            TransactionsText.knownMerchantHint(merchantCategoryName),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                else -> null
+            },
             modifier = Modifier
-                .fillMaxSize()
-                .testTag("transaction_editor_dialog"),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            content()
+                .fillMaxWidth()
+                .testTag("create_merchant"),
+        )
+
+        CategoryPicker(
+            categories = options.categories,
+            selectedCategoryId = draft.categoryId,
+            onSelect = { draft = draft.copy(categoryId = it) },
+            label = "Category",
+            error = errors.category,
+            testTag = "create_category",
+        )
+
+        ProfilePicker(
+            profiles = options.profiles,
+            selectedProfileId = draft.profileId,
+            onSelect = {
+                profileTouched = true
+                draft = draft.copy(profileId = it)
+            },
+            label = "Wallet",
+            includeUnassigned = true,
+            error = errors.profile,
+            testTag = "create_profile",
+        )
+
+        OutlinedTextField(
+            value = draft.reference,
+            onValueChange = { draft = draft.copy(reference = it) },
+            label = { Text("Reference") },
+            singleLine = true,
+            isError = errors.reference != null,
+            supportingText = errors.reference?.let { { Text(it) } },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("create_reference"),
+        )
+
+        NotesField(
+            notes = draft.notes,
+            error = errors.notes,
+            testTag = "create_notes",
+            onNotes = { draft = draft.copy(notes = it) },
+        )
+
+        if (showDatePicker) {
+            EditorDatePickerDialog(
+                initialIsoDate = draft.date,
+                onDismiss = { showDatePicker = false },
+                onPick = { date ->
+                    draft = draft.copy(date = date.toString())
+                    showDatePicker = false
+                },
+            )
+        }
+
+        if (showTimePicker) {
+            EditorTimePickerDialog(
+                initialTime = draft.localTimeOrNull() ?: LocalTime.NOON,
+                onDismiss = { showTimePicker = false },
+                onPick = { time ->
+                    draft = draft.copy(time = formatEditorTime(time))
+                    showTimePicker = false
+                },
+            )
         }
     }
-}
-
-@Composable
-private fun EditorFormColumn(
-    innerPadding: PaddingValues,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(innerPadding)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        content = content,
-    )
 }
 
 @Composable
@@ -652,50 +565,6 @@ private fun NotesField(
             .fillMaxWidth()
             .testTag(testTag),
     )
-}
-
-@Composable
-private fun EditorSaveBar(
-    saving: Boolean,
-    label: String,
-    savingLabel: String,
-    onSave: () -> Unit,
-    testTag: String,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Button(
-                onClick = onSave,
-                enabled = !saving,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .heightIn(min = 48.dp)
-                    .testTag(testTag),
-            ) {
-                if (saving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = LocalContentColor.current,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(savingLabel)
-                } else {
-                    Text(label)
-                }
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
