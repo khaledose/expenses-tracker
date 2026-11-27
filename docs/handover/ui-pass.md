@@ -1,13 +1,14 @@
 # UI pass — handover
 
-Branch: `ui/pass`, working tree only (nothing committed). Goal: one calm,
-engineered Material 3 ledger. No new features, no new screens, no raw SMS outside
-Review detail.
+Branch: `ui/pass`, merged to `master` and pushed. Goal: one calm, engineered
+Material 3 ledger. No new features, no new screens, no raw SMS outside Review
+detail.
 
 ## Contract (kept)
 
 - Gutter 16 dp everywhere, including Dashboard sections and charts.
-- Rows: 56 dp settings/list, 64 dp hub, 72 dp feed/review.
+- Rows: 56 dp settings/list/hub, 72 dp feed/review; composite rows grow with
+  their content.
 - Form: full-screen, 16 dp gutters, 16 dp field gap, sticky 64 dp save bar with a
   hairline divider, 48 dp minimum control, 12 dp button radius.
 - Icons: 24 action, 20 inline status, 16 chip/close, 32 progress.
@@ -52,6 +53,15 @@ D8 in one line; Review detail is one flat status row; profile rows read
    override" (same for "Sender ID" in the empty profile editor). `ProfileValueRow`
    now takes an optional label and both empty states omit the duplicate.
 
+**Phase 5 — button unification.** Every filled and outlined action in the feature
+UI now uses `AppButton`/`AppOutlinedButton` at the 12 dp ledger shape (26 call
+sites): Parser, Sync server, SMS access, Notifications, Data management (error
+colours preserved), the filter sheets, Budgets pickers, CategoryPicker,
+ProfilePicker, SenderPicker, Review category, and “Load more”. Chips stay pills;
+IconButton, SegmentedButton, Checkbox, Switch, RadioButton, and dialog text
+actions stay Material defaults. Screenshot evidence was refreshed after the
+sweep.
+
 Accepted, not changed:
 
 - `dashboard_dark.png` and `dashboard_categories_dark.png` are byte-identical:
@@ -63,7 +73,7 @@ Accepted, not changed:
   dialog scrim. The real app check (Add transaction on `emulator-5554`) shows a
   legible status bar and no double top inset.
 
-## Commands and results (Phase 4)
+## Commands and results (final)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/connected-test.ps1
@@ -89,12 +99,17 @@ Screenshot evidence was pulled from
   `BudgetsScreenTest` assertions, not by a capture.
 - Profile/pair detail rows use ` - ` between cycle dates while `DESIGN.md`
   writes an en dash; the app is internally consistent, so it was left alone.
+- Text-only actions remain Material `TextButton`s: they have no visible fill or
+  outline, so the 12 dp button shape does not apply. They keep the existing
+  minimum touch targets.
 - `git diff --check` is clean; the only whitespace warnings are the repo's
   existing CRLF notices.
-- `.opencode/skills/impeccable/*`, `.agents/`, and `skills-lock.json` were
-  already modified/untracked before this phase and were not touched.
+- `.opencode/skills/impeccable/*`, `.agents/skills/ponytail`, and
+  `skills-lock.json` are the requested tooling update and are included.
 
 ## Branch state
 
-`ui/pass`, uncommitted. Changed: 30 main/test files plus the new components and
-`Dimens.kt`; new `docs/handover/ui-pass.md` and `docs/validation/ui-pass/`.
+`ui/pass` is merged to `master` and pushed to `origin`, including the refreshed
+`docs/validation/ui-pass/` evidence. The implementation lives in the shared
+components under `ui/components` and `ui/theme/Dimens.kt`; 130 files changed
+across the pass.
