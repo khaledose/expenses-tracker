@@ -20,11 +20,14 @@ import androidx.compose.ui.test.performTextInput
 import com.expensetracker.data.llm.local.LocalModelStatus
 import com.expensetracker.data.repository.ProcessingCounts
 import com.expensetracker.data.repository.ProcessingListKind
+import com.expensetracker.data.repository.ProcessingListRow
+import com.expensetracker.data.repository.ProcessingTone
 import com.expensetracker.data.repository.SetupCounts
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.ingest.SmsImportRange
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
+import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -260,17 +263,68 @@ class SettingsSubpagesScreenTest {
             )
         }
 
-        listOf(
-            "processing_count_received",
-            "processing_count_parsed",
-            "processing_count_awaiting_review",
-            "processing_count_failed",
-            "processing_count_synced",
-            "processing_count_pending",
-        ).forEach { tag -> composeRule.onNodeWithTag(tag).assertIsDisplayed() }
+        // The app bar names the surface; no section heading or explanation sits above the counters.
+        composeRule.onNodeWithText("Counts").assertDoesNotExist()
+        composeRule.onNodeWithText(
+            "Every count opens the rows behind it. Received messages show sender, " +
+                "date, and state only.",
+        ).assertDoesNotExist()
+        composeRule.onNodeWithTag("section_processing_counts").assertExists()
 
-        composeRule.onNodeWithTag("processing_count_failed").performClick()
-        assertEquals(ProcessingListKind.FAILED, opened)
+        val tags = listOf(
+            "processing_count_received" to ProcessingListKind.RECEIVED,
+            "processing_count_parsed" to ProcessingListKind.PARSED,
+            "processing_count_awaiting_review" to ProcessingListKind.AWAITING_REVIEW,
+            "processing_count_failed" to ProcessingListKind.FAILED,
+            "processing_count_synced" to ProcessingListKind.SYNCED,
+            "processing_count_pending" to ProcessingListKind.PENDING,
+        )
+        tags.forEach { (tag, _) -> composeRule.onNodeWithTag(tag).assertIsDisplayed() }
+
+        // Rows keep the shipped top-to-bottom order.
+        val tops = tags.map { (tag, _) ->
+            composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top
+        }
+        assertEquals(tops.sorted(), tops)
+
+        tags.forEach { (tag, kind) ->
+            composeRule.onNodeWithTag(tag).performClick()
+            assertEquals(kind, opened)
+        }
+    }
+
+    @Test
+    fun processingListsShowOneShortPrivacyLineOnlyOnMessageDerivedLists() {
+        var kind by androidx.compose.runtime.mutableStateOf(ProcessingListKind.RECEIVED)
+        setContent {
+            ProcessingList(
+                kind = kind,
+                rows = listOf(
+                    ProcessingListRow(
+                        id = "row-1",
+                        title = "CIB •••• 1234",
+                        supporting = "Message 481",
+                        timestamp = Instant.parse("2026-11-20T09:30:00Z"),
+                        status = "Parsed",
+                        tone = ProcessingTone.NORMAL,
+                    ),
+                ),
+                loading = false,
+            )
+        }
+
+        composeRule.onNodeWithText("Message text is never shown here.").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "This list is a local status view; it never includes message text.",
+        ).assertDoesNotExist()
+
+        kind = ProcessingListKind.SYNCED
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Message text is never shown here.").assertDoesNotExist()
+
+        kind = ProcessingListKind.PENDING
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Message text is never shown here.").assertDoesNotExist()
     }
 
     @Test

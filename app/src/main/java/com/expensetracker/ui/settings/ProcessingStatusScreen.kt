@@ -33,9 +33,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Sync status: six counters, each opening a bounded list. Received
- * and failed rows show sender, date, and state only; the SMS body never enters
- * this surface.
+ * Sync status: six counters directly under the app bar, each opening a bounded
+ * list. Received and failed rows show sender, date, and state only; the SMS body
+ * never enters this surface.
  */
 @Composable
 fun ProcessingStatusScreen(
@@ -79,12 +79,11 @@ internal fun ProcessingCounters(
     state: ProcessingStatusUiState,
     onOpen: (ProcessingListKind) -> Unit,
 ) {
-    SettingsSection(
-        title = "Counts",
-        supporting = "Every count opens the rows behind it. Received messages show sender, " +
-            "date, and state only.",
-        modifier = Modifier.testTag("section_processing_counts"),
-        showDivider = false,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("section_processing_counts"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (state.countsLoading) {
             LinearProgressIndicator(
@@ -188,7 +187,7 @@ private fun CounterRow(
 }
 
 @Composable
-private fun ProcessingList(
+internal fun ProcessingList(
     kind: ProcessingListKind,
     rows: List<ProcessingListRow>,
     loading: Boolean,
@@ -212,20 +211,18 @@ private fun ProcessingList(
                     )
                 }
             }
-            Text(
-                text = if (kind == ProcessingListKind.RECEIVED ||
-                    kind == ProcessingListKind.FAILED ||
-                    kind == ProcessingListKind.AWAITING_REVIEW
-                ) {
-                    "Message text is never shown here. Open the review detail to inspect and " +
-                        "approve or reject a parse."
-                } else {
-                    "This list is a local status view; it never includes message text."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 16.dp),
-            )
+            // Message-derived rows carry one short privacy line; the other lists omit it.
+            if (kind == ProcessingListKind.RECEIVED ||
+                kind == ProcessingListKind.FAILED ||
+                kind == ProcessingListKind.AWAITING_REVIEW
+            ) {
+                Text(
+                    text = "Message text is never shown here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            }
         }
     }
 }

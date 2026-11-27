@@ -484,8 +484,19 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   signal only.
 - Secret fields are masked and never seeded from storage.
 
-### SMS access
+### Sync status
 
+- Six counters sit directly under the app bar: Received, Parsed, Awaiting
+  review, Failed, Synced, Pending. There is no section title or explanation above
+  them; the app bar already names the surface.
+- Every row stays flat, 56 dp minimum, with the count right-aligned and a
+  chevron; tapping it opens that list. The loading indicator sits above the rows
+  and does not shift them.
+- The opened list carries one short privacy line ("Message text is never shown
+  here.") only where rows derive from SMS — Received, Failed, and Awaiting
+  review. Sync-only lists (Synced, Pending) carry no disclaimer.
+
+### SMS access
 - Two compact sections only: **SMS access** then **Import messages**. No long
   disclosure paragraphs, no permanent-denial paragraph, no footer note.
 - **SMS access** is one status line ("SMS access granted" / "SMS access not

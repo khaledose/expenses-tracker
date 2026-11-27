@@ -635,3 +635,17 @@ ememberSaveable state inside AppShell: an index for
   token, Save, Test connection, Sync now, configured status, and test result keep
   their tags and behavior. Save remains the only primary action; Test connection
   and Sync now stay outlined.
+
+## v7.1 T04 - Sync status opens on the counters
+
+- **No section heading above the six counters.** The top app bar already names
+  the surface, so the "Counts" title and its "every count opens..." explanation
+  were removed. `section_processing_counts` now sits on a plain `Column` so
+  existing UI tests keep finding the block, and the counters keep their order,
+  labels, supporting lines, count alignment, chevron, tags, and click behavior.
+- **One privacy line, only where it applies.** The opened lists no longer repeat
+  "This list is a local status view..." on the sync-only surfaces (Synced,
+  Pending). Received, Failed, and Awaiting review keep the short "Message text is
+  never shown here." line; the guarantee is unchanged, the copy is shorter.
+- **The loading state stays in place.** `LinearProgressIndicator` remains above
+  the rows, so the counters do not jump when counts arrive.
