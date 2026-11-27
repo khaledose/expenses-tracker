@@ -151,6 +151,29 @@ class ReviewScreenTest {
     }
 
     @Test
+    fun typeIsExpenseOrIncomeWhileInstrumentProvenanceStays() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                ReviewDetailContent(
+                    state = ReviewDetailUiState(loading = false, detail = detail()),
+                    onBack = {},
+                    onApprove = {},
+                    onReject = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Type").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("review_direction_debit").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("review_direction_credit").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("review_direction_unknown").assertDoesNotExist()
+        composeRule.onNodeWithTag("review_instrument_credit_card")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("review_last4").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun rejectRequiresConfirmation() {
         var rejected = false
         composeRule.setContent {

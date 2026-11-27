@@ -63,7 +63,6 @@ import com.expensetracker.data.repository.TransactionEditorOptions
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.CategoryRecord
 import com.expensetracker.domain.model.Direction
-import com.expensetracker.domain.model.InstrumentType
 import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionListItem
@@ -118,7 +117,14 @@ internal fun TransactionEditScreen(
     }
 
     fun submit() {
-        when (val result = TransactionEditParser.parse(draft, options.categories, options.profiles)) {
+        when (
+            val result = TransactionEditParser.parse(
+                draft = draft,
+                categories = options.categories,
+                profiles = options.profiles,
+                validateInstrumentLast4 = false,
+            )
+        ) {
             is TransactionEditParseResult.Valid -> onSave(result.edit)
             is TransactionEditParseResult.Invalid -> errors = result.errors
         }
@@ -171,7 +177,7 @@ internal fun TransactionEditScreen(
                     onCurrency = { draft = draft.copy(currency = it.uppercase(Locale.ROOT)) },
                 )
 
-                DirectionField(
+                TypeField(
                     selected = draft.direction,
                     tagPrefix = "edit_direction",
                     onSelect = { draft = draft.copy(direction = it) },
@@ -226,44 +232,10 @@ internal fun TransactionEditScreen(
                     profiles = options.profiles,
                     selectedProfileId = draft.profileId,
                     onSelect = { draft = draft.copy(profileId = it) },
-                    label = "Profile",
+                    label = "Wallet",
                     includeUnassigned = true,
                     error = errors.profile,
                     testTag = "edit_profile",
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Instrument", style = MaterialTheme.typography.titleSmall)
-                    SegmentedChoice(
-                        options = InstrumentType.entries,
-                        selected = draft.instrumentType,
-                        label = TransactionsText::instrumentTypeLabel,
-                        tag = { "edit_instrument_${it.name.lowercase(Locale.ROOT)}" },
-                        onSelect = { draft = draft.copy(instrumentType = it) },
-                    )
-                    OutlinedTextField(
-                        value = draft.instrumentLast4,
-                        onValueChange = { value ->
-                            draft = draft.copy(
-                                instrumentLast4 = value.filter { it.isDigit() }.take(4),
-                            )
-                        },
-                        label = { Text("Card last 4 digits") },
-                        singleLine = true,
-                        isError = errors.instrumentLast4 != null,
-                        supportingText = errors.instrumentLast4?.let { { Text(it) } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("edit_last4"),
-                    )
-                }
-
-                NotesField(
-                    notes = draft.notes,
-                    error = errors.notes,
-                    testTag = "edit_notes",
-                    onNotes = { draft = draft.copy(notes = it) },
                 )
 
                 OutlinedTextField(
@@ -274,7 +246,15 @@ internal fun TransactionEditScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("edit_reference"),
-                )            }
+                )
+
+                NotesField(
+                    notes = draft.notes,
+                    error = errors.notes,
+                    testTag = "edit_notes",
+                    onNotes = { draft = draft.copy(notes = it) },
+                )
+            }
 
             if (showDatePicker) {
                 EditorDatePickerDialog(
@@ -393,7 +373,7 @@ internal fun TransactionCreateScreen(
                     onCurrency = { draft = draft.copy(currency = it.uppercase(Locale.ROOT)) },
                 )
 
-                DirectionField(
+                TypeField(
                     selected = draft.direction,
                     tagPrefix = "create_direction",
                     onSelect = { draft = draft.copy(direction = it) },
@@ -454,10 +434,22 @@ internal fun TransactionCreateScreen(
                         profileTouched = true
                         draft = draft.copy(profileId = it)
                     },
-                    label = "Profile",
+                    label = "Wallet",
                     includeUnassigned = true,
                     error = errors.profile,
                     testTag = "create_profile",
+                )
+
+                OutlinedTextField(
+                    value = draft.reference,
+                    onValueChange = { draft = draft.copy(reference = it) },
+                    label = { Text("Reference") },
+                    singleLine = true,
+                    isError = errors.reference != null,
+                    supportingText = errors.reference?.let { { Text(it) } },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("create_reference"),
                 )
 
                 NotesField(
@@ -574,23 +566,27 @@ private fun AmountCurrencyFields(
     }
 }
 
+/** Expense/Income choice; DEBIT/CREDIT stay the persisted vocabulary. */
 @Composable
-private fun DirectionField(
+internal fun TypeField(
     selected: Direction,
     tagPrefix: String,
     onSelect: (Direction) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Direction", style = MaterialTheme.typography.titleSmall)
+        Text("Type", style = MaterialTheme.typography.titleSmall)
         SegmentedChoice(
-            options = Direction.entries,
-            selected = selected,
+            options = EDITOR_DIRECTIONS,
+            selected = TransactionsText.editorDirection(selected),
             label = TransactionsText::directionLabel,
             tag = { "$tagPrefix" + "_" + it.name.lowercase(Locale.ROOT) },
             onSelect = onSelect,
         )
     }
 }
+
+private val EDITOR_DIRECTIONS: List<Direction> =
+    listOf(Direction.DEBIT, Direction.CREDIT)
 
 @Composable
 private fun DateTimeFields(

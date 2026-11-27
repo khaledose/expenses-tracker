@@ -198,9 +198,12 @@ class TransactionsTextTest {
 
     @Test
     fun directionAndInstrumentLabelsAreHumanReadable() {
-        assertEquals("Debit", TransactionsText.directionLabel(Direction.DEBIT))
-        assertEquals("Credit", TransactionsText.directionLabel(Direction.CREDIT))
-        assertEquals("Unknown", TransactionsText.directionLabel(Direction.UNKNOWN))
+        assertEquals("Expense", TransactionsText.directionLabel(Direction.DEBIT))
+        assertEquals("Income", TransactionsText.directionLabel(Direction.CREDIT))
+        // UNKNOWN is a parser outcome, never an editor option.
+        assertEquals("Expense", TransactionsText.directionLabel(Direction.UNKNOWN))
+        assertEquals(Direction.DEBIT, TransactionsText.editorDirection(Direction.UNKNOWN))
+        assertEquals(Direction.CREDIT, TransactionsText.editorDirection(Direction.CREDIT))
         assertEquals("Credit card", TransactionsText.instrumentTypeLabel(InstrumentType.CREDIT_CARD))
         assertEquals("Debit card", TransactionsText.instrumentTypeLabel(InstrumentType.DEBIT_CARD))
         assertEquals("Account", TransactionsText.instrumentTypeLabel(InstrumentType.ACCOUNT))

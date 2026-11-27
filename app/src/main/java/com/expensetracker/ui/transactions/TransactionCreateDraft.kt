@@ -32,6 +32,7 @@ data class TransactionCreateDraft(
     val merchant: String = "",
     val categoryId: String? = null,
     val profileId: String? = null,
+    val reference: String = "",
     val notes: String = "",
 ) {
     companion object {
@@ -62,11 +63,13 @@ data class TransactionCreateErrors(
     val merchant: String? = null,
     val category: String? = null,
     val profile: String? = null,
+    val reference: String? = null,
     val notes: String? = null,
 ) {
     val hasErrors: Boolean
         get() = amount != null || currency != null || date != null || time != null ||
-            merchant != null || category != null || profile != null || notes != null
+            merchant != null || category != null || profile != null ||
+            reference != null || notes != null
 }
 
 sealed interface TransactionCreateParseResult {
@@ -80,8 +83,8 @@ sealed interface TransactionCreateParseResult {
  *
  * Required: a positive minor-unit amount, a known ISO currency, a real
  * category row, and a plausible date/time. Merchant is optional. The profile
- * may be Unassigned, but an unknown profile id is rejected. Notes and merchant
- * are length-limited instead of silently truncated.
+ * may be Unassigned, but an unknown profile id is rejected. Merchant,
+ * reference, and notes are length-limited instead of silently truncated.
  */
 object TransactionCreateParser {
 
@@ -138,6 +141,15 @@ object TransactionCreateParser {
             null
         }
 
+        val reference = draft.reference.trim().replace(WHITESPACE, " ").takeIf { it.isNotEmpty() }
+        val referenceError = if (reference != null &&
+            reference.length > ManualTransaction.REFERENCE_MAX_LENGTH
+        ) {
+            "Keep the reference under ${ManualTransaction.REFERENCE_MAX_LENGTH} characters."
+        } else {
+            null
+        }
+
         val category = resolveCategory(draft.categoryId, options.categories)
         val categoryError = if (category == null) "Choose a category." else null
 
@@ -156,6 +168,7 @@ object TransactionCreateParser {
             merchant = merchantError,
             category = categoryError,
             profile = profileError,
+            reference = referenceError,
             notes = notesError,
         )
         if (errors.hasErrors || amountMinor == null || date == null || time == null ||
@@ -177,6 +190,7 @@ object TransactionCreateParser {
                 profileId = profile?.id,
                 notes = notes,
                 instrumentType = profile?.type.toInstrumentType(),
+                reference = reference,
             ),
         )
     }

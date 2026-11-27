@@ -80,6 +80,7 @@ import com.expensetracker.ui.transactions.TransactionEditErrors
 import com.expensetracker.ui.transactions.TransactionEditParseResult
 import com.expensetracker.ui.transactions.TransactionEditParser
 import com.expensetracker.ui.transactions.TransactionsText
+import com.expensetracker.ui.transactions.TypeField
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -278,16 +279,11 @@ internal fun ReviewDetailContent(
                             )
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Direction", style = MaterialTheme.typography.titleSmall)
-                            SegmentedChoice(
-                                options = Direction.entries,
-                                selected = draft.direction,
-                                label = TransactionsText::directionLabel,
-                                tag = { "review_direction_${it.name.lowercase(Locale.ROOT)}" },
-                                onSelect = { draft = draft.copy(direction = it) },
-                            )
-                        }
+                        TypeField(
+                            selected = draft.direction,
+                            tagPrefix = "review_direction",
+                            onSelect = { draft = draft.copy(direction = it) },
+                        )
 
                         ReadOnlyValueField(
                             label = "Date",

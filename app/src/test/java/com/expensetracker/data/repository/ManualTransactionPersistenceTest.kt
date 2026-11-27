@@ -278,6 +278,53 @@ class ManualTransactionPersistenceTest {
         assertEquals(InstrumentType.ACCOUNT, stored.instrumentType)
     }
 
+    @Test
+    fun manualReferenceIsNormalizedAndPersisted() = runBlocking {
+        val cashId = insertCashWallet()
+        val created = repository.createManualTransaction(
+            ManualTransaction(
+                amountMinor = 2500,
+                currency = "EGP",
+                direction = Direction.DEBIT,
+                occurredOn = LocalDate.of(2026, 11, 26),
+                occurredTime = LocalTime.of(8, 30),
+                merchant = "Corner Shop",
+                category = Category.GROCERIES,
+                categoryId = SeedData.categoryId(Category.GROCERIES),
+                profileId = cashId,
+                notes = null,
+                reference = "  Ref   8842 ",
+            ),
+            now = now,
+        )
+
+        val stored = requireNotNull(repository.findTransaction(created.id))
+        assertEquals("Ref 8842", stored.reference)
+    }
+
+    @Test
+    fun blankManualReferenceStaysNull() = runBlocking {
+        val cashId = insertCashWallet()
+        val created = repository.createManualTransaction(
+            ManualTransaction(
+                amountMinor = 2500,
+                currency = "EGP",
+                direction = Direction.DEBIT,
+                occurredOn = LocalDate.of(2026, 11, 26),
+                occurredTime = LocalTime.of(8, 30),
+                merchant = "Corner Shop",
+                category = Category.GROCERIES,
+                categoryId = SeedData.categoryId(Category.GROCERIES),
+                profileId = cashId,
+                notes = null,
+                reference = "   ",
+            ),
+            now = now,
+        )
+
+        assertNull(requireNotNull(repository.findTransaction(created.id)).reference)
+    }
+
     private suspend fun insertCashWallet(): String {
         val profile = testCashProfile()
         database.profileDao().insert(profile)

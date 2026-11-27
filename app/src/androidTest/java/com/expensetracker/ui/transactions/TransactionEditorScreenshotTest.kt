@@ -5,8 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.platform.app.InstrumentationRegistry
 import com.expensetracker.data.repository.TransactionEditorOptions
 import com.expensetracker.domain.model.Category
@@ -52,6 +54,9 @@ class TransactionEditorScreenshotTest {
                 )
             }
         }
+
+        composeRule.onNodeWithText("Type").assertIsDisplayed()
+        composeRule.onNodeWithTag("create_reference").assertExists()
 
         capture("editor_light.png", dark = false)
         capture("editor_dark.png", dark = true)

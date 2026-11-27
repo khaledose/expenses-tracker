@@ -54,6 +54,7 @@ class TransactionCreateScreenTest {
 
         composeRule.onNodeWithTag("create_amount").performTextInput("450.75")
         composeRule.onNodeWithTag("create_merchant").performScrollTo().performTextInput("Corner Shop")
+        composeRule.onNodeWithTag("create_reference").performScrollTo().performTextInput("Ref 8842")
         composeRule.onNodeWithTag("create_notes").performScrollTo().performTextInput("Weekly shop")
         hideKeyboard()
 
@@ -69,9 +70,31 @@ class TransactionCreateScreenTest {
         assertEquals(Direction.CREDIT, manual.direction)
         assertEquals("Corner Shop", manual.merchant)
         assertEquals("Weekly shop", manual.notes)
+        assertEquals("Ref 8842", manual.reference)
         assertEquals("cat-groceries", manual.categoryId)
         assertEquals(Category.GROCERIES, manual.category)
         assertEquals("cash", manual.profileId)
+    }
+
+    @Test
+    fun defaultsToExpenseWithABlankReference() {
+        var saved: ManualTransaction? = null
+        setScreen(onSave = { saved = it })
+
+        composeRule.onNodeWithText("Type").assertIsDisplayed()
+        composeRule.onNodeWithText("Expense").assertIsDisplayed()
+        composeRule.onNodeWithText("Income").assertIsDisplayed()
+        composeRule.onNodeWithText("Wallet").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("create_amount").performTextInput("10")
+        hideKeyboard()
+        composeRule.onNodeWithTag("create_category").performScrollTo().performClick()
+        composeRule.onNodeWithTag("create_category_option_cat-groceries").performClick()
+        composeRule.onNodeWithTag("create_save").performClick()
+
+        val manual = requireNotNull(saved)
+        assertEquals(Direction.DEBIT, manual.direction)
+        assertNull(manual.reference)
     }
 
     @Test

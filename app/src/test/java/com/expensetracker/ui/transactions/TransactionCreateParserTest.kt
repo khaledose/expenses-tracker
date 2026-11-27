@@ -43,6 +43,7 @@ class TransactionCreateParserTest {
             merchant = "  Corner   Shop ",
             categoryId = "cat-groceries",
             notes = "  Weekly   shop ",
+            reference = "  Ref   8842 ",
         )
 
         val result = TransactionCreateParser.parse(draft, options(), today)
@@ -59,7 +60,25 @@ class TransactionCreateParserTest {
         assertEquals("cat-groceries", manual.categoryId)
         assertEquals("cash", manual.profileId)
         assertEquals("Weekly shop", manual.notes)
+        assertEquals("Ref 8842", manual.reference)
         assertEquals(InstrumentType.ACCOUNT, manual.instrumentType)
+    }
+
+    @Test
+    fun expenseAndIncomeMapToDebitAndCredit() {
+        fun parseWith(direction: Direction): ManualTransaction {
+            val draft = TransactionCreateDraft.initial(today = today, cashProfileId = "cash")
+                .copy(
+                    amount = "10",
+                    categoryId = "cat-groceries",
+                    direction = direction,
+                )
+            return (TransactionCreateParser.parse(draft, options(), today) as
+                TransactionCreateParseResult.Valid).manual
+        }
+
+        assertEquals(Direction.DEBIT, parseWith(Direction.DEBIT).direction)
+        assertEquals(Direction.CREDIT, parseWith(Direction.CREDIT).direction)
     }
 
     @Test
@@ -75,6 +94,7 @@ class TransactionCreateParserTest {
         assertEquals("cash", draft.profileId)
         assertEquals("EGP", draft.currency)
         assertEquals(Direction.DEBIT, draft.direction)
+        assertEquals("", draft.reference)
     }
 
     @Test
@@ -208,6 +228,7 @@ class TransactionCreateParserTest {
                 categoryId = "cat-groceries",
                 notes = "x".repeat(ManualTransaction.NOTES_MAX_LENGTH + 1),
                 merchant = "m".repeat(ManualTransaction.MERCHANT_MAX_LENGTH + 1),
+                reference = "r".repeat(ManualTransaction.REFERENCE_MAX_LENGTH + 1),
             ),
             options(),
             today,
@@ -216,6 +237,21 @@ class TransactionCreateParserTest {
         val errors = (result as TransactionCreateParseResult.Invalid).errors
         assertTrue(errors.notes != null)
         assertTrue(errors.merchant != null)
+        assertTrue(errors.reference != null)
+    }
+
+    @Test
+    fun blankReferenceBecomesNull() {
+        val draft = TransactionCreateDraft.initial(today = today, cashProfileId = "cash").copy(
+            amount = "10",
+            categoryId = "cat-groceries",
+            reference = "   ",
+        )
+
+        val manual = (TransactionCreateParser.parse(draft, options(), today) as
+            TransactionCreateParseResult.Valid).manual
+
+        assertNull(manual.reference)
     }
 
     @Test

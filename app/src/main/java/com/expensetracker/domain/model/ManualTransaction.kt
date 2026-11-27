@@ -31,6 +31,8 @@ data class ManualTransaction(
     val notes: String?,
     val channel: Channel = Channel.CARD,
     val instrumentType: InstrumentType = InstrumentType.ACCOUNT,
+    /** Optional user-supplied transfer or receipt reference; blank stays null. */
+    val reference: String? = null,
 ) {
 
     /**
@@ -42,6 +44,7 @@ data class ManualTransaction(
         val time = occurredTime.withNano(0)
         val cleanMerchant = merchant?.let(::normalizeText)
         val cleanNotes = notes?.let(::normalizeText)
+        val cleanReference = reference?.let(::normalizeText)
         return TransactionDraft(
             id = UUID.randomUUID(),
             bankId = null,
@@ -65,7 +68,7 @@ data class ManualTransaction(
             channel = channel,
             instrumentType = instrumentType,
             instrumentLast4 = null,
-            reference = null,
+            reference = cleanReference,
             parseStatus = ParseStatus.PARSED,
             confidence = 1.0,
             parserMode = ParserMode.RULES,
@@ -95,6 +98,9 @@ data class ManualTransaction(
 
         /** Upper bound for merchant; long input is rejected, never truncated. */
         const val MERCHANT_MAX_LENGTH: Int = 120
+
+        /** Upper bound for the optional reference; long input is rejected. */
+        const val REFERENCE_MAX_LENGTH: Int = 120
 
         private val WHITESPACE = Regex("\\s+")
     }

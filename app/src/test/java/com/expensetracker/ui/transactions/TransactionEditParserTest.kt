@@ -95,6 +95,55 @@ class TransactionEditParserTest {
     }
 
     @Test
+    fun anUnknownDirectionSavesAsExpense() {
+        val result = TransactionEditParser.parse(draft(direction = Direction.UNKNOWN))
+
+        val edit = (result as TransactionEditParseResult.Valid).edit
+        assertEquals(Direction.DEBIT, edit.direction)
+    }
+
+    @Test
+    fun aCreditRowKeepsCreditUnlessTheUserChangesIt() {
+        val result = TransactionEditParser.parse(draft(direction = Direction.CREDIT))
+
+        val edit = (result as TransactionEditParseResult.Valid).edit
+        assertEquals(Direction.CREDIT, edit.direction)
+    }
+
+    @Test
+    fun instrumentProvenanceSurvivesAnEditThatNeverShowsIt() {
+        val transaction = transaction()
+
+        // The editor no longer has instrument controls; the draft still carries
+        // the parsed instrument so a save cannot erase provenance.
+        val draft = TransactionEditDraft.from(transaction)
+        assertEquals(InstrumentType.CREDIT_CARD, draft.instrumentType)
+        assertEquals("4017", draft.instrumentLast4)
+
+        val edit = (TransactionEditParser.parse(draft) as
+            TransactionEditParseResult.Valid).edit
+        assertEquals(InstrumentType.CREDIT_CARD, edit.instrumentType)
+        assertEquals("4017", edit.instrumentLast4)
+        val updated = edit.applyTo(transaction)
+        assertEquals(InstrumentType.CREDIT_CARD, updated.instrumentType)
+        assertEquals("4017", updated.instrumentLast4)
+    }
+
+    @Test
+    fun theTransactionEditorDoesNotBlockOnAStoredLast4ItCannotShow() {
+        // The review form still validates; the transaction editor passes the
+        // stored value through because that field is no longer displayed.
+        val relaxed = TransactionEditParser.parse(
+            draft(last4 = "4017x"),
+            validateInstrumentLast4 = false,
+        ) as TransactionEditParseResult.Valid
+        assertEquals("4017x", relaxed.edit.instrumentLast4)
+
+        val strict = TransactionEditParser.parse(draft(last4 = "4017x"))
+        assertTrue((strict as TransactionEditParseResult.Invalid).errors.instrumentLast4 != null)
+    }
+
+    @Test
     fun draftRoundTripsTheStoredTransaction() {
         val transaction = transaction()
 

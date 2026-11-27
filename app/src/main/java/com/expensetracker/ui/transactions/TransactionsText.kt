@@ -125,10 +125,18 @@ object TransactionsText {
     }
 
     fun directionLabel(direction: Direction): String = when (direction) {
-        Direction.DEBIT -> "Debit"
-        Direction.CREDIT -> "Credit"
-        Direction.UNKNOWN -> "Unknown"
+        Direction.DEBIT -> "Expense"
+        Direction.CREDIT -> "Income"
+        // The editor never offers UNKNOWN; a legacy unknown row shows Expense.
+        Direction.UNKNOWN -> "Expense"
     }
+
+    /**
+     * Form vocabulary: DEBIT is Expense and CREDIT is Income. UNKNOWN is only a
+     * parser outcome, so the editor treats it as Expense.
+     */
+    fun editorDirection(direction: Direction): Direction =
+        if (direction == Direction.UNKNOWN) Direction.DEBIT else direction
 
     fun instrumentTypeLabel(type: InstrumentType): String = when (type) {
         InstrumentType.CREDIT_CARD -> "Credit card"

@@ -18,9 +18,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.expensetracker.data.repository.TransactionEditorOptions
 import com.expensetracker.data.repository.TransactionFilterOption
 import com.expensetracker.data.repository.TransactionFilterOptions
 import com.expensetracker.domain.model.Category
+import com.expensetracker.domain.model.CategoryRecord
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
@@ -30,9 +32,12 @@ import com.expensetracker.domain.model.InvoicePeriod
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileFilter
+import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.Transaction
+import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionOrigin
@@ -122,6 +127,45 @@ class TransactionsScreenTest {
         setFeed(state = feedState(items = listOf(item(profileName = null))))
 
         composeRule.onNodeWithText("Shopping · Unassigned · SMS").assertIsDisplayed()
+    }
+
+    // --- Transaction editor -------------------------------------------------
+
+    @Test
+    fun theEditFormShowsTypeAndWalletWithoutInstrumentControls() {
+        var saved: TransactionEdit? = null
+        val base = item(profileName = "CIB 4017")
+        val original = base.transaction.copy(
+            direction = Direction.CREDIT,
+            profileId = "cash",
+            categoryId = "cat-shopping",
+        )
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                TransactionEditScreen(
+                    item = base.copy(transaction = original),
+                    options = editorOptions(),
+                    saving = false,
+                    onDismiss = {},
+                    onSave = { saved = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Type").assertIsDisplayed()
+        composeRule.onNodeWithText("Wallet").assertIsDisplayed()
+        composeRule.onNodeWithText("Profile").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_reference").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_notes").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_last4").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_instrument_credit_card").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("edit_save").performClick()
+
+        val edit = requireNotNull(saved)
+        assertEquals("an untouched CREDIT row stays Income", Direction.CREDIT, edit.direction)
+        assertEquals("instrument provenance survives the edit", InstrumentType.CREDIT_CARD, edit.instrumentType)
+        assertEquals("last4 provenance survives the edit", "4017", edit.instrumentLast4)
     }
 
     // --- States -------------------------------------------------------------
@@ -573,6 +617,36 @@ class TransactionsScreenTest {
         categories = listOf(TransactionFilterOption("c1", "Shopping")),
     )
 
+    private fun editorOptions(): TransactionEditorOptions = TransactionEditorOptions(
+        profiles = listOf(
+            Profile(
+                id = "cash",
+                groupId = "profile-group-cash",
+                type = ProfileType.CASH,
+                name = "Cash",
+                bankId = null,
+                last4 = null,
+                closingDate = null,
+                dueDate = null,
+                autoCreated = false,
+                needsSetup = false,
+                createdAt = FIXED_INSTANT,
+                updatedAt = FIXED_INSTANT,
+            ),
+        ),
+        categories = listOf(
+            CategoryRecord(
+                id = "cat-shopping",
+                systemKey = Category.SHOPPING.name,
+                name = "Shopping",
+                icon = "bag",
+                color = "#4CAF50",
+                createdAt = FIXED_INSTANT,
+                updatedAt = FIXED_INSTANT,
+            ),
+        ),
+    )
+
     private fun item(
         profileName: String? = null,
         categoryName: String? = null,
@@ -623,6 +697,10 @@ class TransactionsScreenTest {
         profileName = profileName,
         categoryName = categoryName,
     )
+
+    private companion object {
+        val FIXED_INSTANT: Instant = Instant.parse("2026-11-25T09:05:00Z")
+    }
 }
 
 @Composable

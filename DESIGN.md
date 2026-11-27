@@ -351,12 +351,22 @@ cards; never use arbitrary shadows for decoration.
 
 - Full-screen, not a dialog. Own `Scaffold` with a top app bar: close icon, title
   "Edit transaction" or "Add transaction", no overflow.
-- Scrollable form with amount/currency, direction, date/time, merchant, category,
-  profile, notes, and reference.
+- One scrolling column with 16 dp padding and exactly these fields, in order:
+  Amount, Currency, Type, Date, Time, Merchant, Category, Wallet, Reference,
+  Notes. Inline field errors only; no helper paragraphs.
+- Type is a compact two-option segmented control labelled "Type": **Expense**
+  (persisted `DEBIT`) or **Income** (persisted `CREDIT`). `UNKNOWN` is a parser
+  outcome and is never offered; an older unknown row shows Expense and saves as
+  `DEBIT`. A parsed `CREDIT` row stays Income unless the user chooses Expense.
+- Instrument type and card last-4 are parser provenance, not editor fields. They
+  are not shown or editable here and pass through unchanged on save.
+- "Wallet" is the user-facing word for the shared `ProfilePicker`; its component,
+  options, and test tags are unchanged.
 - Use Material date/time pickers; never make the user type a format.
 - Sticky bottom bar with a full-width save button; inline field errors only.
-- Manual entry uses Cash by default; profile and category pickers reuse the
-  shared components.
+- Manual entry uses Cash by default; wallet and category pickers reuse the
+  shared components. Reference is optional, trimmed, whitespace-normalized, and
+  capped at 120 characters.
 
 ### Forms and dialogs
 
@@ -373,6 +383,9 @@ cards; never use arbitrary shadows for decoration.
 - Full-screen detail with the parsed fields prefilled, a confidence score, and
   the original SMS body **only in this detail surface**. Never show the body in
   the feed, list, notification, log, or sync.
+- The correction form uses the same **Type** control as the transaction editor:
+  Expense or Income only, never a raw direction. Parsed instrument type and
+  last-4 remain editable provenance fields here.
 - Approve is the primary action; Reject is a text/destructive action and must
   confirm because it is irreversible.
 - The queue is a flat list with reason, sender, date, and confidence. No raw body

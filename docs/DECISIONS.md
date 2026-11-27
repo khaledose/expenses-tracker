@@ -679,3 +679,28 @@ ememberSaveable state inside AppShell: an index for
   radio semantics, and its explicit selected state (primary container for
   icons, border plus check for colors) in light and dark.
 
+
+## v7.1 T07 - Type is Expense or Income
+
+- **Direction stays the persisted vocabulary.** Direction is unchanged in the
+  domain, parser, database, and sync payload. Only the editor vocabulary moved:
+  DEBIT is labelled Expense and CREDIT is labelled Income
+  (TransactionsText.directionLabel). The transaction and review forms offer a
+  two-option segmented control labelled "Type"; UNKNOWN is never an option.
+- **Legacy unknown rows save as Expense.** The editor shows Expense selected and
+  TransactionEditParser normalizes UNKNOWN to DEBIT, so saving cannot
+  reintroduce a raw unknown direction. A parsed CREDIT row stays Income unless
+  the user picks Expense.
+- **Instrument provenance is no longer user-editable in the transaction editor.**
+  The Instrument segmented control and the card last-4 field were removed from
+  add/edit, while TransactionEditDraft and TransactionEditParser continue to
+  carry the parsed instrument type and last-4 through unchanged. The review
+  detail keeps those fields for parse provenance.
+- **The editor field set is fixed and ordered**: Amount, Currency, Type, Date,
+  Time, Merchant, Category, Wallet, Reference, Notes. The wallet picker keeps the
+  shared ProfilePicker component and its tags; only the visible label changed
+  from "Profile" to "Wallet".
+- **Manual entry gains an optional Reference.** It is trimmed,
+  whitespace-normalized, capped at 120 characters (rejected, never truncated),
+  blank stays null, and it is persisted to TransactionDraft.reference like a
+  parsed reference.

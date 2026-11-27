@@ -97,11 +97,16 @@ object TransactionEditParser {
      * makes the selected row/profile required and rejects unknown ids; leaving
      * them empty keeps the parser usable for the review snapshot, which has
      * neither concept and resolves its category/profile separately.
+     *
+     * [validateInstrumentLast4] stays on for the review form, which still edits
+     * the parsed instrument. The transaction editor no longer shows that field,
+     * so it passes the stored value through without an invisible error.
      */
     fun parse(
         draft: TransactionEditDraft,
         categories: List<CategoryRecord> = emptyList(),
         profiles: List<Profile> = emptyList(),
+        validateInstrumentLast4: Boolean = true,
     ): TransactionEditParseResult {
         val currency = draft.currency.trim().uppercase(Locale.ROOT)
         val currencyError = if (CurrencyCodes.isKnown(currency)) {
@@ -128,7 +133,7 @@ object TransactionEditParser {
         val timeError = if (time == null) "Use HH:mm, for example 11:02." else null
 
         val last4 = draft.instrumentLast4.trim().takeIf { it.isNotEmpty() }
-        val last4Error = if (last4 != null && !LAST4.matches(last4)) {
+        val last4Error = if (validateInstrumentLast4 && last4 != null && !LAST4.matches(last4)) {
             "Enter exactly 4 digits, or leave it blank."
         } else {
             null
@@ -183,7 +188,13 @@ object TransactionEditParser {
             TransactionEdit(
                 amountMinor = amountMinor,
                 currency = currency,
-                direction = draft.direction,
+                // The form offers Expense/Income only; a legacy UNKNOWN row
+                // saves as DEBIT (Expense) unless the user picks Income.
+                direction = if (draft.direction == Direction.UNKNOWN) {
+                    Direction.DEBIT
+                } else {
+                    draft.direction
+                },
                 occurredOn = date,
                 occurredTime = time,
                 merchant = draft.merchant.trim().takeIf { it.isNotEmpty() },
