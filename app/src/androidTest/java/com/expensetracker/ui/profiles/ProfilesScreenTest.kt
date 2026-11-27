@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -866,13 +867,12 @@ class ProfilesScreenTest {
             .assertTextContains("31")
 
         composeRule.onNodeWithTag("wallet_editor_cycle_preview")
-            .assertTextContains("21 Nov 2026 - 21 Dec 2026")
-            .assertTextContains("due 21 Dec 2026")
+            .assertTextEquals("21 Nov 2026 - 21 Dec 2026 · due 21 Dec 2026")
 
         composeRule.onNodeWithTag("wallet_editor_cycle_start").performTextReplacement("15")
         composeRule.onNodeWithTag("wallet_editor_cycle_length").performTextReplacement("30")
         composeRule.onNodeWithTag("wallet_editor_cycle_preview")
-            .assertTextContains("15 Nov 2026 - 14 Dec 2026")
+            .assertTextEquals("15 Nov 2026 - 14 Dec 2026 · due 14 Dec 2026")
     }
 
     @Test

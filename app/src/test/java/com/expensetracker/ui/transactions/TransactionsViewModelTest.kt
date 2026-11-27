@@ -165,7 +165,8 @@ class TransactionsViewModelTest {
             assertEquals(TransactionSort.NEWEST, state.filter.sort)
             assertEquals(2, state.items.size)
             assertEquals(2, state.totalCount)
-            assertTrue(state.isFiltered)
+            assertTrue(state.isDefaultMonthView)
+            assertFalse(state.isFiltered)
         }
 
     @Test
@@ -438,7 +439,8 @@ class TransactionsViewModelTest {
             assertEquals(LocalDate.of(2026, 11, 1), state.filter.from)
             assertEquals(LocalDate.of(2026, 11, 25), state.filter.toInclusive)
             assertEquals(2, state.items.size)
-            assertTrue(state.isFiltered)
+            assertTrue(state.isDefaultMonthView)
+            assertFalse(state.isFiltered)
         }
 
     @Test

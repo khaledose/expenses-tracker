@@ -614,10 +614,7 @@ private fun PeriodSection(
     onOpenCustomRange: () -> Unit,
 ) {
     val periods = state.availableInvoicePeriods
-    SectionHeader(
-        title = TransactionsText.PERIOD_SECTION,
-        supporting = TransactionsText.INVOICE_SECTION_SUPPORTING.takeIf { periods.isNotEmpty() },
-    )
+    SectionHeader(title = TransactionsText.PERIOD_SECTION)
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -628,7 +625,7 @@ private fun PeriodSection(
             .filter { it != DateRangePreset.CUSTOM }
             .forEach { preset ->
                 FilterChip(
-                    selected = state.preset == preset,
+                    selected = state.filter.invoicePeriod == null && state.preset == preset,
                     onClick = {
                         actions.selectDatePreset(preset, state.customRange)
                     },
@@ -639,7 +636,8 @@ private fun PeriodSection(
                 )
             }
         FilterChip(
-            selected = state.preset == DateRangePreset.CUSTOM,
+            selected = state.filter.invoicePeriod == null &&
+                state.preset == DateRangePreset.CUSTOM,
             onClick = onOpenCustomRange,
             label = { Text(TransactionsText.CUSTOM_RANGE) },
             modifier = Modifier
@@ -648,7 +646,7 @@ private fun PeriodSection(
         )
     }
 
-    if (state.preset == DateRangePreset.CUSTOM) {
+    if (state.preset == DateRangePreset.CUSTOM && state.filter.invoicePeriod == null) {
         Text(
             text = TransactionsText.dateRangeLabel(
                 from = state.filter.effectiveFrom,
@@ -661,6 +659,12 @@ private fun PeriodSection(
     }
 
     if (periods.isNotEmpty()) {
+        Text(
+            text = TransactionsText.INVOICE_CYCLE_LABEL,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp),
+        )
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()

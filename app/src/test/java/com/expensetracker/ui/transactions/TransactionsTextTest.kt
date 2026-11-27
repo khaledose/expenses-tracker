@@ -174,6 +174,12 @@ class TransactionsTextTest {
         assertEquals("No matches", TransactionsText.countLabel(0, filtered = true))
         assertEquals("1 transaction", TransactionsText.countLabel(1))
         assertEquals("31 transactions", TransactionsText.countLabel(31))
+        assertEquals(
+            "0 transactions this month",
+            TransactionsText.defaultMonthCountLabel(0),
+        )
+        assertEquals("1 transaction this month", TransactionsText.defaultMonthCountLabel(1))
+        assertEquals("31 transactions this month", TransactionsText.defaultMonthCountLabel(31))
 
         assertEquals(
             "Today",

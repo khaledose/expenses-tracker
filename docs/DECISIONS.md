@@ -799,3 +799,30 @@ ememberSaveable state inside AppShell: an index for
 - **Picker copy is inbox-only.** Empty, permission-denied, and scan-error copy
   tells the user to use the inbox or allow access, not to type a sender ID. The
   privacy wording still states that only sender IDs and dates are read.
+
+## v7.1 integration - Default month is the normal view
+
+- **The month default is not an active filter.** The Transactions page still
+  opens on This month + Newest first, but that range gets no filter badge and no
+  removable date chip. The summary names the period ("3 transactions this
+  month"), and an empty feed reads "No transactions this month" with an
+  "Open settings" action. A real filter (wallet, category, merchant, amount,
+  sync status, or a non-default period) restores the badge, chips, and
+  "No matching transactions" copy.
+- **One period control reads as active.** When an invoice cycle is selected,
+  the date-preset chips clear their selected state and the cycle chip is the
+  only active period choice. The small "Invoice cycle" label sits inside
+  Period; the old supporting sentence was removed.
+- **SMS Access names its first section Permission.** The page title already
+  says "SMS access"; the inner heading is "Permission". The full
+  "How SMS access works" text button sits at the end of the Import messages
+  section, after the action and result, so it no longer interrupts the flow.
+- **Migration tests carry the full path.** The v1->v2, v2->v3, v3->v4, and
+  v4->v5 instrumentation tests now include `MIGRATION_5_6`, so opening a real
+  old encrypted database reaches v6 in one Room open. This was the only
+  connected-gate failure after the schema bump.
+- **The active-chip test invokes semantics clicks.** The chip row is
+  horizontally scrollable; Compose pointer clicks in that row can be consumed
+  by the scroll container in instrumentation. The test invokes each chip's
+  `OnClick` semantics action so it verifies the removal callbacks rather than
+  gesture dispatch.

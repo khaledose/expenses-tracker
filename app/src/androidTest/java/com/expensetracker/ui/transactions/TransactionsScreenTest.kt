@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.expensetracker.data.repository.TransactionEditorOptions
@@ -204,6 +206,27 @@ class TransactionsScreenTest {
         assertTrue(cleared)
     }
 
+    @Test
+    fun defaultMonthEmptyStateReadsAsTheNormalView() {
+        setFeed(
+            state = feedState(
+                items = emptyList(),
+                filter = TransactionFilter(
+                    from = LocalDate.of(2026, 11, 1),
+                    toInclusive = today,
+                ),
+                preset = DateRangePreset.THIS_MONTH,
+            ),
+        )
+
+        composeRule.onNodeWithTag("transactions_empty").assertIsDisplayed()
+        composeRule.onNodeWithText(TransactionsText.EMPTY_FILTERED_TITLE).assertDoesNotExist()
+        composeRule.onNodeWithTag("transactions_summary")
+            .assertTextContains(TransactionsText.defaultMonthCountLabel(0))
+        composeRule.onNodeWithTag("transactions_filter_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("filter_active_date").assertDoesNotExist()
+    }
+
     // --- Active chips -------------------------------------------------------
 
     @Test
@@ -246,12 +269,20 @@ class TransactionsScreenTest {
         composeRule.onNodeWithTag("filter_active_sync").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("filter_active_bank").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("filter_active_profile").performClick()
-        composeRule.onNodeWithTag("filter_active_category").performClick()
-        composeRule.onNodeWithTag("filter_active_merchant").performScrollTo().performClick()
-        composeRule.onNodeWithTag("filter_active_amount").performScrollTo().performClick()
-        composeRule.onNodeWithTag("filter_active_sync").performScrollTo().performClick()
-        composeRule.onNodeWithTag("filter_active_date").performScrollTo().performClick()
+        // The chips live in a horizontally scrolling row. Invoke their click
+        // semantics directly so the assertion targets the removal callbacks
+        // rather than the scroll container's gesture handling.
+        listOf(
+            "filter_active_profile",
+            "filter_active_category",
+            "filter_active_merchant",
+            "filter_active_amount",
+            "filter_active_sync",
+            "filter_active_date",
+        ).forEach { tag ->
+            composeRule.onNodeWithTag(tag)
+                .performSemanticsAction(SemanticsActions.OnClick)
+        }
 
         assertEquals(ProfileFilter.All, profile)
         assertEquals(null, category)
@@ -529,8 +560,7 @@ class TransactionsScreenTest {
 
         composeRule.onNodeWithTag("invoice_hint_all_profiles").assertDoesNotExist()
         composeRule.onNodeWithTag("invoice_setup_action").assertDoesNotExist()
-        composeRule.onNodeWithText(TransactionsText.INVOICE_SECTION_SUPPORTING)
-            .assertDoesNotExist()
+        composeRule.onNodeWithText(TransactionsText.INVOICE_CYCLE_LABEL).assertDoesNotExist()
     }
 
     @Test
@@ -751,6 +781,7 @@ class TransactionsScreenTest {
         pendingReviewCount: Int = 0,
         availableInvoicePeriods: List<InvoicePeriod> = emptyList(),
         invoiceFilterHint: InvoiceFilterHint? = null,
+        preset: DateRangePreset = DateRangePreset.ALL_TIME,
     ): TransactionsUiState = TransactionsUiState(
         items = items,
         feed = TransactionFeedFormatter.build(items, today = today),
@@ -758,6 +789,7 @@ class TransactionsScreenTest {
         loading = false,
         filterOptions = filterOptions,
         filter = filter,
+        preset = preset,
         pendingReviewCount = pendingReviewCount,
         availableInvoicePeriods = availableInvoicePeriods,
         invoiceFilterHint = invoiceFilterHint,

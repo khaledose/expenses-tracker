@@ -298,10 +298,15 @@ internal fun TransactionsContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (state.loading && state.totalCount == 0) {
-                    ""
-                } else {
-                    TransactionsText.countLabel(state.totalCount, filtered = state.isFiltered)
+                text = when {
+                    state.loading && state.totalCount == 0 -> ""
+                    state.isDefaultMonthView ->
+                        TransactionsText.defaultMonthCountLabel(state.totalCount)
+
+                    else -> TransactionsText.countLabel(
+                        state.totalCount,
+                        filtered = state.isFiltered,
+                    )
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -329,6 +334,23 @@ internal fun TransactionsContent(
             )
         }
 
+        val emptyTitle = when {
+            state.isFiltered -> TransactionsText.EMPTY_FILTERED_TITLE
+            state.isDefaultMonthView -> TransactionsText.EMPTY_MONTH_TITLE
+            else -> TransactionsText.EMPTY_TITLE
+        }
+        val emptyMessage = when {
+            state.isFiltered -> TransactionsText.EMPTY_FILTERED_MESSAGE
+            state.isDefaultMonthView -> TransactionsText.EMPTY_MONTH_MESSAGE
+            else -> TransactionsText.EMPTY_MESSAGE
+        }
+        val emptyActionLabel = if (state.isFiltered) {
+            TransactionsText.CLEAR_FILTERS
+        } else {
+            TransactionsText.OPEN_SETTINGS
+        }
+        val emptyAction = if (state.isFiltered) actions.clearFilters else onOpenSettings
+
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -343,22 +365,10 @@ internal fun TransactionsContent(
                 }
 
                 state.items.isEmpty() -> EmptyState(
-                    title = if (state.isFiltered) {
-                        TransactionsText.EMPTY_FILTERED_TITLE
-                    } else {
-                        TransactionsText.EMPTY_TITLE
-                    },
-                    message = if (state.isFiltered) {
-                        TransactionsText.EMPTY_FILTERED_MESSAGE
-                    } else {
-                        TransactionsText.EMPTY_MESSAGE
-                    },
-                    actionLabel = if (state.isFiltered) {
-                        TransactionsText.CLEAR_FILTERS
-                    } else {
-                        TransactionsText.OPEN_SETTINGS
-                    },
-                    onAction = if (state.isFiltered) actions.clearFilters else onOpenSettings,
+                    title = emptyTitle,
+                    message = emptyMessage,
+                    actionLabel = emptyActionLabel,
+                    onAction = emptyAction,
                     modifier = Modifier
                         .align(Alignment.Center)
                         .testTag("transactions_empty"),

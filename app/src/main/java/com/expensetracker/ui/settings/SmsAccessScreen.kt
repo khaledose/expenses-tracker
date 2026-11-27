@@ -132,7 +132,7 @@ internal fun SmsAccessContent(
     var showCustomDatePicker by remember { mutableStateOf(false) }
 
     SettingsSection(
-        title = "SMS access",
+        title = "Permission",
         modifier = Modifier.testTag("section_sms"),
     ) {
         SettingsStatusLine(
@@ -169,13 +169,6 @@ internal fun SmsAccessContent(
         modifier = Modifier.testTag("inbox_import_card"),
         showDivider = false,
     ) {
-        TextButton(
-            onClick = { showHelp = true },
-            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-            modifier = Modifier.testTag("sms_access_help"),
-        ) {
-            Text(SettingsText.SMS_ACCESS_HELP_ACTION)
-        }
         SettingsStatusLine(
             text = if (state.readSmsPermissionGranted) {
                 SettingsText.READ_PERMISSION_GRANTED
@@ -261,6 +254,14 @@ internal fun SmsAccessContent(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("inbox_import_result"),
             )
+        }
+
+        TextButton(
+            onClick = { showHelp = true },
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+            modifier = Modifier.testTag("sms_access_help"),
+        ) {
+            Text(SettingsText.SMS_ACCESS_HELP_ACTION)
         }
     }
 

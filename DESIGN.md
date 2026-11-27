@@ -328,11 +328,13 @@ cards; never use arbitrary shadows for decoration.
 
 ### Transactions
 
-- `TopAppBar`: title "Transactions"; actions: filter (with active badge), sync,
-  and add-manual (one primary action). No subtitle paragraph.
+- `TopAppBar`: title "Transactions"; actions: filter (badged only when the user
+  narrows beyond the month default), sync, and add-manual (one primary action).
+  No subtitle paragraph.
 - Summary line under the app bar: row count plus a compact sort text button that
-  shows the current order and opens a Material dropdown menu. Removable
-  active-filter chips follow on their own line.
+  shows the current order and opens a Material dropdown menu. In the normal
+  month view the count names the period ("3 transactions this month").
+  Removable active-filter chips follow on their own line only for real filters.
 - Needs Review banner at the top when the queue is non-empty: one line, pending
   count, tap opens the queue. Use `tertiary`.
 - Feed: date-grouped list for the date sorts only. Amount and merchant sorts
@@ -340,10 +342,12 @@ cards; never use arbitrary shadows for decoration.
   header would contradict the order; every row already shows its own date and
   time. Group header `labelLarge` in `onSurfaceVariant`. Rows are flat,
   separated by inset dividers. No per-row card.
-- Row: merchant or category, category · profile · origin, amount, time, and only
+- Row: merchant or category, category · wallet · origin, amount, time, and only
   the status that needs attention (Pending, Blocked, Review). Synced shows no
   status.
-- Default view is **This month + Newest first**. "Clear all" is the explicit
+- Default view is **This month + Newest first**. The default month is the normal
+  view, not an active filter: it gets no badge and no removable chip, and an
+  empty feed reads "No transactions this month". "Clear all" is the explicit
   show-everything action and resets to **All time + Newest first**.
 - Filters open in a modal bottom sheet, not permanently on screen. The sheet is
   an organized decision list with one control per section, in this order:
@@ -351,12 +355,13 @@ cards; never use arbitrary shadows for decoration.
   section uses `SectionHeader` and at most one short supporting line; no chip
   walls.
 - Period: This month, Last 30 days, Last 3 months, This year, All time, Custom
-  range (Material date-range picker). Invoice cycles belong **inside** Period:
-  when exactly one credit wallet is selected, show its current and previous
-  cycles as chips with full dates and one "Due <date>" line for the
-  selected/current cycle. A wallet that still needs setup gets one short line
-  and a "Set billing cycle" action. All wallets, Unassigned, and non-credit
-  wallets show no invoice hint.
+  range (Material date-range picker). Invoice cycles belong **inside** Period
+  under one small "Invoice cycle" label: when exactly one credit wallet is
+  selected, show its current and previous cycles as chips with full dates and
+  one "Due <date>" line for the selected/current cycle. A wallet that still
+  needs setup gets one short line and a "Set billing cycle" action. All wallets,
+  Unassigned, and non-credit wallets show no invoice hint. Selecting a cycle
+  clears the date-preset selection so only one period control reads as active.
 - Wallet: one picker row (All wallets / Unassigned / each wallet). The visible
   word is "Wallet", never "Profile". Category and Merchant are one picker row
   each; the category picker shows `CategorySwatch` + name and the merchant
@@ -555,9 +560,9 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   review. Sync-only lists (Synced, Pending) carry no disclaimer.
 
 ### SMS access
-- Two compact sections only: **SMS access** then **Import messages**. No long
+- Two compact sections only: **Permission** then **Import messages**. No long
   disclosure paragraphs, no permanent-denial paragraph, no footer note.
-- **SMS access** is one status line ("SMS access granted" / "SMS access not
+- **Permission** is one status line ("SMS access granted" / "SMS access not
   granted"); only when missing, one primary "Allow SMS access" plus a text
   "Open app settings". Nothing else.
 - **Import messages** is the inbox status line, one short prominent-disclosure
@@ -567,8 +572,9 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   missing the primary button reads "Allow inbox access".
 - The disclosure stays one sentence ("Reads bank transaction messages only when
   you import. Message text stays on this device."). The full permission text
-  lives behind a small "How SMS access works" text button that opens a Material
-  dialog; the raw-SMS privacy guarantee is unchanged.
+  lives behind a small "How SMS access works" text button at the end of the
+  section that opens a Material dialog; the raw-SMS privacy guarantee is
+  unchanged.
 - Ranges, in order: This week, This month (default), This year, All messages,
   Custom. Lower bounds are 00:00 `Africa/Cairo`; This week starts on the locale
   week's first day, This month on day 1, This year on 1 January, and All messages

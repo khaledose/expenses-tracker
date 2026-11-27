@@ -5,6 +5,7 @@ import com.expensetracker.data.repository.TransactionFilterOptions
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.InvoicePeriod
+import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionSort
@@ -53,7 +54,23 @@ data class TransactionsUiState(
     /** Total matching rows not yet in [items]. */
     val hasMore: Boolean get() = items.size < totalCount
 
-    val isFiltered: Boolean get() = filter.isActive
+    /**
+     * The normal first view: this month, newest first, no other narrowing.
+     * It is a period default, not a user-applied filter, so it must not show an
+     * active-filter badge or a removable chip, and an empty feed should read
+     * "No transactions this month" rather than "No matches".
+     */
+    val isDefaultMonthView: Boolean
+        get() = preset == DateRangePreset.THIS_MONTH &&
+            filter.invoicePeriod == null &&
+            filter.profile == ProfileFilter.All &&
+            filter.categoryId == null &&
+            filter.merchantId == null &&
+            !filter.hasAmountRange &&
+            filter.syncState == null
+
+    /** True only when the user narrowed the feed beyond the month default. */
+    val isFiltered: Boolean get() = filter.isActive && !isDefaultMonthView
 
     /** Current feed order; sorting lives on the filter so pagination agrees. */
     val sort: TransactionSort get() = filter.sort
