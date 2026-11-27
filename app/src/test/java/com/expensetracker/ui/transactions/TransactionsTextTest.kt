@@ -11,11 +11,13 @@ import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionOrigin
+import com.expensetracker.domain.model.TransactionSort
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -245,15 +247,44 @@ class TransactionsTextTest {
 
     @Test
     fun filterChipLabelsNameTheirSection() {
-        assertEquals("Profile: Unassigned", TransactionsText.profileChipLabel(null))
-        assertEquals("Profile: CIB 4017", TransactionsText.profileChipLabel("CIB 4017"))
+        assertEquals("Wallet: Unassigned", TransactionsText.walletChipLabel(null))
+        assertEquals("Wallet: CIB 4017", TransactionsText.walletChipLabel("CIB 4017"))
         assertEquals("Category: Shopping", TransactionsText.categoryChipLabel("Shopping"))
         assertEquals("Category", TransactionsText.categoryChipLabel(null))
-        assertEquals("Bank: CIB", TransactionsText.bankChipLabel("CIB"))
+        assertEquals("Merchant: Uber", TransactionsText.merchantChipLabel("Uber"))
+        assertEquals("Merchant", TransactionsText.merchantChipLabel(null))
+        assertEquals("Sync status: Pending", TransactionsText.syncChipLabel(OutboxState.PENDING))
+        assertEquals("Sync status: Blocked", TransactionsText.syncChipLabel(OutboxState.BLOCKED))
         assertEquals(
             "Invoice period: 21 Oct - 20 Nov",
             TransactionsText.invoiceChipLabel("21 Oct - 20 Nov"),
         )
+    }
+
+    @Test
+    fun amountChipUsesTabularMoneyRanges() {
+        assertEquals(
+            "Amount: EGP 50.00 - EGP 500.00",
+            TransactionsText.amountChipLabel(5_000, 50_000),
+        )
+        assertEquals("Amount: At least EGP 50.00", TransactionsText.amountChipLabel(5_000, null))
+        assertEquals("Amount: Up to EGP 500.00", TransactionsText.amountChipLabel(null, 50_000))
+        assertEquals("Amount", TransactionsText.amountChipLabel(null, null))
+    }
+
+    @Test
+    fun sortLabelsCoverAllFiveOrders() {
+        assertEquals("Newest first", TransactionsText.sortLabel(TransactionSort.NEWEST))
+        assertEquals("Oldest first", TransactionsText.sortLabel(TransactionSort.OLDEST))
+        assertEquals("Highest amount", TransactionsText.sortLabel(TransactionSort.AMOUNT_DESC))
+        assertEquals("Lowest amount", TransactionsText.sortLabel(TransactionSort.AMOUNT_ASC))
+        assertEquals("Merchant A–Z", TransactionsText.sortLabel(TransactionSort.MERCHANT_ASC))
+    }
+
+    @Test
+    fun filteredEmptyCopyNamesTheWalletNotABank() {
+        assertTrue(TransactionsText.EMPTY_FILTERED_MESSAGE.contains("wallet"))
+        assertFalse(TransactionsText.EMPTY_FILTERED_MESSAGE.contains("bank", ignoreCase = true))
     }
 
     private fun item(

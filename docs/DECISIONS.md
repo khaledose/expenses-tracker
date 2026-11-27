@@ -733,5 +733,44 @@ ememberSaveable state inside AppShell: an index for
   for both.
 - **The editor is a confidence check, not a form.** Two stacked full-width
   numeric fields carry short supporting rules, followed by one read-only line
-  such as "21 Oct 2026 - 20 Nov 2026 · due 20 Nov 2026". Errors stay inline; no
+  such as "21 Oct 2026 - 20 Nov 2026 ï¿½ due 20 Nov 2026". Errors stay inline; no
   billing date pickers remain.
+
+## v7.1 T09 - Organized filters and sorting
+
+- **One approved filter set.** Period (This month default, Last 30 days, Last 3
+  months, This year, All time, Custom range), Wallet, Category, Merchant,
+  EGP Amount range, and Sync status. The Bank filter is removed from the model,
+  store, DAO, UI, and tests; the Wallet picker covers accounts, cards, and banks.
+  Type, Source, and free-text search are intentionally absent.
+- **Default view and Clear all are different intents.** The page opens on This
+  month + Newest first, so the filter badge and date chip are visible by default.
+  "Clear all" is the explicit show-everything action: it clears every narrowing
+  filter and resets to All time + Newest first.
+- **Sorting lives on `TransactionFilter`.** `TransactionSort` has five orders and
+  travels with the filter into SQL, so pagination and the growing LIMIT agree.
+  Sorting is not a narrowing filter and does not affect `isActive`, the badge, or
+  the chips. Selecting an order resets the page and scrolls the feed to the top.
+- **The DAO binds one integer sort code.** `observePage` uses a single ORDER BY
+  with CASE branches for the five orders and unconditional
+  `occurredAt DESC, id DESC` tie-breakers. Merchant A-Z orders by alias, then
+  merchant name/normalized name, with `COLLATE NOCASE`. The repository owns the
+  enum-to-code mapping; no enum ordinal is stored or compared.
+- **Amount ranges are EGP-only.** When either bound is set, the SQL predicate
+  additionally requires `t.currency = 'EGP'`; the in-memory `matches` mirror does
+  the same. Amount bounds are minor units (`Long`) and the sheet converts with
+  `MoneyParser.toMinor(BigDecimal, "EGP")`; blank/blank clears the range and the
+  sheet refuses a max below the min instead of swapping bounds silently.
+- **Date headers only for date sorts.** Newest and Oldest keep date headers;
+  amount and merchant orders render a flat list, since a repeated or out-of-date
+  header would contradict the order. Rows already carry their own date and time.
+- **The sheet is a decision list, not a chip wall.** Sections run Sort, Period,
+  Wallet, Category, Merchant, Amount, Sync status. Wallet/Category/Merchant/Sort
+  are full-width 48 dp picker rows that open a Material `AlertDialog` with
+  scrollable radio rows (never a second bottom sheet). The merchant dialog has a
+  search field. Invoice cycles live inside Period; invoice hints stay silent for
+  All wallets, Unassigned, and non-credit wallets, and only a real setup gap gets
+  a line plus "Set billing cycle".
+- **Wallet is the visible word.** The shared `ProfileFilter`/`ProfilePicker`
+  vocabulary is unchanged internally; only the filter copy and chip label say
+  "Wallet", matching the transaction editor.

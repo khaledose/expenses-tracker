@@ -8,6 +8,7 @@ import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionOrigin
+import com.expensetracker.domain.model.TransactionSort
 import com.expensetracker.domain.parse.CurrencyCodes
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -41,41 +42,51 @@ object TransactionsText {
     const val EMPTY_TITLE = "No transactions yet"
     const val EMPTY_MESSAGE = "CIB and HSBC messages appear here automatically."
     const val EMPTY_FILTERED_TITLE = "No matching transactions"
-    const val EMPTY_FILTERED_MESSAGE = "Try a different profile, category, bank, or date range."
+    const val EMPTY_FILTERED_MESSAGE = "Try a different wallet, category, merchant, amount, or date range."
     const val OPEN_SETTINGS = "Open settings"
 
     const val FILTERS_TITLE = "Filters"
-    const val ALL_BANKS = "All banks"
-    const val ALL_PROFILES = "All profiles"
+    const val ALL_WALLETS = "All wallets"
     const val ALL_CATEGORIES = "All categories"
+    const val ALL_MERCHANTS = "All merchants"
+    const val ALL = "All"
     const val UNASSIGNED = "Unassigned"
     const val ALL_TIME = "All time"
     const val THIS_MONTH = "This month"
     const val LAST_30_DAYS = "Last 30 days"
+    const val LAST_3_MONTHS = "Last 3 months"
     const val THIS_YEAR = "This year"
     const val CUSTOM_RANGE = "Custom range"
     const val CLEAR_FILTERS = "Clear filters"
     const val CLEAR_ALL = "Clear all"
     const val CLEAR_SHORT = "Clear"
     const val DONE = "Done"
-    const val BANK_SECTION = "Bank"
-    const val PROFILE_SECTION = "Profile"
+    const val CLOSE = "Close"
+    const val WALLET_SECTION = "Wallet"
     const val CATEGORY_SECTION = "Category"
+    const val MERCHANT_SECTION = "Merchant"
     const val PERIOD_SECTION = "Period"
-    const val INVOICE_SECTION = "Invoice period"
+    const val AMOUNT_SECTION = "Amount"
+    const val SYNC_SECTION = "Sync status"
+    const val SORT_SECTION = "Sort"
+    const val AMOUNT_EGP_NOTE = "Applies to EGP transactions."
+    const val APPLY_RANGE = "Apply range"
+    const val INVALID_AMOUNT = "Enter a valid amount"
+    const val MAX_BELOW_MIN = "Max must be at least min"
+    const val MERCHANT_SEARCH = "Search merchants"
+    const val NO_MERCHANT_MATCH = "No merchants match."
     const val INVOICE_SECTION_SUPPORTING = "Current and previous statement cycles."
-    const val INVOICE_SELECT_PROFILE =
-        "Choose one credit card to filter by its statement cycle."
-    const val INVOICE_UNASSIGNED = "Unassigned transactions have no invoice cycle."
     const val SET_BILLING_CYCLE = "Set billing cycle"
     const val FILTER_ACTION = "Filters"
     const val FILTER_ACTION_ACTIVE = "Filters, active"
     const val SYNC_NOW = "Sync now"
     const val ADD_TRANSACTION = "Add transaction"
     const val EDIT_TRANSACTION = "Edit transaction"
-    const val REMOVE_BANK_FILTER = "Remove bank filter"
-    const val REMOVE_PROFILE_FILTER = "Remove profile filter"
+    const val REMOVE_WALLET_FILTER = "Remove wallet filter"
     const val REMOVE_CATEGORY_FILTER = "Remove category filter"
+    const val REMOVE_MERCHANT_FILTER = "Remove merchant filter"
+    const val REMOVE_AMOUNT_FILTER = "Remove amount filter"
+    const val REMOVE_SYNC_FILTER = "Remove sync status filter"
     const val REMOVE_DATE_FILTER = "Remove date filter"
     const val REMOVE_INVOICE_FILTER = "Remove invoice period filter"
     const val REVIEW_BANNER_ACTION = "Open the review queue"
@@ -256,23 +267,51 @@ object TransactionsText {
         else -> "$count messages need review"
     }
 
-    fun profileChipLabel(name: String?): String = "Profile: ${profileLabel(name)}"
+    fun walletChipLabel(name: String?): String = "$WALLET_SECTION: ${profileLabel(name)}"
 
     fun categoryChipLabel(name: String?): String =
         if (name.isNullOrBlank()) CATEGORY_SECTION else "$CATEGORY_SECTION: $name"
 
-    fun bankChipLabel(bankId: String): String = "$BANK_SECTION: $bankId"
+    fun merchantChipLabel(name: String?): String =
+        if (name.isNullOrBlank()) MERCHANT_SECTION else "$MERCHANT_SECTION: $name"
 
-    fun invoiceChipLabel(label: String): String = "$INVOICE_SECTION: $label"
+    fun syncChipLabel(state: OutboxState?): String = when (state) {
+        null -> SYNC_SECTION
+        else -> "$SYNC_SECTION: ${syncLabel(state)}"
+    }
 
-    fun invoiceNotCredit(profileName: String): String =
-        "$profileName is not a credit card. Invoice periods are for credit cards only."
+    /**
+     * Amount range chip, e.g. "Amount: EGP 50.00 - EGP 500.00". Formatted with
+     * the same minor-unit money formatter as the feed, no float conversion.
+     */
+    fun amountChipLabel(minMinor: Long?, maxMinor: Long?): String {
+        val min = minMinor?.let { formatAmount(it, "EGP", Direction.UNKNOWN) }
+        val max = maxMinor?.let { formatAmount(it, "EGP", Direction.UNKNOWN) }
+        val value = when {
+            min != null && max != null -> "$min - $max"
+            min != null -> "At least $min"
+            max != null -> "Up to $max"
+            else -> return AMOUNT_SECTION
+        }
+        return "$AMOUNT_SECTION: $value"
+    }
+
+    fun invoiceChipLabel(label: String): String = "Invoice period: $label"
 
     fun invoiceSetupMessage(profileName: String): String =
-        "$profileName needs a billing cycle before invoice periods can be shown."
+        "$profileName needs a billing cycle."
 
     /** Supporting line under the invoice chips, e.g. "Due 15 Dec 2026". */
     fun invoiceDueLabel(dueDate: LocalDate): String = "Due ${dueDate.format(DATE_LONG)}"
+
+    /** Label for one feed order; also the sort menu's item text. */
+    fun sortLabel(sort: TransactionSort): String = when (sort) {
+        TransactionSort.NEWEST -> "Newest first"
+        TransactionSort.OLDEST -> "Oldest first"
+        TransactionSort.AMOUNT_DESC -> "Highest amount"
+        TransactionSort.AMOUNT_ASC -> "Lowest amount"
+        TransactionSort.MERCHANT_ASC -> "Merchant A–Z"
+    }
 
     /** Date group header: Today, Yesterday, or "25 November 2026". */
     fun headerLabel(date: LocalDate, today: LocalDate): String = when (date) {

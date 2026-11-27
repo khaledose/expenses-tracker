@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.expensetracker.data.repository.TransactionEditorOptions
 import com.expensetracker.data.repository.TransactionFilterOption
 import com.expensetracker.data.repository.TransactionFilterOptions
@@ -41,6 +43,7 @@ import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionOrigin
+import com.expensetracker.domain.model.TransactionSort
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -207,16 +210,21 @@ class TransactionsScreenTest {
     fun activeFilterChipsAreRemovable() {
         var profile: ProfileFilter? = null
         var category: String? = "unset"
-        var bank: String? = "unset"
+        var merchant: String? = "unset"
+        var syncState: OutboxState? = OutboxState.PENDING
+        var clearedAmount = false
         var preset: DateRangePreset? = null
 
         setFeed(
             state = feedState(
                 items = listOf(item()),
                 filter = TransactionFilter(
-                    bankId = "CIB",
                     profile = ProfileFilter.Selected("p1"),
                     categoryId = "c1",
+                    merchantId = "m2",
+                    minAmountMinor = 5_000,
+                    maxAmountMinor = 50_000,
+                    syncState = OutboxState.PENDING,
                     from = LocalDate.of(2026, 11, 1),
                     toInclusive = today,
                 ),
@@ -224,23 +232,52 @@ class TransactionsScreenTest {
             ),
             onSelectProfile = { profile = it },
             onSelectCategory = { category = it },
-            onSelectBank = { bank = it },
+            onSelectMerchant = { merchant = it },
+            onSelectSyncState = { syncState = it },
+            onApplyAmountRange = { min, max -> if (min == null && max == null) clearedAmount = true },
             onSelectDatePreset = { p, _ -> preset = p },
         )
 
         composeRule.onNodeWithTag("filter_active_profile").assertIsDisplayed()
         composeRule.onNodeWithTag("filter_active_category").assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_active_bank").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_active_merchant").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_active_amount").performScrollTo()
+            .assertTextContains("Amount: EGP 50.00 - EGP 500.00")
+        composeRule.onNodeWithTag("filter_active_sync").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_active_bank").assertDoesNotExist()
 
         composeRule.onNodeWithTag("filter_active_profile").performClick()
         composeRule.onNodeWithTag("filter_active_category").performClick()
-        composeRule.onNodeWithTag("filter_active_bank").performClick()
+        composeRule.onNodeWithTag("filter_active_merchant").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_active_amount").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_active_sync").performScrollTo().performClick()
         composeRule.onNodeWithTag("filter_active_date").performScrollTo().performClick()
 
         assertEquals(ProfileFilter.All, profile)
         assertEquals(null, category)
-        assertEquals(null, bank)
+        assertEquals(null, merchant)
+        assertEquals(null, syncState)
+        assertTrue(clearedAmount)
         assertEquals(DateRangePreset.ALL_TIME, preset)
+    }
+
+    @Test
+    fun theSummaryLineExposesSortAndAppliesTheChoice() {
+        var selected: TransactionSort? = null
+        setFeed(
+            state = feedState(items = listOf(item())),
+            onSelectSort = { selected = it },
+        )
+
+        composeRule.onNodeWithTag("transactions_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_sort")
+            .assertTextContains("Newest first")
+            .performClick()
+        composeRule.onNodeWithTag("transactions_sort_amount_desc")
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(TransactionSort.AMOUNT_DESC, selected)
     }
 
     @Test
@@ -274,10 +311,43 @@ class TransactionsScreenTest {
     // --- Filter sheet -------------------------------------------------------
 
     @Test
-    fun filterSheetListsRepositoryOptionsAndAppliesImmediately() {
+    fun filterSheetIsAnOrganizedDecisionListWithPickerRows() {
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                TransactionFilterSheetContent(
+                    state = feedState(items = listOf(item()), filterOptions = options()),
+                    actions = TransactionsActions(),
+                    onDone = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(TransactionsText.FILTERS_TITLE).assertIsDisplayed()
+        // Section order: Sort, Period, Wallet, Category, Merchant, Amount,
+        // Sync status.
+        composeRule.onNodeWithText(TransactionsText.SORT_SECTION).assertIsDisplayed()
+        composeRule.onNodeWithText(TransactionsText.PERIOD_SECTION).assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_wallet_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(TransactionsText.WALLET_SECTION).performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(TransactionsText.CATEGORY_SECTION).performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(TransactionsText.MERCHANT_SECTION).performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(TransactionsText.AMOUNT_SECTION).performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(TransactionsText.SYNC_SECTION).performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_sync_blocked").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_period_last_3_months").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_bank_all").assertDoesNotExist()
+    }
+
+    @Test
+    fun walletCategoryAndMerchantPickersApplyOnSelection() {
         var profile: ProfileFilter? = null
         var category: String? = null
-        var bank: String? = null
+        var merchant: String? = null
 
         composeRule.setContent {
             ExpensesTrackerTheme {
@@ -286,39 +356,132 @@ class TransactionsScreenTest {
                     actions = TransactionsActions(
                         selectProfile = { profile = it },
                         selectCategory = { category = it },
-                        selectBank = { bank = it },
+                        selectMerchant = { merchant = it },
                     ),
                     onDone = {},
                 )
             }
         }
 
-        composeRule.onNodeWithText(TransactionsText.FILTERS_TITLE).assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_profile_unassigned").assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_profile_p1").assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_category_c1").assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_bank_cib").assertIsDisplayed()
-        // T14 hook: hidden until billing windows exist.
-        composeRule.onNodeWithText(TransactionsText.INVOICE_SECTION).assertDoesNotExist()
-
-        composeRule.onNodeWithTag("filter_profile_p1").performClick()
+        composeRule.onNodeWithTag("filter_wallet_row").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_profile_p1").assertIsDisplayed().performClick()
         assertEquals(ProfileFilter.Selected("p1"), profile)
 
-        composeRule.onNodeWithTag("filter_category_c1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_category_row").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_category_c1").assertIsDisplayed().performClick()
         assertEquals("c1", category)
 
-        composeRule.onNodeWithTag("filter_bank_cib").performScrollTo().performClick()
-        assertEquals("CIB", bank)
+        composeRule.onNodeWithTag("filter_merchant_row").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_merchant_m2").assertIsDisplayed().performClick()
+        assertEquals("m2", merchant)
     }
 
     @Test
-    fun filterSheetShowsInvoiceSectionWhenT14SuppliesPeriods() {
+    fun merchantPickerSearchNarrowsTheList() {
+        var merchant: String? = null
+
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                TransactionFilterSheetContent(
+                    state = feedState(items = listOf(item()), filterOptions = options()),
+                    actions = TransactionsActions(selectMerchant = { merchant = it }),
+                    onDone = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("filter_merchant_row").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_merchant_search").performTextInput("ub")
+        composeRule.onNodeWithTag("filter_merchant_m1").assertDoesNotExist()
+        composeRule.onNodeWithTag("filter_merchant_m2").assertIsDisplayed().performClick()
+        assertEquals("m2", merchant)
+    }
+
+    @Test
+    fun sortPickerAndSheetSortRowUseTheSameFiveOptions() {
+        var selected: TransactionSort? = null
+
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                TransactionFilterSheetContent(
+                    state = feedState(items = listOf(item()), filterOptions = options()),
+                    actions = TransactionsActions(selectSort = { selected = it }),
+                    onDone = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("filter_sort_row")
+            .assertTextContains("Newest first")
+            .performClick()
+        composeRule.onNodeWithTag("filter_sort_oldest").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_sort_amount_asc").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_sort_merchant_asc").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_sort_amount_desc").performClick()
+
+        assertEquals(TransactionSort.AMOUNT_DESC, selected)
+    }
+
+    @Test
+    fun amountRangeValidatesConvertsToMinorUnitsAndClearsWithBlanks() {
+        var applied: Pair<Long?, Long?>? = null
+
+        composeRule.setContent {
+            ExpensesTrackerTheme {
+                TransactionFilterSheetContent(
+                    state = feedState(
+                        items = listOf(item()),
+                        filter = TransactionFilter(
+                            minAmountMinor = 1_000,
+                            maxAmountMinor = 2_000,
+                        ),
+                        filterOptions = options(),
+                    ),
+                    actions = TransactionsActions(
+                        applyAmountRange = { min, max -> applied = min to max },
+                    ),
+                    onDone = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("filter_amount_min").performScrollTo()
+            .performTextReplacement("50")
+        composeRule.onNodeWithTag("filter_amount_max").performScrollTo()
+            .performTextReplacement("500.50")
+        composeRule.onNodeWithTag("filter_amount_apply").performScrollTo().performClick()
+
+        assertEquals(5_000L to 50_050L, applied)
+
+        composeRule.onNodeWithTag("filter_amount_min").performScrollTo()
+            .performTextReplacement("600")
+        composeRule.onNodeWithTag("filter_amount_apply").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_amount_error")
+            .assertTextContains(TransactionsText.MAX_BELOW_MIN)
+
+        composeRule.onNodeWithTag("filter_amount_min").performScrollTo()
+            .performTextReplacement("abc")
+        composeRule.onNodeWithTag("filter_amount_apply").performScrollTo().performClick()
+        composeRule.onNodeWithTag("filter_amount_error")
+            .assertTextContains(TransactionsText.INVALID_AMOUNT)
+
+        composeRule.onNodeWithTag("filter_amount_min").performScrollTo()
+            .performTextReplacement("")
+        composeRule.onNodeWithTag("filter_amount_max").performScrollTo()
+            .performTextReplacement("")
+        composeRule.onNodeWithTag("filter_amount_apply").performScrollTo().performClick()
+
+        assertEquals(null to null, applied)
+    }
+
+    @Test
+    fun filterSheetShowsInvoiceCyclesInsideThePeriodSection() {
         val period = InvoicePeriod(
             profileId = "p1",
-            label = "21 Oct - 20 Nov",
+            label = "21 Oct 2026 - 20 Nov 2026",
             from = LocalDate.of(2026, 10, 21),
             toInclusive = LocalDate.of(2026, 11, 20),
-            dueDate = LocalDate.of(2026, 12, 15),
+            dueDate = LocalDate.of(2026, 11, 20),
         )
         var applied: InvoicePeriod? = null
 
@@ -327,6 +490,7 @@ class TransactionsScreenTest {
                 TransactionFilterSheetContent(
                     state = feedState(
                         items = listOf(item()),
+                        filter = TransactionFilter(profile = ProfileFilter.Selected("p1")),
                         filterOptions = options(),
                         availableInvoicePeriods = listOf(period),
                     ),
@@ -338,17 +502,17 @@ class TransactionsScreenTest {
             }
         }
 
-        composeRule.onNodeWithText(TransactionsText.INVOICE_SECTION).performScrollTo()
-            .assertExists()
-        composeRule.onNodeWithTag("invoice_filter_due").performScrollTo()
-            .assertTextContains("Due 15 December 2026")
-        composeRule.onNodeWithTag("filter_invoice_p1_2026-10-21").performScrollTo()
-            .performClick()
+        // The invoice chips live inside Period; there is no separate heading.
+        composeRule.onNodeWithText(TransactionsText.PERIOD_SECTION).assertIsDisplayed()
+        composeRule.onNodeWithTag("invoice_filter_section").assertIsDisplayed()
+        composeRule.onNodeWithTag("invoice_filter_due")
+            .assertTextContains("Due 20 November 2026")
+        composeRule.onNodeWithTag("filter_invoice_p1_2026-10-21").performClick()
         assertEquals(period, applied)
     }
 
     @Test
-    fun filterSheetExplainsWhyAllProfilesHasNoInvoiceChips() {
+    fun invoiceHintsStaySilentForAllWalletsAndNonCreditWallets() {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 TransactionFilterSheetContent(
@@ -363,41 +527,23 @@ class TransactionsScreenTest {
             }
         }
 
-        composeRule.onNodeWithText(TransactionsText.INVOICE_SECTION).performScrollTo()
-            .assertExists()
-        composeRule.onNodeWithTag("invoice_hint_all_profiles").performScrollTo()
-            .assertTextContains(TransactionsText.INVOICE_SELECT_PROFILE)
+        composeRule.onNodeWithTag("invoice_hint_all_profiles").assertDoesNotExist()
         composeRule.onNodeWithTag("invoice_setup_action").assertDoesNotExist()
+        composeRule.onNodeWithText(TransactionsText.INVOICE_SECTION_SUPPORTING)
+            .assertDoesNotExist()
     }
 
     @Test
-    fun filterSheetExplainsNonCreditProfile() {
-        composeRule.setContent {
-            ExpensesTrackerTheme {
-                TransactionFilterSheetContent(
-                    state = feedState(
-                        items = listOf(item()),
-                        filterOptions = options(),
-                        invoiceFilterHint = InvoiceFilterHint.NotCredit("HSBC Debit"),
-                    ),
-                    actions = TransactionsActions(),
-                    onDone = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("invoice_hint_not_credit").performScrollTo()
-            .assertTextContains(TransactionsText.invoiceNotCredit("HSBC Debit"))
-    }
-
-    @Test
-    fun filterSheetSetupPromptRoutesToTheSelectedProfileEditor() {
+    fun invoiceSetupPromptRoutesToTheSelectedWalletEditor() {
         var setupProfileId: String? = null
         composeRule.setContent {
             ExpensesTrackerTheme {
                 TransactionFilterSheetContent(
                     state = feedState(
                         items = listOf(item()),
+                        filter = TransactionFilter(
+                            profile = ProfileFilter.Selected("p1"),
+                        ),
                         filterOptions = options(),
                         invoiceFilterHint = InvoiceFilterHint.SetupRequired(
                             profileId = "p1",
@@ -545,7 +691,10 @@ class TransactionsScreenTest {
         onClearFilters: () -> Unit = {},
         onSelectProfile: (ProfileFilter) -> Unit = {},
         onSelectCategory: (String?) -> Unit = {},
-        onSelectBank: (String?) -> Unit = {},
+        onSelectMerchant: (String?) -> Unit = {},
+        onSelectSyncState: (OutboxState?) -> Unit = {},
+        onSelectSort: (TransactionSort) -> Unit = {},
+        onApplyAmountRange: (Long?, Long?) -> Unit = { _, _ -> },
         onSelectDatePreset: (DateRangePreset, DateRange) -> Unit = { _, _ -> },
         onSelectInvoicePeriod: (InvoicePeriod?) -> Unit = {},
     ) {
@@ -553,7 +702,10 @@ class TransactionsScreenTest {
             clearFilters = onClearFilters,
             selectProfile = onSelectProfile,
             selectCategory = onSelectCategory,
-            selectBank = onSelectBank,
+            selectMerchant = onSelectMerchant,
+            selectSyncState = onSelectSyncState,
+            selectSort = onSelectSort,
+            applyAmountRange = onApplyAmountRange,
             selectDatePreset = onSelectDatePreset,
             selectInvoicePeriod = onSelectInvoicePeriod,
         )
@@ -612,9 +764,19 @@ class TransactionsScreenTest {
     )
 
     private fun options(): TransactionFilterOptions = TransactionFilterOptions(
-        banks = listOf(TransactionFilterOption("CIB", "CIB")),
         profiles = listOf(TransactionFilterOption("p1", "CIB 4017")),
-        categories = listOf(TransactionFilterOption("c1", "Shopping")),
+        categories = listOf(
+            TransactionFilterOption(
+                id = "c1",
+                label = "Shopping",
+                iconKey = "bag",
+                colorHex = "#4CAF50",
+            ),
+        ),
+        merchants = listOf(
+            TransactionFilterOption("m1", "Flash Technolog"),
+            TransactionFilterOption("m2", "Uber"),
+        ),
     )
 
     private fun editorOptions(): TransactionEditorOptions = TransactionEditorOptions(

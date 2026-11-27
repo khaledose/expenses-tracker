@@ -32,6 +32,7 @@ import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionSort
 import com.expensetracker.testing.MainDispatcherRule
 import java.time.Instant
 import java.time.LocalDate
@@ -148,22 +149,41 @@ class TransactionsViewModelTest {
         }
 
     @Test
-    fun selectingABankFiltersInSqlAndResetsThePage() =
+    fun defaultViewIsThisMonthNewestFirst() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             feedStore.items.value = listOf(
-                item(bankId = "CIB"),
-                item(bankId = "HSBC"),
-                item(bankId = "CIB"),
+                item(occurredOn = LocalDate.of(2026, 10, 31)),
+                item(occurredOn = LocalDate.of(2026, 11, 2)),
+                item(occurredOn = LocalDate.of(2026, 11, 25)),
             )
-            feedStore.bankIds.value = listOf("CIB", "HSBC")
+
+            val state = loadedViewModel().uiState.value
+
+            assertEquals(DateRangePreset.THIS_MONTH, state.preset)
+            assertEquals(LocalDate.of(2026, 11, 1), state.filter.from)
+            assertEquals(LocalDate.of(2026, 11, 26), state.filter.toInclusive)
+            assertEquals(TransactionSort.NEWEST, state.filter.sort)
+            assertEquals(2, state.items.size)
+            assertEquals(2, state.totalCount)
+            assertTrue(state.isFiltered)
+        }
+
+    @Test
+    fun selectingAMerchantFiltersInSqlAndResetsThePage() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            feedStore.items.value = listOf(
+                item(merchantId = "m-flash"),
+                item(merchantId = "m-uber"),
+                item(merchantId = "m-flash"),
+            )
             val viewModel = loadedViewModel()
 
-            viewModel.selectBank("HSBC")
+            viewModel.selectMerchant("m-uber")
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertEquals("HSBC", state.filter.bankId)
-            assertEquals(listOf("HSBC"), state.items.map { it.transaction.bankId })
+            assertEquals("m-uber", state.filter.merchantId)
+            assertEquals(listOf("m-uber"), state.items.map { it.transaction.merchantId })
             assertEquals(1, state.totalCount)
             assertEquals(TransactionsViewModel.PAGE_SIZE, feedStore.requestedLimits.last())
         }
@@ -228,26 +248,83 @@ class TransactionsViewModelTest {
         }
 
     @Test
-    fun profileCategoryAndBankCombineIntoOneSqlFilter() =
+    fun selectingASyncStateFiltersOnTheOutboxState() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             feedStore.items.value = listOf(
-                item(bankId = "CIB", profileId = "p1", categoryId = "c1"),
-                item(bankId = "CIB", profileId = "p1", categoryId = "c2"),
-                item(bankId = "HSBC", profileId = "p1", categoryId = "c1"),
-                item(bankId = "CIB", profileId = "p2", categoryId = "c1"),
+                item(syncState = OutboxState.PENDING),
+                item(syncState = OutboxState.SYNCED),
+                item(syncState = OutboxState.BLOCKED),
             )
             val viewModel = loadedViewModel()
 
-            viewModel.selectBank("CIB")
-            viewModel.selectProfile(ProfileFilter.Selected("p1"))
-            viewModel.selectCategory("c1")
+            viewModel.selectSyncState(OutboxState.BLOCKED)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertEquals(1, state.items.size)
+            assertEquals(OutboxState.BLOCKED, state.filter.syncState)
+            assertEquals(listOf(OutboxState.BLOCKED), state.items.map { it.syncState })
             assertEquals(1, state.totalCount)
-            assertEquals("p1", state.items.single().transaction.profileId)
-            assertEquals("c1", state.items.single().transaction.categoryId)
+
+            viewModel.selectSyncState(null)
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.filter.syncState)
+            assertEquals(3, viewModel.uiState.value.items.size)
+        }
+
+    @Test
+    fun applyingAnAmountRangeFiltersEgpRowsAndClearsWithNulls() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            feedStore.items.value = listOf(
+                item(amountMinor = 1_000),
+                item(amountMinor = 5_000),
+                item(amountMinor = 9_000),
+                item(amountMinor = 5_000, currency = "USD"),
+            )
+            val viewModel = loadedViewModel()
+
+            viewModel.applyAmountRange(4_000, 6_000)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(4_000L, state.filter.minAmountMinor)
+            assertEquals(6_000L, state.filter.maxAmountMinor)
+            assertEquals(listOf(5_000L), state.items.map { it.transaction.amountMinor })
+            assertTrue(state.isFiltered)
+
+            viewModel.applyAmountRange(null, null)
+            advanceUntilIdle()
+
+            val cleared = viewModel.uiState.value
+            assertNull(cleared.filter.minAmountMinor)
+            assertFalse(cleared.filter.hasAmountRange)
+            assertEquals(4, cleared.items.size)
+        }
+
+    @Test
+    fun selectingASortAppliesImmediatelyAndResetsThePage() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            feedStore.items.value = List(TransactionsViewModel.PAGE_SIZE + 10) { index ->
+                item(
+                    occurredOn = LocalDate.of(2026, 11, 1).plusDays((index % 20).toLong()),
+                    amountMinor = (index + 1).toLong() * 100,
+                )
+            }
+            val viewModel = loadedViewModel()
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertEquals(TransactionsViewModel.PAGE_SIZE * 2, feedStore.requestedLimits.last())
+
+            viewModel.selectSort(TransactionSort.AMOUNT_DESC)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(TransactionSort.AMOUNT_DESC, state.sort)
+            assertEquals(TransactionsViewModel.PAGE_SIZE, feedStore.requestedLimits.last())
+            assertEquals(
+                state.items.map { it.transaction.amountMinor }.sortedDescending(),
+                state.items.map { it.transaction.amountMinor },
+            )
+            assertTrue(state.feed.all { it is TransactionFeedEntry.Row })
         }
 
     @Test
@@ -270,16 +347,20 @@ class TransactionsViewModelTest {
     fun filterOptionsAreCollectedFromTheStore() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             filterOptionsStore.options.value = TransactionFilterOptions(
-                banks = listOf(TransactionFilterOption("CIB", "CIB")),
                 profiles = listOf(TransactionFilterOption("p1", "CIB 4017")),
-                categories = listOf(TransactionFilterOption("c1", "Shopping")),
+                categories = listOf(
+                    TransactionFilterOption("c1", "Shopping", iconKey = "bag", colorHex = "#4CAF50"),
+                ),
+                merchants = listOf(TransactionFilterOption("m1", "Uber")),
             )
 
             val state = loadedViewModel().uiState.value
 
-            assertEquals(listOf("CIB"), state.filterOptions.banks.map { it.id })
             assertEquals("CIB 4017", state.filterOptions.profiles.single().label)
             assertEquals("Shopping", state.filterOptions.categories.single().label)
+            assertEquals("bag", state.filterOptions.categories.single().iconKey)
+            assertEquals("#4CAF50", state.filterOptions.categories.single().colorHex)
+            assertEquals("Uber", state.filterOptions.merchants.single().label)
         }
 
     @Test
@@ -383,18 +464,30 @@ class TransactionsViewModelTest {
     @Test
     fun clearFiltersRestoresTheFullFeed() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
-            feedStore.items.value = listOf(item(bankId = "CIB"), item(bankId = "HSBC"))
+            feedStore.items.value = listOf(
+                item(merchantId = "m-flash", occurredOn = LocalDate.of(2026, 10, 2)),
+                item(merchantId = "m-uber", occurredOn = LocalDate.of(2026, 11, 25)),
+            )
             val viewModel = loadedViewModel()
-            viewModel.selectBank("CIB")
+            viewModel.selectMerchant("m-flash")
+            viewModel.selectCategory("c1")
+            viewModel.applyAmountRange(1_000, 5_000)
+            viewModel.selectSyncState(OutboxState.PENDING)
+            viewModel.selectSort(TransactionSort.AMOUNT_DESC)
             advanceUntilIdle()
 
             viewModel.clearFilters()
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertNull(state.filter.bankId)
+            assertNull(state.filter.merchantId)
+            assertNull(state.filter.categoryId)
             assertNull(state.filter.from)
+            assertNull(state.filter.minAmountMinor)
+            assertNull(state.filter.syncState)
+            assertEquals(TransactionSort.NEWEST, state.filter.sort)
             assertEquals(DateRangePreset.ALL_TIME, state.preset)
+            assertFalse(state.isFiltered)
             assertEquals(2, state.items.size)
         }
 
@@ -637,6 +730,13 @@ class TransactionsViewModelTest {
         occurredOn: LocalDate = LocalDate.of(2026, 11, 25),
         profileId: String? = null,
         categoryId: String? = null,
+        merchantId: String? = null,
+        merchant: String? = "Flash Technolog",
+        merchantName: String? = null,
+        merchantAlias: String? = null,
+        amountMinor: Long = 8721,
+        currency: String = "EGP",
+        syncState: OutboxState? = OutboxState.PENDING,
     ): TransactionListItem = TransactionListItem(
         transaction = Transaction(
             id = UUID.randomUUID(),
@@ -648,11 +748,12 @@ class TransactionsViewModelTest {
             occurredTime = LocalTime.of(11, 2),
             timePrecision = TimePrecision.EXACT,
             receivedAt = Instant.parse("2026-11-25T09:05:00Z"),
-            amountMinor = 8721,
-            currency = "EGP",
+            amountMinor = amountMinor,
+            currency = currency,
             direction = Direction.DEBIT,
-            merchant = "Flash Technolog",
-            merchantNormalized = "FLASH TECHNOLOG",
+            merchant = merchant,
+            merchantNormalized = merchant?.uppercase(),
+            merchantId = merchantId,
             category = Category.SHOPPING,
             categoryId = categoryId,
             channel = Channel.CARD,
@@ -671,16 +772,17 @@ class TransactionsViewModelTest {
             updatedAt = Instant.parse("2026-11-25T09:05:00Z"),
         ),
         sender = bankId,
-        syncState = OutboxState.PENDING,
+        syncState = syncState,
         syncAttemptCount = 0,
         syncLastError = null,
         syncNextAttemptAt = null,
+        merchantName = merchantName,
+        merchantAlias = merchantAlias,
     )
 }
 
 private class FakeTransactionFeedStore : TransactionFeedStore {
     val items = MutableStateFlow<List<TransactionListItem>>(emptyList())
-    val bankIds = MutableStateFlow<List<String>>(emptyList())
     val requestedLimits = mutableListOf<Int>()
     val requestedFilters = mutableListOf<TransactionFilter>()
 
@@ -691,30 +793,55 @@ private class FakeTransactionFeedStore : TransactionFeedStore {
         requestedFilters += filter
         requestedLimits += limit
         return items.map { all ->
-            all.filter {
-                filter.matches(
-                    bankId = it.transaction.bankId,
-                    profileId = it.transaction.profileId,
-                    categoryId = it.transaction.categoryId,
-                    occurredOn = it.transaction.occurredOn,
-                )
-            }.take(limit)
+            all.filter { matches(filter, it) }
+                .sortedWith(comparatorFor(filter.sort))
+                .take(limit)
         }
     }
 
     override fun observeTransactionCount(filter: TransactionFilter): Flow<Int> =
-        items.map { all ->
-            all.count {
-                filter.matches(
-                    bankId = it.transaction.bankId,
-                    profileId = it.transaction.profileId,
-                    categoryId = it.transaction.categoryId,
-                    occurredOn = it.transaction.occurredOn,
-                )
-            }
-        }
+        items.map { all -> all.count { matches(filter, it) } }
 
-    override fun observeBankIds(): Flow<List<String>> = bankIds
+    private fun matches(filter: TransactionFilter, item: TransactionListItem): Boolean =
+        filter.matches(
+            profileId = item.transaction.profileId,
+            categoryId = item.transaction.categoryId,
+            merchantId = item.transaction.merchantId,
+            amountMinor = item.transaction.amountMinor,
+            currency = item.transaction.currency,
+            syncState = item.syncState,
+            occurredOn = item.transaction.occurredOn,
+        )
+
+    private fun comparatorFor(
+        sort: TransactionSort,
+    ): Comparator<TransactionListItem> {
+        val byDateDesc =
+            compareByDescending<TransactionListItem> { it.transaction.occurredAt }
+                .thenByDescending { it.transaction.id }
+        return when (sort) {
+            TransactionSort.NEWEST -> byDateDesc
+            TransactionSort.OLDEST ->
+                compareBy<TransactionListItem> { it.transaction.occurredAt }
+                    .thenByDescending { it.transaction.id }
+
+            TransactionSort.AMOUNT_DESC ->
+                compareByDescending<TransactionListItem> { it.transaction.amountMinor }
+                    .then(byDateDesc)
+
+            TransactionSort.AMOUNT_ASC ->
+                compareBy<TransactionListItem> { it.transaction.amountMinor }
+                    .then(byDateDesc)
+
+            TransactionSort.MERCHANT_ASC ->
+                compareBy<TransactionListItem> { item ->
+                    (item.merchantAlias?.takeIf { it.isNotBlank() }
+                        ?: item.transaction.merchant
+                        ?: item.merchantName
+                        ?: "").lowercase()
+                }.then(byDateDesc)
+        }
+    }
 }
 
 private class FakeFilterOptionsStore : TransactionFilterOptionsStore {

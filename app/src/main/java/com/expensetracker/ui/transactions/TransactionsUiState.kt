@@ -7,6 +7,7 @@ import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.InvoicePeriod
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionSort
 
 /** One-shot feedback rendered as a snackbar on the transactions page. */
 data class TransactionsNotice(
@@ -53,6 +54,9 @@ data class TransactionsUiState(
     val hasMore: Boolean get() = items.size < totalCount
 
     val isFiltered: Boolean get() = filter.isActive
+
+    /** Current feed order; sorting lives on the filter so pagination agrees. */
+    val sort: TransactionSort get() = filter.sort
 
     val showReviewBanner: Boolean get() = pendingReviewCount > 0
 }

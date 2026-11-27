@@ -55,9 +55,11 @@ import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InvoicePeriod
+import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionSort
 import com.expensetracker.ui.components.AmountText
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
@@ -74,9 +76,12 @@ private const val AUTO_LOAD_DISTANCE = 4
 data class TransactionsActions(
     val syncNow: () -> Unit = {},
     val loadMore: () -> Unit = {},
-    val selectBank: (String?) -> Unit = { _ -> },
     val selectProfile: (ProfileFilter) -> Unit = { _ -> },
     val selectCategory: (String?) -> Unit = { _ -> },
+    val selectMerchant: (String?) -> Unit = { _ -> },
+    val selectSyncState: (OutboxState?) -> Unit = { _ -> },
+    val selectSort: (TransactionSort) -> Unit = { _ -> },
+    val applyAmountRange: (Long?, Long?) -> Unit = { _, _ -> },
     val selectInvoicePeriod: (InvoicePeriod?) -> Unit = { _ -> },
     val openBillingSetup: (String) -> Unit = { _ -> },
     val selectDatePreset: (DateRangePreset, DateRange) -> Unit = { _, _ -> },
@@ -134,9 +139,12 @@ fun TransactionsScreen(
     val actions = TransactionsActions(
         syncNow = viewModel::syncNow,
         loadMore = viewModel::loadMore,
-        selectBank = viewModel::selectBank,
         selectProfile = viewModel::selectProfile,
         selectCategory = viewModel::selectCategory,
+        selectMerchant = viewModel::selectMerchant,
+        selectSyncState = viewModel::selectSyncState,
+        selectSort = viewModel::selectSort,
+        applyAmountRange = viewModel::applyAmountRange,
         selectInvoicePeriod = viewModel::selectInvoicePeriod,
         openBillingSetup = onOpenBillingSetup,
         selectDatePreset = { preset, custom -> viewModel.selectDatePreset(preset, custom) },
@@ -283,25 +291,39 @@ internal fun TransactionsContent(
             onOpenQueue = onOpenReviewQueue,
         )
 
-        Text(
-            text = if (state.loading && state.totalCount == 0) {
-                ""
-            } else {
-                TransactionsText.countLabel(state.totalCount, filtered = state.isFiltered)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
             modifier = Modifier
-                .padding(start = 16.dp, end = 16.dp, bottom = 4.dp)
-                .testTag("transactions_summary"),
-        )
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (state.loading && state.totalCount == 0) {
+                    ""
+                } else {
+                    TransactionsText.countLabel(state.totalCount, filtered = state.isFiltered)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("transactions_summary"),
+            )
+
+            TransactionSortMenu(
+                sort = state.sort,
+                onSelect = actions.selectSort,
+            )
+        }
 
         if (state.isFiltered) {
             ActiveFilterChips(
                 state = state,
                 onSelectProfile = actions.selectProfile,
-                onSelectBank = actions.selectBank,
                 onSelectCategory = actions.selectCategory,
+                onSelectMerchant = actions.selectMerchant,
+                onSelectSyncState = actions.selectSyncState,
+                onClearAmount = { actions.applyAmountRange(null, null) },
                 onSelectInvoicePeriod = actions.selectInvoicePeriod,
                 onSelectDatePreset = actions.selectDatePreset,
             )
@@ -497,8 +519,10 @@ private fun NeedsReviewBanner(
 private fun ActiveFilterChips(
     state: TransactionsUiState,
     onSelectProfile: (ProfileFilter) -> Unit,
-    onSelectBank: (String?) -> Unit,
     onSelectCategory: (String?) -> Unit,
+    onSelectMerchant: (String?) -> Unit,
+    onSelectSyncState: (OutboxState?) -> Unit,
+    onClearAmount: () -> Unit,
     onSelectInvoicePeriod: (InvoicePeriod?) -> Unit,
     onSelectDatePreset: (DateRangePreset, DateRange) -> Unit,
 ) {
@@ -514,8 +538,8 @@ private fun ActiveFilterChips(
             ProfileFilter.All -> Unit
 
             ProfileFilter.Unassigned -> FilterChipContent(
-                label = TransactionsText.profileChipLabel(null),
-                contentDescription = TransactionsText.REMOVE_PROFILE_FILTER,
+                label = TransactionsText.walletChipLabel(null),
+                contentDescription = TransactionsText.REMOVE_WALLET_FILTER,
                 tag = "filter_active_profile",
                 onClick = { onSelectProfile(ProfileFilter.All) },
             )
@@ -525,11 +549,11 @@ private fun ActiveFilterChips(
                     .firstOrNull { it.id == profile.profileId }
                     ?.label
                 FilterChipContent(
-                    // A profile that disappeared (deleted/merged) still needs
-                    // a truthful chip; never call it Unassigned.
-                    label = name?.let { TransactionsText.profileChipLabel(it) }
-                        ?: TransactionsText.PROFILE_SECTION,
-                    contentDescription = TransactionsText.REMOVE_PROFILE_FILTER,
+                    // A wallet that disappeared (deleted/merged) still needs a
+                    // truthful chip; never call it Unassigned.
+                    label = name?.let { TransactionsText.walletChipLabel(it) }
+                        ?: TransactionsText.WALLET_SECTION,
+                    contentDescription = TransactionsText.REMOVE_WALLET_FILTER,
                     tag = "filter_active_profile",
                     onClick = { onSelectProfile(ProfileFilter.All) },
                 )
@@ -548,21 +572,37 @@ private fun ActiveFilterChips(
             )
         }
 
-        state.filter.bankId?.let { bankId ->
+        state.filter.merchantId?.let { merchantId ->
+            val name = state.filterOptions.merchants
+                .firstOrNull { it.id == merchantId }
+                ?.label
             FilterChipContent(
-                label = TransactionsText.bankChipLabel(bankId),
-                contentDescription = TransactionsText.REMOVE_BANK_FILTER,
-                tag = "filter_active_bank",
-                onClick = { onSelectBank(null) },
+                label = TransactionsText.merchantChipLabel(name),
+                contentDescription = TransactionsText.REMOVE_MERCHANT_FILTER,
+                tag = "filter_active_merchant",
+                onClick = { onSelectMerchant(null) },
             )
         }
 
-        state.filter.invoicePeriod?.let { period ->
+        if (state.filter.hasAmountRange) {
             FilterChipContent(
-                label = TransactionsText.invoiceChipLabel(period.label),
-                contentDescription = TransactionsText.REMOVE_INVOICE_FILTER,
-                tag = "filter_active_invoice",
-                onClick = { onSelectInvoicePeriod(null) },
+                label = TransactionsText.amountChipLabel(
+                    minMinor = state.filter.minAmountMinor,
+                    maxMinor = state.filter.maxAmountMinor,
+                ),
+                contentDescription = TransactionsText.REMOVE_AMOUNT_FILTER,
+                tag = "filter_active_amount",
+                tabular = true,
+                onClick = onClearAmount,
+            )
+        }
+
+        state.filter.syncState?.let { syncState ->
+            FilterChipContent(
+                label = TransactionsText.syncChipLabel(syncState),
+                contentDescription = TransactionsText.REMOVE_SYNC_FILTER,
+                tag = "filter_active_sync",
+                onClick = { onSelectSyncState(null) },
             )
         }
 
@@ -579,6 +619,15 @@ private fun ActiveFilterChips(
                 },
             )
         }
+
+        state.filter.invoicePeriod?.let { period ->
+            FilterChipContent(
+                label = TransactionsText.invoiceChipLabel(period.label),
+                contentDescription = TransactionsText.REMOVE_INVOICE_FILTER,
+                tag = "filter_active_invoice",
+                onClick = { onSelectInvoicePeriod(null) },
+            )
+        }
     }
 }
 
@@ -587,12 +636,22 @@ private fun FilterChipContent(
     label: String,
     contentDescription: String,
     tag: String,
+    tabular: Boolean = false,
     onClick: () -> Unit,
 ) {
     InputChip(
         selected = true,
         onClick = onClick,
-        label = { Text(label) },
+        label = {
+            Text(
+                text = label,
+                style = if (tabular) {
+                    MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                } else {
+                    MaterialTheme.typography.labelMedium
+                },
+            )
+        },
         trailingIcon = {
             Icon(
                 painter = painterResource(R.drawable.ic_close),

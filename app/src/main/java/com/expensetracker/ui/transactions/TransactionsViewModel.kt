@@ -16,11 +16,13 @@ import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.InvoicePeriod
 import com.expensetracker.domain.model.ManualTransaction
+import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TransactionDateRanges
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionSort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.util.UUID
@@ -44,9 +46,13 @@ import kotlinx.coroutines.withContext
  *
  * The feed observes a growing LIMIT instead of loading the whole table: the
  * first screen is cheap even with thousands of rows, and [loadMore] asks Room
- * for the next page. Bank, profile, category, and date filters are applied in
- * SQL, so they stay correct across pages and never require loading everything
- * first. Filter options and the review count are live repository flows.
+ * for the next page. Wallet, category, merchant, amount, sync-state, and date
+ * filters plus the sort order are applied in SQL, so they stay correct across
+ * pages and never require loading everything first. Filter options and the
+ * review count are live repository flows.
+ *
+ * The default view is This month + Newest first; [clearFilters] is the
+ * explicit "show everything" action and resets to All time + Newest first.
  */
 @HiltViewModel
 class TransactionsViewModel @Inject constructor(
@@ -74,10 +80,22 @@ class TransactionsViewModel @Inject constructor(
         val feed: List<TransactionFeedEntry>,
     )
 
-    private val _uiState = MutableStateFlow(TransactionsUiState())
+    private val today: LocalDate = billingClock.today()
+    private val initialRange: DateRange =
+        TransactionDateRanges.resolve(DateRangePreset.THIS_MONTH, today)
+    private val initialFilter: TransactionFilter = TransactionFilter.ALL
+        .withDateRange(initialRange.from, initialRange.toInclusive)
+        .withSort(TransactionSort.NEWEST)
+
+    private val _uiState = MutableStateFlow(
+        TransactionsUiState(
+            filter = initialFilter,
+            preset = DateRangePreset.THIS_MONTH,
+        ),
+    )
     val uiState: StateFlow<TransactionsUiState> = _uiState.asStateFlow()
 
-    private val query = MutableStateFlow(FeedQuery(TransactionFilter.ALL, PAGE_SIZE))
+    private val query = MutableStateFlow(FeedQuery(initialFilter, PAGE_SIZE))
 
     /** Live profiles for invoice availability; no Room access in the ViewModel. */
     private var invoiceProfiles: List<InvoiceProfile> = emptyList()
@@ -90,11 +108,12 @@ class TransactionsViewModel @Inject constructor(
             feedStore.observeTransactions(current.filter, current.limit),
             feedStore.observeTransactionCount(current.filter),
         ) { items, total ->
-            // Format once per Room emission on the IO dispatcher, never while scrolling.
+            // Format once per Room emission on the IO dispatcher, never while
+            // scrolling. The sort decides whether date headers are on.
             FeedPage(
                 items = items,
                 total = total,
-                feed = TransactionFeedFormatter.build(items),
+                feed = TransactionFeedFormatter.build(items, sort = current.filter.sort),
             )
         }
     }
@@ -166,13 +185,6 @@ class TransactionsViewModel @Inject constructor(
         query.update { it.copy(limit = it.limit + PAGE_SIZE) }
     }
 
-    fun selectBank(bankId: String?) {
-        val normalized = bankId?.takeIf { it.isNotBlank() }
-        if (_uiState.value.filter.bankId == normalized) return
-        applyFilter(_uiState.value.filter.withBank(normalized))
-    }
-
-    /** Profile selection, including the first-class Unassigned case. */
     fun selectProfile(profile: ProfileFilter) {
         if (_uiState.value.filter.profile == profile) return
         applyFilter(_uiState.value.filter.withProfile(profile))
@@ -182,6 +194,35 @@ class TransactionsViewModel @Inject constructor(
         val normalized = categoryId?.takeIf { it.isNotBlank() }
         if (_uiState.value.filter.categoryId == normalized) return
         applyFilter(_uiState.value.filter.withCategory(normalized))
+    }
+
+    fun selectMerchant(merchantId: String?) {
+        val normalized = merchantId?.takeIf { it.isNotBlank() }
+        if (_uiState.value.filter.merchantId == normalized) return
+        applyFilter(_uiState.value.filter.withMerchant(normalized))
+    }
+
+    fun selectSyncState(syncState: OutboxState?) {
+        if (_uiState.value.filter.syncState == syncState) return
+        applyFilter(_uiState.value.filter.withSyncState(syncState))
+    }
+
+    /** Applying a range never swaps bounds; the sheet validates them first. */
+    fun applyAmountRange(minMinor: Long?, maxMinor: Long?) {
+        val min = minMinor?.takeIf { it >= 0 }
+        val max = maxMinor?.takeIf { it >= 0 }
+        if (_uiState.value.filter.minAmountMinor == min &&
+            _uiState.value.filter.maxAmountMinor == max
+        ) {
+            return
+        }
+        applyFilter(_uiState.value.filter.withAmountRange(min, max))
+    }
+
+    /** Selecting an order applies immediately and resets pagination. */
+    fun selectSort(sort: TransactionSort) {
+        if (_uiState.value.filter.sort == sort) return
+        applyFilter(_uiState.value.filter.withSort(sort))
     }
 
     /**
@@ -227,6 +268,10 @@ class TransactionsViewModel @Inject constructor(
         )
     }
 
+    /**
+     * The explicit "show everything" action: clears every narrowing filter and
+     * returns to All time + Newest first.
+     */
     fun clearFilters() {
         _uiState.update {
             it.copy(

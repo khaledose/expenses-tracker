@@ -1,30 +1,38 @@
 package com.expensetracker.data.repository
 
 import com.expensetracker.data.local.CategoryDao
+import com.expensetracker.data.local.MerchantDao
 import com.expensetracker.data.local.ProfileDao
-import com.expensetracker.data.local.TransactionDao
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
-/** One selectable value in the filter sheet, already labelled for display. */
+/**
+ * One selectable value in the filter sheet, already labelled for display.
+ *
+ * [iconKey] and [colorHex] are only populated for categories, so the picker can
+ * render the same `CategorySwatch` the rest of the app uses. They are user data
+ * (the category row), never theme-derived.
+ */
 data class TransactionFilterOption(
     val id: String,
     val label: String,
+    val iconKey: String? = null,
+    val colorHex: String? = null,
 )
 
 /**
  * The live option lists behind the filter sheet. Nothing here is hard-coded:
- * banks come from rows that actually exist, profiles from the active profile
- * table (which includes the seeded Cash profile), and categories from the
- * user-facing category table. Unassigned is added by the UI because it is not
- * a database row.
+ * wallets come from the active profile table (which includes the seeded Cash
+ * group), categories from the user-facing category table, and merchants from
+ * the local merchant mappings the app created from transactions. Unassigned and
+ * "All" are added by the UI because they are not database rows.
  */
 data class TransactionFilterOptions(
-    val banks: List<TransactionFilterOption> = emptyList(),
     val profiles: List<TransactionFilterOption> = emptyList(),
     val categories: List<TransactionFilterOption> = emptyList(),
+    val merchants: List<TransactionFilterOption> = emptyList(),
 )
 
 /**
@@ -37,21 +45,34 @@ interface TransactionFilterOptionsStore {
 
 @Singleton
 class RoomTransactionFilterOptionsStore @Inject constructor(
-    private val transactionDao: TransactionDao,
     private val profileDao: ProfileDao,
     private val categoryDao: CategoryDao,
+    private val merchantDao: MerchantDao,
 ) : TransactionFilterOptionsStore {
 
     override fun observeOptions(): Flow<TransactionFilterOptions> = combine(
-        transactionDao.observeBankIds(),
         profileDao.observeActive(),
         categoryDao.observeActive(),
-    ) { banks, profiles, categories ->
+        merchantDao.observeActive(),
+    ) { profiles, categories, merchants ->
         TransactionFilterOptions(
-            // A bank id is the stable local key and already the display label.
-            banks = banks.map { TransactionFilterOption(id = it, label = it) },
             profiles = profiles.map { TransactionFilterOption(id = it.id, label = it.name) },
-            categories = categories.map { TransactionFilterOption(id = it.id, label = it.name) },
+            categories = categories.map {
+                TransactionFilterOption(
+                    id = it.id,
+                    label = it.name,
+                    iconKey = it.icon,
+                    colorHex = it.color,
+                )
+            },
+            // Alias wins over the raw spelling, matching the feed and the
+            // Merchants list; the raw name is the fallback.
+            merchants = merchants.map {
+                TransactionFilterOption(
+                    id = it.id,
+                    label = it.alias?.takeIf { alias -> alias.isNotBlank() } ?: it.name,
+                )
+            },
         )
     }
 }

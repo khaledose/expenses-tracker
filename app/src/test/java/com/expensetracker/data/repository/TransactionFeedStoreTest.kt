@@ -15,6 +15,7 @@ import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.TransactionDraft
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
+import com.expensetracker.domain.model.TransactionSort
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -130,7 +131,7 @@ class TransactionFeedStoreTest {
     }
 
     @Test
-    fun bankAndGlobalDateFiltersNarrowTheFeed() = runBlocking {
+    fun globalDateFiltersNarrowTheFeed() = runBlocking {
         val cibOld = draft(
             bankId = "CIB",
             occurredAt = Instant.parse("2026-11-20T09:00:00Z"),
@@ -149,30 +150,44 @@ class TransactionFeedStoreTest {
 
         val filtered = repository.observeTransactions(
             filter = TransactionFilter(
-                bankId = "CIB",
                 from = LocalDate.of(2026, 11, 21),
                 toInclusive = LocalDate.of(2026, 11, 25),
             ),
             limit = 10,
         ).first()
 
-        assertEquals(listOf(cibNew.id), filtered.map { it.transaction.id })
+        assertEquals(listOf(cibNew.id, hsbcNew.id), filtered.map { it.transaction.id })
         assertEquals(3, repository.observeTransactionCount(TransactionFilter.ALL).first())
         assertEquals(
-            1,
+            2,
             repository.observeTransactionCount(
-                TransactionFilter(bankId = "CIB", from = LocalDate.of(2026, 11, 21)),
+                TransactionFilter(from = LocalDate.of(2026, 11, 21)),
             ).first(),
         )
     }
 
     @Test
-    fun bankIdsAreDistinctAndSorted() = runBlocking {
-        repository.persist(rawSms("fp-a", "CIB"), draft(bankId = "CIB"), now)
-        repository.persist(rawSms("fp-b", "CIB"), draft(bankId = "CIB"), now)
-        repository.persist(rawSms("fp-c", "HSBC"), draft(bankId = "HSBC"), now)
+    fun sortOrderReachesTheSqlQuery() = runBlocking {
+        val small = draft(
+            occurredAt = Instant.parse("2026-11-24T09:00:00Z"),
+        )
+        val large = draft(
+            occurredAt = Instant.parse("2026-11-20T09:00:00Z"),
+        )
+        repository.persist(rawSms("fp-small", "CIB"), small, now)
+        repository.persist(rawSms("fp-large", "CIB"), large, now)
 
-        assertEquals(listOf("CIB", "HSBC"), repository.observeBankIds().first())
+        val oldest = repository.observeTransactions(
+            TransactionFilter(sort = TransactionSort.OLDEST),
+            10,
+        ).first()
+        assertEquals(listOf(large.id, small.id), oldest.map { it.transaction.id })
+
+        val newest = repository.observeTransactions(
+            TransactionFilter(sort = TransactionSort.NEWEST),
+            10,
+        ).first()
+        assertEquals(listOf(small.id, large.id), newest.map { it.transaction.id })
     }
 
     @Test

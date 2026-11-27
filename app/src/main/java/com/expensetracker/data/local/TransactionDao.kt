@@ -125,19 +125,25 @@ interface TransactionDao {
     fun observeStatusRows(limit: Int): Flow<List<TransactionStatusRow>>
 
     /**
-     * One page of the filtered feed, newest first. LEFT JOINs keep a
-     * transaction visible if its raw row was purged, its profile was deleted,
-     * or its outbox row is unexpectedly missing; the profile and category
-     * names are joined here so the feed never needs an N+1 lookup.
+     * One page of the filtered feed. LEFT JOINs keep a transaction visible if
+     * its raw row was purged, its profile was deleted, or its outbox row is
+     * unexpectedly missing; the profile, category, and merchant names are
+     * joined here so the feed never needs an N+1 lookup.
      *
      * Null filter arguments mean "no constraint". [unassignedProfileOnly]
      * narrows to rows whose profile is null, which is why the profile clause
      * is a disjunction rather than a plain nullable equality.
      *
+     * An amount range additionally constrains the row to EGP, because minor
+     * units are not comparable across currencies. [sort] is an explicit code
+     * (see [com.expensetracker.domain.model.TransactionSort]) so one ORDER BY
+     * can serve all five orders. Every branch falls through to the same stable
+     * tie-breakers: `occurredAt DESC, id DESC`.
+     *
      * Pages are expressed as a growing LIMIT rather than OFFSET so the first
-     * page stays cheap on a large history; [androidx.room.Query] ordering is
-     * stable because the client UUID breaks ties. All filters are indexed
-     * columns and the range uses the existing `occurredAt` index.
+     * page stays cheap on a large history; ordering is stable because the
+     * client UUID breaks ties. All filters are indexed columns and the range
+     * uses the existing `occurredAt` index.
      */
     @Query(
         """
@@ -157,25 +163,44 @@ interface TransactionDao {
         LEFT JOIN profiles p ON p.id = t.profileId
         LEFT JOIN categories c ON c.id = t.categoryId
         LEFT JOIN merchants m ON m.id = t.merchantId
-        WHERE (:bankId IS NULL OR t.bankId = :bankId)
-          AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+        WHERE (:categoryId IS NULL OR t.categoryId = :categoryId)
+          AND (:merchantId IS NULL OR t.merchantId = :merchantId)
           AND (
                 (:unassignedProfileOnly = 0 AND (:profileId IS NULL OR t.profileId = :profileId))
                 OR (:unassignedProfileOnly = 1 AND t.profileId IS NULL)
               )
           AND (:fromInstant IS NULL OR t.occurredAt >= :fromInstant)
           AND (:toExclusiveInstant IS NULL OR t.occurredAt < :toExclusiveInstant)
-        ORDER BY t.occurredAt DESC, t.createdAt DESC, t.id DESC
+          AND (:minAmountMinor IS NULL OR (t.currency = 'EGP' AND t.amountMinor >= :minAmountMinor))
+          AND (:maxAmountMinor IS NULL OR (t.currency = 'EGP' AND t.amountMinor <= :maxAmountMinor))
+          AND (:syncState IS NULL OR o.state = :syncState)
+        ORDER BY
+            CASE WHEN :sort = 0 THEN t.occurredAt END DESC,
+            CASE WHEN :sort = 1 THEN t.occurredAt END ASC,
+            CASE WHEN :sort = 2 THEN t.amountMinor END DESC,
+            CASE WHEN :sort = 3 THEN t.amountMinor END ASC,
+            CASE WHEN :sort = 4
+                 THEN COALESCE(NULLIF(m.alias, ''), m.name, t.merchant, '')
+            END COLLATE NOCASE ASC,
+            CASE WHEN :sort = 4
+                 THEN COALESCE(m.name, t.merchantNormalized, t.merchant, '')
+            END COLLATE NOCASE ASC,
+            t.occurredAt DESC,
+            t.id DESC
         LIMIT :limit
         """,
     )
     fun observePage(
-        bankId: String?,
         profileId: String?,
         unassignedProfileOnly: Boolean,
         categoryId: String?,
+        merchantId: String?,
+        minAmountMinor: Long?,
+        maxAmountMinor: Long?,
+        syncState: OutboxState?,
         fromInstant: Instant?,
         toExclusiveInstant: Instant?,
+        sort: Int,
         limit: Int,
     ): Flow<List<TransactionWithSyncRow>>
 
@@ -183,28 +208,31 @@ interface TransactionDao {
     @Query(
         """
         SELECT COUNT(*) FROM transactions t
-        WHERE (:bankId IS NULL OR t.bankId = :bankId)
-          AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+        LEFT JOIN outbox o ON o.entityType = 'TRANSACTION' AND o.entityId = t.id
+        WHERE (:categoryId IS NULL OR t.categoryId = :categoryId)
+          AND (:merchantId IS NULL OR t.merchantId = :merchantId)
           AND (
                 (:unassignedProfileOnly = 0 AND (:profileId IS NULL OR t.profileId = :profileId))
                 OR (:unassignedProfileOnly = 1 AND t.profileId IS NULL)
               )
           AND (:fromInstant IS NULL OR t.occurredAt >= :fromInstant)
           AND (:toExclusiveInstant IS NULL OR t.occurredAt < :toExclusiveInstant)
+          AND (:minAmountMinor IS NULL OR (t.currency = 'EGP' AND t.amountMinor >= :minAmountMinor))
+          AND (:maxAmountMinor IS NULL OR (t.currency = 'EGP' AND t.amountMinor <= :maxAmountMinor))
+          AND (:syncState IS NULL OR o.state = :syncState)
         """,
     )
     fun observeFilteredCount(
-        bankId: String?,
         profileId: String?,
         unassignedProfileOnly: Boolean,
         categoryId: String?,
+        merchantId: String?,
+        minAmountMinor: Long?,
+        maxAmountMinor: Long?,
+        syncState: OutboxState?,
         fromInstant: Instant?,
         toExclusiveInstant: Instant?,
     ): Flow<Int>
-
-    /** Banks that actually have rows, so the filter never offers an empty option. */
-    @Query("SELECT DISTINCT bankId FROM transactions WHERE bankId IS NOT NULL ORDER BY bankId ASC")
-    fun observeBankIds(): Flow<List<String>>
 
     /**
      * Changes whenever a transaction is inserted or corrected. Budget progress

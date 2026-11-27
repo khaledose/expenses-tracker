@@ -243,13 +243,13 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideTransactionFilterOptionsStore(
-        transactionDao: TransactionDao,
         profileDao: ProfileDao,
         categoryDao: CategoryDao,
+        merchantDao: MerchantDao,
     ): TransactionFilterOptionsStore = RoomTransactionFilterOptionsStore(
-        transactionDao = transactionDao,
         profileDao = profileDao,
         categoryDao = categoryDao,
+        merchantDao = merchantDao,
     )
 
     @Provides

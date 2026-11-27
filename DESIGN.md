@@ -330,21 +330,46 @@ cards; never use arbitrary shadows for decoration.
 
 - `TopAppBar`: title "Transactions"; actions: filter (with active badge), sync,
   and add-manual (one primary action). No subtitle paragraph.
-- Summary line under the app bar: row count and removable active-filter chips.
+- Summary line under the app bar: row count plus a compact sort text button that
+  shows the current order and opens a Material dropdown menu. Removable
+  active-filter chips follow on their own line.
 - Needs Review banner at the top when the queue is non-empty: one line, pending
   count, tap opens the queue. Use `tertiary`.
-- Feed: date-grouped list. Group header `labelLarge` in `onSurfaceVariant`.
-  Rows are flat, separated by inset dividers. No per-row card.
+- Feed: date-grouped list for the date sorts only. Amount and merchant sorts
+  render a flat list with no date headers, because a repeated or out-of-date
+  header would contradict the order; every row already shows its own date and
+  time. Group header `labelLarge` in `onSurfaceVariant`. Rows are flat,
+  separated by inset dividers. No per-row card.
 - Row: merchant or category, category · profile · origin, amount, time, and only
   the status that needs attention (Pending, Blocked, Review). Synced shows no
   status.
-- Filters open in a modal bottom sheet, not permanently on screen.
-- Invoice period: only offered when exactly one credit profile is selected and
-  that profile has a valid billing cycle. Show the current and previous
-  statement-cycle chips with full dates plus the selected cycle's due date. For
-  all profiles, Unassigned, non-credit profiles, or a missing cycle, keep the
-  section to one short explanation; a missing cycle also gets one "Set billing
-  cycle" action that opens that profile's wallet editor.
+- Default view is **This month + Newest first**. "Clear all" is the explicit
+  show-everything action and resets to **All time + Newest first**.
+- Filters open in a modal bottom sheet, not permanently on screen. The sheet is
+  an organized decision list with one control per section, in this order:
+  **Sort, Period, Wallet, Category, Merchant, Amount, Sync status**. Each
+  section uses `SectionHeader` and at most one short supporting line; no chip
+  walls.
+- Period: This month, Last 30 days, Last 3 months, This year, All time, Custom
+  range (Material date-range picker). Invoice cycles belong **inside** Period:
+  when exactly one credit wallet is selected, show its current and previous
+  cycles as chips with full dates and one "Due <date>" line for the
+  selected/current cycle. A wallet that still needs setup gets one short line
+  and a "Set billing cycle" action. All wallets, Unassigned, and non-credit
+  wallets show no invoice hint.
+- Wallet: one picker row (All wallets / Unassigned / each wallet). The visible
+  word is "Wallet", never "Profile". Category and Merchant are one picker row
+  each; the category picker shows `CategorySwatch` + name and the merchant
+  picker has a search field with the alias winning over the raw name.
+- Amount: minimum and maximum in EGP in one row, minor-unit safe, with one short
+  "Applies to EGP transactions." note. Chips format the range as tabular money.
+- Sync status: All / Pending / Synced / Blocked chips.
+- Sort: Newest first (default), Oldest first, Highest amount, Lowest amount,
+  Merchant A–Z. The same five choices appear in the summary menu and the sheet's
+  Sort picker. Selecting one applies immediately, resets pagination, and returns
+  the feed to the top.
+- There is no Bank filter, Type filter, Source filter, or free-text search; the
+  Wallet picker covers accounts, cards, and banks.
 - Pagination loads the next page automatically; keep a fallback load-more button.
 
 ### Transaction editor

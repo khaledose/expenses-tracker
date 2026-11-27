@@ -24,6 +24,7 @@ import com.expensetracker.domain.model.TransactionDraft
 import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionSort
 import com.expensetracker.domain.parse.SmsNormalizer
 import java.time.Instant
 import java.util.UUID
@@ -227,12 +228,16 @@ class TransactionRepository(
         require(limit > 0) { "limit must be positive" }
         val profileScope = filter.profileScope()
         return transactionDao.observePage(
-            bankId = filter.bankId,
             profileId = profileScope.profileId,
             unassignedProfileOnly = profileScope.unassignedOnly,
             categoryId = filter.categoryId,
+            merchantId = filter.merchantId,
+            minAmountMinor = filter.minAmountMinor,
+            maxAmountMinor = filter.maxAmountMinor,
+            syncState = filter.syncState,
             fromInstant = filter.fromInstant(),
             toExclusiveInstant = filter.toExclusiveInstant(),
+            sort = filter.sort.sqlCode(),
             limit = limit,
         ).map { rows -> rows.map { it.toDomain() } }
     }
@@ -240,16 +245,17 @@ class TransactionRepository(
     override fun observeTransactionCount(filter: TransactionFilter): Flow<Int> {
         val profileScope = filter.profileScope()
         return transactionDao.observeFilteredCount(
-            bankId = filter.bankId,
             profileId = profileScope.profileId,
             unassignedProfileOnly = profileScope.unassignedOnly,
             categoryId = filter.categoryId,
+            merchantId = filter.merchantId,
+            minAmountMinor = filter.minAmountMinor,
+            maxAmountMinor = filter.maxAmountMinor,
+            syncState = filter.syncState,
             fromInstant = filter.fromInstant(),
             toExclusiveInstant = filter.toExclusiveInstant(),
         )
     }
-
-    override fun observeBankIds(): Flow<List<String>> = transactionDao.observeBankIds()
 
     /**
      * Creates one manual transaction and its PENDING outbox row in a single
@@ -421,6 +427,19 @@ class TransactionRepository(
 
     private fun TransactionFilter.toExclusiveInstant(): Instant? =
         effectiveToInclusive?.plusDays(1)?.atStartOfDay(TransactionFilter.BANK_LOCAL_ZONE)?.toInstant()
+
+    /**
+     * The DAO binds the order as an explicit integer code so one ORDER BY can
+     * carry all five branches. The mapping stays here, next to the query, and
+     * never depends on enum ordinals.
+     */
+    private fun TransactionSort.sqlCode(): Int = when (this) {
+        TransactionSort.NEWEST -> 0
+        TransactionSort.OLDEST -> 1
+        TransactionSort.AMOUNT_DESC -> 2
+        TransactionSort.AMOUNT_ASC -> 3
+        TransactionSort.MERCHANT_ASC -> 4
+    }
 
     /**
      * Translates the profile selection into the two SQL arguments the DAO

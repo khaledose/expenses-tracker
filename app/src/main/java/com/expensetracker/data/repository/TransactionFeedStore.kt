@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 interface TransactionFeedStore {
 
     /**
-     * Newest first, filtered by bank and an inclusive bank-local date range.
+     * One page of the filtered feed in [TransactionFilter.sort] order.
      * [limit] grows as the user pages; it must be positive.
      */
     fun observeTransactions(
@@ -22,7 +22,4 @@ interface TransactionFeedStore {
 
     /** Number of rows matching [filter], for pagination and the total label. */
     fun observeTransactionCount(filter: TransactionFilter): Flow<Int>
-
-    /** Banks present in local data, newest-independent alphabetical order. */
-    fun observeBankIds(): Flow<List<String>>
 }

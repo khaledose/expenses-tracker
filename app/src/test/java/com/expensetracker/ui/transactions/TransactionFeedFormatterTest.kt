@@ -11,6 +11,7 @@ import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionOrigin
+import com.expensetracker.domain.model.TransactionSort
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -187,6 +188,56 @@ class TransactionFeedFormatterTest {
     @Test
     fun emptyInputProducesAnEmptyFeed() {
         assertTrue(TransactionFeedFormatter.build(emptyList(), today = today).isEmpty())
+    }
+
+    @Test
+    fun onlyDateSortsProduceDateHeaders() {
+        val items = listOf(
+            item(date = today),
+            item(date = today.minusDays(1)),
+        )
+
+        listOf(TransactionSort.NEWEST, TransactionSort.OLDEST).forEach { sort ->
+            val feed = TransactionFeedFormatter.build(items, sort = sort, today = today)
+            assertTrue(
+                "$sort keeps date headers",
+                feed.any { it is TransactionFeedEntry.DateHeader },
+            )
+        }
+
+        listOf(
+            TransactionSort.AMOUNT_DESC,
+            TransactionSort.AMOUNT_ASC,
+            TransactionSort.MERCHANT_ASC,
+        ).forEach { sort ->
+            val feed = TransactionFeedFormatter.build(items, sort = sort, today = today)
+            assertEquals("$sort renders a flat list", 2, feed.size)
+            assertTrue(
+                "$sort never repeats a date header",
+                feed.none { it is TransactionFeedEntry.DateHeader },
+            )
+            assertTrue(feed.all { it is TransactionFeedEntry.Row })
+        }
+    }
+
+    @Test
+    fun oldestStillGroupsContiguousDates() {
+        val first = item(date = today.minusDays(2))
+        val second = item(date = today.minusDays(1))
+        val third = item(date = today.minusDays(1))
+
+        val feed = TransactionFeedFormatter.build(
+            listOf(first, second, third),
+            sort = TransactionSort.OLDEST,
+            today = today,
+        )
+
+        assertEquals(5, feed.size)
+        assertTrue(feed[0] is TransactionFeedEntry.DateHeader)
+        assertEquals("row-${first.transaction.id}", feed[1].key)
+        assertTrue(feed[2] is TransactionFeedEntry.DateHeader)
+        assertEquals("row-${second.transaction.id}", feed[3].key)
+        assertEquals("row-${third.transaction.id}", feed[4].key)
     }
 
     private fun item(

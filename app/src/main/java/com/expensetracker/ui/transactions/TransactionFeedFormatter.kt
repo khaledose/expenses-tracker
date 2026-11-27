@@ -6,6 +6,7 @@ import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.TimePrecision
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
+import com.expensetracker.domain.model.TransactionSort
 import java.time.LocalDate
 import java.util.UUID
 
@@ -56,8 +57,13 @@ data class TransactionRowDisplay(
 )
 
 /**
- * Turns a newest-first page of transactions into a flat, date-grouped feed with
- * all display strings already formatted. Pure and unit-testable.
+ * Turns one page of transactions into a feed with all display strings already
+ * formatted. Pure and unit-testable.
+ *
+ * Date headers exist only for the date orders ([TransactionSort.NEWEST] and
+ * [TransactionSort.OLDEST]); amount and merchant orders render a flat list,
+ * because a repeated or out-of-date header would contradict the order. Rows
+ * already carry their own date and time.
  */
 object TransactionFeedFormatter {
 
@@ -66,10 +72,15 @@ object TransactionFeedFormatter {
 
     fun build(
         items: List<TransactionListItem>,
+        sort: TransactionSort = TransactionSort.NEWEST,
         today: LocalDate = LocalDate.now(TransactionFilter.BANK_LOCAL_ZONE),
     ): List<TransactionFeedEntry> {
         if (items.isEmpty()) return emptyList()
         val entries = ArrayList<TransactionFeedEntry>(items.size + 8)
+        if (!sort.groupsByDate) {
+            items.forEach { item -> entries += TransactionFeedEntry.Row(display(item)) }
+            return entries
+        }
         var currentDate: LocalDate? = null
         items.forEach { item ->
             val date = item.transaction.occurredOn
@@ -84,6 +95,9 @@ object TransactionFeedFormatter {
         }
         return entries
     }
+
+    private val TransactionSort.groupsByDate: Boolean
+        get() = this == TransactionSort.NEWEST || this == TransactionSort.OLDEST
 
     fun display(item: TransactionListItem): TransactionRowDisplay {
         val transaction = item.transaction

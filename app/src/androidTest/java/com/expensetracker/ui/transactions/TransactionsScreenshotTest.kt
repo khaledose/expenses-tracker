@@ -3,6 +3,7 @@ package com.expensetracker.ui.transactions
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -23,6 +24,8 @@ import com.expensetracker.data.repository.TransactionFilterOption
 import com.expensetracker.data.repository.TransactionFilterOptions
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
+import com.expensetracker.domain.model.DateRange
+import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InstrumentType
 import com.expensetracker.domain.model.InvoicePeriod
@@ -35,6 +38,7 @@ import com.expensetracker.domain.model.Transaction
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionOrigin
+import com.expensetracker.domain.model.TransactionSort
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import java.io.File
 import java.time.Instant
@@ -61,9 +65,13 @@ class TransactionsScreenshotTest {
         val dark: Boolean,
         val fontScale: Float,
         val setup: Boolean = false,
+        val bottom: Boolean = false,
     )
 
     private val config = mutableStateOf(Shot(sheet = false, dark = false, fontScale = 1f))
+
+    /** Shared so the sheet can be captured at the top and scrolled bottom. */
+    private val sheetScroll = ScrollState(0)
 
     @Test
     fun capturesFeedAndFilterSheetInLightDarkAndLargeFont() {
@@ -86,6 +94,7 @@ class TransactionsScreenshotTest {
                                 state = state(shot),
                                 actions = TransactionsActions(),
                                 onDone = {},
+                                scrollState = sheetScroll,
                             )
                         }
                     } else {
@@ -109,9 +118,21 @@ class TransactionsScreenshotTest {
         capture("feed_light.png", Shot(sheet = false, dark = false, fontScale = 1f))
         capture("feed_dark.png", Shot(sheet = false, dark = true, fontScale = 1f))
         capture("feed_font1.3.png", Shot(sheet = false, dark = false, fontScale = 1.3f))
-        capture("filter_sheet_light.png", Shot(sheet = true, dark = false, fontScale = 1f))
-        capture("filter_sheet_dark.png", Shot(sheet = true, dark = true, fontScale = 1f))
-        capture("filter_sheet_font1.3.png", Shot(sheet = true, dark = false, fontScale = 1.3f))
+        capture("filter_sheet_top_light.png", Shot(sheet = true, dark = false, fontScale = 1f))
+        capture("filter_sheet_top_dark.png", Shot(sheet = true, dark = true, fontScale = 1f))
+        capture("filter_sheet_top_font1.3.png", Shot(sheet = true, dark = false, fontScale = 1.3f))
+        capture(
+            "filter_sheet_bottom_light.png",
+            Shot(sheet = true, dark = false, fontScale = 1f, bottom = true),
+        )
+        capture(
+            "filter_sheet_bottom_dark.png",
+            Shot(sheet = true, dark = true, fontScale = 1f, bottom = true),
+        )
+        capture(
+            "filter_sheet_bottom_font1.3.png",
+            Shot(sheet = true, dark = false, fontScale = 1.3f, bottom = true),
+        )
         capture(
             "invoice_setup_light.png",
             Shot(sheet = true, dark = false, fontScale = 1f, setup = true),
@@ -128,6 +149,10 @@ class TransactionsScreenshotTest {
 
     private fun capture(name: String, shot: Shot) {
         config.value = shot
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            sheetScroll.dispatchRawDelta(if (shot.sheet && shot.bottom) 10_000f else -10_000f)
+        }
         composeRule.waitForIdle()
         val bitmap: Bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
         val directory = File(
@@ -186,7 +211,13 @@ class TransactionsScreenshotTest {
         val selectedFilter = if (shot.sheet) {
             TransactionFilter(
                 profile = ProfileFilter.Selected("profile-cib"),
+                categoryId = "cat-shopping",
+                merchantId = "merchant-flash",
+                minAmountMinor = 5_000,
+                maxAmountMinor = 50_000,
+                syncState = OutboxState.PENDING,
                 invoicePeriod = periods.getOrNull(1).takeUnless { shot.setup },
+                sort = TransactionSort.AMOUNT_DESC,
             )
         } else {
             TransactionFilter(profile = ProfileFilter.All)
@@ -197,17 +228,35 @@ class TransactionsScreenshotTest {
             totalCount = items.size,
             loading = false,
             filterOptions = TransactionFilterOptions(
-                banks = listOf(TransactionFilterOption("CIB", "CIB")),
                 profiles = listOf(
                     TransactionFilterOption("profile-cib", "CIB 4017"),
                     TransactionFilterOption("profile-hsbc", "HSBC 8801"),
                 ),
                 categories = listOf(
-                    TransactionFilterOption("cat-shopping", "Shopping"),
-                    TransactionFilterOption("cat-dining", "Dining"),
+                    TransactionFilterOption(
+                        id = "cat-shopping",
+                        label = "Shopping",
+                        iconKey = "bag",
+                        colorHex = "#4CAF50",
+                    ),
+                    TransactionFilterOption(
+                        id = "cat-dining",
+                        label = "Dining",
+                        iconKey = "food",
+                        colorHex = "#EF6C00",
+                    ),
+                ),
+                merchants = listOf(
+                    TransactionFilterOption("merchant-flash", "Flash Technolog"),
+                    TransactionFilterOption("merchant-uber", "Uber"),
                 ),
             ),
             filter = selectedFilter,
+            preset = DateRangePreset.CUSTOM,
+            customRange = DateRange(
+                from = LocalDate.of(2026, 11, 1),
+                toInclusive = LocalDate.of(2026, 11, 25),
+            ),
             pendingReviewCount = 2,
             availableInvoicePeriods = if (shot.setup) emptyList() else periods,
             invoiceFilterHint = if (shot.setup) {
