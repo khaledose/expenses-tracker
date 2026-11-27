@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import com.expensetracker.data.llm.local.LocalModelStatus
 import com.expensetracker.data.repository.ProcessingCounts
 import com.expensetracker.data.repository.ProcessingListKind
+import com.expensetracker.data.repository.SetupCounts
 import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.domain.model.ParserType
 import com.expensetracker.ingest.SmsImportRange
@@ -205,6 +206,38 @@ class SettingsSubpagesScreenTest {
 
         composeRule.onNodeWithTag("parser_auto_create").performScrollTo().performClick()
         assertEquals(false, autoCreate)
+    }
+
+    @Test
+    fun syncServerEndsAfterTheSyncControlsAndHasNoQueueSection() {
+        setScrolledContent {
+            SyncServerContent(
+                state = SettingsUiState(
+                    hasSyncToken = true,
+                    counts = SetupCounts(transactions = 7, pending = 2, synced = 5),
+                ),
+                onSave = { _, _ -> },
+                onClearToken = {},
+                onTest = {},
+                onSyncNow = {},
+            )
+        }
+
+        composeRule.onNodeWithTag("section_sync").assertExists()
+        composeRule.onNodeWithTag("sync_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("sync_base_url").assertIsDisplayed()
+        composeRule.onNodeWithTag("sync_token").assertIsDisplayed()
+        composeRule.onNodeWithTag("sync_clear_token").assertIsDisplayed()
+        composeRule.onNodeWithTag("sync_save").assertIsDisplayed()
+        composeRule.onNodeWithTag("sync_test").assertExists()
+        composeRule.onNodeWithTag("sync_now").assertExists()
+
+        // Queue state has one home: Sync status.
+        composeRule.onNodeWithText("Queue").assertDoesNotExist()
+        composeRule.onNodeWithText("Full queue details are under Sync status.").assertDoesNotExist()
+        composeRule.onNodeWithText("2 pending").assertDoesNotExist()
+        composeRule.onNodeWithText("5 synced").assertDoesNotExist()
+        composeRule.onNodeWithText("0 blocked by the server").assertDoesNotExist()
     }
 
     @Test

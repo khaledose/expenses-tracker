@@ -619,3 +619,19 @@ ememberSaveable state inside AppShell: an index for
 - **The section copy follows the label.** The visible section is "Import
   messages"; the transactions empty state and the UI/privacy docs use the same
   label instead of the retired "Import existing messages".
+
+## v7.1 T03 - Queue state has one home
+
+- **Sync server ends at the Sync section.** The Queue section, its pending /
+  synced / blocked lines, and the "Full queue details are under Sync status."
+  note were removed. The Sync section is now the page's only and last section
+  (`showDivider = false`), so the page ends cleanly after the sync controls with
+  no empty divider or dangling explanation.
+- **Queue counts and rows live only on Sync status.** `SettingsUiState.counts`
+  stays because the Sync status screen still reads it; the Sync server body no
+  longer references it. The hub supporting line and all Sync status copy are
+  unchanged.
+- **The existing sync contract is untouched.** Base URL, masked token, clear
+  token, Save, Test connection, Sync now, configured status, and test result keep
+  their tags and behavior. Save remains the only primary action; Test connection
+  and Sync now stay outlined.

@@ -1,6 +1,5 @@
 package com.expensetracker.ui.settings
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -96,6 +95,7 @@ internal fun SyncServerContent(
     SettingsSection(
         title = SettingsText.SYNC_SECTION_TITLE,
         supporting = SettingsText.SYNC_SECTION_SUBTITLE,
+        showDivider = false,
         modifier = Modifier.testTag("section_sync"),
     ) {
         SettingsStatusLine(
@@ -210,31 +210,5 @@ internal fun SyncServerContent(
                 modifier = Modifier.testTag("sync_test_result"),
             )
         }
-    }
-
-    SettingsSection(
-        title = "Queue",
-        supporting = "Counts include transactions, profiles, and categories.",
-        showDivider = false,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "${state.counts.pending} pending",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "${state.counts.synced} synced",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "${state.counts.blocked} blocked by the server",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        Text(
-            text = "Full queue details are under Sync status.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
