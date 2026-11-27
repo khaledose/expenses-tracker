@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -528,20 +529,30 @@ private fun CategorySaveBar(
     }
 }
 
+/**
+ * Equal-width icon chooser. Five cells per row so the ten authored icons form
+ * two balanced rows; each cell takes its share of the content width instead of
+ * sitting in a fixed 48 dp cluster on the leading edge.
+ */
 @Composable
 private fun IconPalette(
     selectedKey: String,
     enabled: Boolean,
     onSelect: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CategoryVisuals.icons.chunked(ICON_ROW_SIZE).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 row.forEach { option ->
                     val selected = option.key == selectedKey
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (selected) {
@@ -568,7 +579,7 @@ private fun IconPalette(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
@@ -577,20 +588,30 @@ private fun IconPalette(
     }
 }
 
+/**
+ * Equal-width color chooser. Six cells per row so the six authored swatches form
+ * one complete row; the circular swatch sits inset inside its touch cell so the
+ * row keeps an even rhythm without an oversized circle.
+ */
 @Composable
 private fun ColorPalette(
     selectedHex: String,
     enabled: Boolean,
     onSelect: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CategoryVisuals.colors.chunked(COLOR_ROW_SIZE).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 row.forEach { option ->
                     val selected = option.hex.equals(selectedHex, ignoreCase = true)
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .heightIn(min = 48.dp)
                             .selectable(
                                 selected = selected,
                                 enabled = enabled,
@@ -603,7 +624,8 @@ private fun ColorPalette(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .fillMaxSize()
+                                .padding(COLOR_SWATCH_INSET)
                                 .clip(CircleShape)
                                 .background(
                                     CategoryVisuals.color(
@@ -781,5 +803,12 @@ private fun BudgetActionRow(
 
 /** Shared helper for the swatch size used by the screenshot preview. */
 internal const val MAX_NAME_HINT: String = "40 characters or fewer"
+
+/** Ten authored icons, five per row, so both rows stay balanced. */
 private const val ICON_ROW_SIZE = 5
-private const val COLOR_ROW_SIZE = 5
+
+/** Six authored colors, one complete row with no ragged trailing gap. */
+private const val COLOR_ROW_SIZE = 6
+
+/** Inset from the 48 dp touch cell to the circular swatch inside it. */
+private val COLOR_SWATCH_INSET = 4.dp

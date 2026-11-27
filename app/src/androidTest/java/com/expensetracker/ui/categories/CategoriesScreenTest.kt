@@ -9,6 +9,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.expensetracker.domain.model.Category
@@ -24,6 +27,7 @@ import com.expensetracker.ui.components.CategoryPicker
 import com.expensetracker.ui.theme.ExpensesTrackerTheme
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -251,6 +255,45 @@ class CategoriesScreenTest {
         assertEquals("#7A5900", holder.value.form?.colorHex)
         composeRule.onNodeWithTag("category_form_icon_basket").assertIsSelected()
         composeRule.onNodeWithTag("category_form_color_7A5900").assertIsSelected()
+    }
+
+    @Test
+    fun palettesFillTheEditorContentWidth() {
+        setContent(baseState())
+
+        composeRule.onNodeWithTag("categories_add").performClick()
+        composeRule.onNodeWithTag("category_form").assertIsDisplayed()
+
+        val editorBounds = composeRule.onNodeWithTag("category_form")
+            .getUnclippedBoundsInRoot()
+        val editorWidth = editorBounds.right - editorBounds.left
+        assertTrue("The editor must have a measurable width", editorWidth > 0.dp)
+
+        // 10 icons, 5 per row: the first and last cell of the ten span the
+        // content width instead of clustering 48 dp on the leading edge.
+        val firstIcon = composeRule.onNodeWithTag("category_form_icon_category")
+        val lastIcon = composeRule.onNodeWithTag("category_form_icon_other")
+        firstIcon.assertWidthIsAtLeast(48.dp)
+        lastIcon.assertWidthIsAtLeast(48.dp)
+        val firstIconBounds = firstIcon.getUnclippedBoundsInRoot()
+        val lastIconBounds = lastIcon.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Icon palette should span most of the editor width",
+            (lastIconBounds.right - firstIconBounds.left) >= editorWidth * 0.8f,
+        )
+
+        // 6 colors, one complete row with no ragged trailing gap.
+        val firstColor = composeRule.onNodeWithTag("category_form_color_006B57")
+        val lastColor = composeRule.onNodeWithTag("category_form_color_3F4944")
+        lastColor.performScrollTo()
+        firstColor.assertWidthIsAtLeast(48.dp)
+        lastColor.assertWidthIsAtLeast(48.dp)
+        val firstColorBounds = firstColor.getUnclippedBoundsInRoot()
+        val lastColorBounds = lastColor.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Color palette should span most of the editor width",
+            (lastColorBounds.right - firstColorBounds.left) >= editorWidth * 0.8f,
+        )
     }
 
     @Test

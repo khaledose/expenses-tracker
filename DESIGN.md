@@ -465,6 +465,15 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   full-screen page.
 - Category choices reuse `CategoryPicker` (swatch + name, optional explicit
   "None"); the authored icon/color palette lives in `CategoryVisuals`.
+- The editor icon palette is weight-based and full width: **5 icons per row**,
+  so the 10 authored icons form two balanced rows. Cells fill their share of
+  the row with an 8 dp gap, keep the 12 dp rounded shape, and are at least
+  48 dp. The selected cell uses the primary-container fill and stays obvious in
+  both themes.
+- The editor color palette is weight-based and full width: **6 colors per row**,
+  so the 6 authored swatches form one complete row with no ragged trailing gap.
+  The circular swatch sits inset about 4 dp inside a cell of at least 48 dp; the
+  selected swatch keeps its border and check mark.
 - Destructive actions require a confirmation dialog and explain where
   transactions will go.
 

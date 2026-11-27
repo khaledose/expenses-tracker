@@ -662,3 +662,20 @@ ememberSaveable state inside AppShell: an index for
   `ProfilesText` copy are gone; `ProfilesViewModel` no longer depends on
   `TransactionDao`. Profile ordering, wallet counts, detail, and the add action
   are unchanged.
+
+## v7.1 T06 - Category palettes fill the editor width
+
+- **The chooser rows are weight-based, not fixed-size.** Each icon cell is
+  `Modifier.weight(1f).aspectRatio(1f)` inside a full-width row with an 8 dp
+  gap, so the tap target grows with the content width instead of sitting in a
+  48 dp cluster on the left. The five-per-row chunking stays, giving ten
+  icons two balanced rows.
+- **Six colors now make one complete row.** `COLOR_ROW_SIZE` is 6, so the six
+  authored swatches fill the row with no ragged trailing gap. The circular
+  swatch is inset 4 dp inside the touch cell; the old fixed 30 dp circle and
+  48 dp cell sizing are gone.
+- **Touch size and selection are unchanged in contract.** Every cell keeps a
+  48 dp minimum height, its test tag, content description, `selectable` /
+  radio semantics, and its explicit selected state (primary container for
+  icons, border plus check for colors) in light and dark.
+
