@@ -498,8 +498,8 @@ class TransactionsViewModelTest {
                     id = "p1",
                     name = "CIB Credit",
                     type = ProfileType.CREDIT,
-                    closingDate = LocalDate.of(2026, 11, 20),
-                    dueDate = LocalDate.of(2026, 12, 15),
+                    billingStartDay = 21,
+                    billingCycleDays = 31,
                 ),
             )
             feedStore.items.value = listOf(
@@ -517,14 +517,14 @@ class TransactionsViewModelTest {
             assertEquals(2, state.availableInvoicePeriods.size)
             val current = state.availableInvoicePeriods[0]
             assertEquals(LocalDate.of(2026, 11, 21), current.from)
-            assertEquals(LocalDate.of(2026, 12, 20), current.toInclusive)
-            assertEquals(LocalDate.of(2027, 1, 15), current.dueDate)
-            assertEquals("21 Nov 2026 - 20 Dec 2026", current.label)
+            assertEquals(LocalDate.of(2026, 12, 21), current.toInclusive)
+            assertEquals(LocalDate.of(2026, 12, 21), current.dueDate)
+            assertEquals("21 Nov 2026 - 21 Dec 2026", current.label)
 
             val previous = state.availableInvoicePeriods[1]
             assertEquals(LocalDate.of(2026, 10, 21), previous.from)
             assertEquals(LocalDate.of(2026, 11, 20), previous.toInclusive)
-            assertEquals(LocalDate.of(2026, 12, 15), previous.dueDate)
+            assertEquals(LocalDate.of(2026, 11, 20), previous.dueDate)
 
             viewModel.selectInvoicePeriod(previous)
             advanceUntilIdle()
@@ -540,22 +540,22 @@ class TransactionsViewModelTest {
         }
 
     @Test
-    fun nonCreditProfileAndMissingDaysExplainWhyInvoiceFilterIsUnavailable() =
+    fun nonCreditProfileAndMissingCycleInputsExplainWhyInvoiceFilterIsUnavailable() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             invoiceRepository.profiles.value = listOf(
                 InvoiceProfile(
                     id = "debit",
                     name = "HSBC Debit",
                     type = ProfileType.DEBIT,
-                    closingDate = null,
-                    dueDate = null,
+                    billingStartDay = null,
+                    billingCycleDays = null,
                 ),
                 InvoiceProfile(
                     id = "credit",
                     name = "CIB Credit",
                     type = ProfileType.CREDIT,
-                    closingDate = LocalDate.of(2026, 11, 20),
-                    dueDate = null,
+                    billingStartDay = 21,
+                    billingCycleDays = null,
                 ),
             )
             val viewModel = loadedViewModel()
@@ -585,8 +585,8 @@ class TransactionsViewModelTest {
                     id = "p1",
                     name = "CIB Credit",
                     type = ProfileType.CREDIT,
-                    closingDate = LocalDate.of(2026, 11, 20),
-                    dueDate = LocalDate.of(2026, 12, 15),
+                    billingStartDay = 21,
+                    billingCycleDays = 31,
                 ),
             )
             val viewModel = loadedViewModel()

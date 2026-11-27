@@ -1,6 +1,7 @@
 package com.expensetracker.ui.profiles
 
 import com.expensetracker.data.repository.ProfileRules
+import com.expensetracker.domain.billing.BillingAnchor
 import com.expensetracker.domain.billing.BillingCycleCalculator
 import com.expensetracker.domain.billing.BillingCycleText
 import com.expensetracker.domain.model.BankSender
@@ -195,13 +196,13 @@ data class WalletFormState(
     val last4: String = "",
     val overrideSender: String? = null,
     val overrideInput: String = "",
-    val closingDate: LocalDate? = null,
-    val dueDate: LocalDate? = null,
+    val billingStartDay: String = "",
+    val billingCycleDays: String = "",
     val nameError: String? = null,
     val last4Error: String? = null,
     val overrideError: String? = null,
-    val closingDateError: String? = null,
-    val dueDateError: String? = null,
+    val billingStartDayError: String? = null,
+    val billingCycleDaysError: String? = null,
     val generalError: String? = null,
 ) {
     val isEditing: Boolean get() = profileId != null
@@ -216,15 +217,24 @@ data class WalletFormState(
 
     val supportsOverride: Boolean get() = ProfileRules.overrideAllowed(groupType)
 
-    /** Credit is the only type with closing/due dates. */
-    val showsBillingDates: Boolean get() = type == ProfileType.CREDIT
+    /** Credit is the only type with a billing cycle. */
+    val showsBillingCycle: Boolean get() = type == ProfileType.CREDIT
+
+    /** Parsed, validated anchor for the live preview; null while incomplete. */
+    val billingAnchor: BillingAnchor?
+        get() {
+            val startDay = billingStartDay.toIntOrNull() ?: return null
+            val cycleDays = billingCycleDays.toIntOrNull() ?: return null
+            return BillingAnchor(startDay = startDay, cycleDays = cycleDays)
+                .takeIf { it.isValid }
+        }
 
     fun withErrorsCleared(): WalletFormState = copy(
         nameError = null,
         last4Error = null,
         overrideError = null,
-        closingDateError = null,
-        dueDateError = null,
+        billingStartDayError = null,
+        billingCycleDaysError = null,
         generalError = null,
     )
 }

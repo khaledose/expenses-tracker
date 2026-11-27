@@ -415,7 +415,7 @@ class TransactionsScreenTest {
         composeRule.onNodeWithTag("invoice_setup_prompt").performScrollTo()
             .assertTextContains(TransactionsText.invoiceSetupMessage("CIB 4017"))
         composeRule.onNodeWithTag("invoice_setup_action").performScrollTo()
-            .assertTextContains(TransactionsText.SET_BILLING_DAYS)
+            .assertTextContains(TransactionsText.SET_BILLING_CYCLE)
             .performClick()
 
         assertEquals("p1", setupProfileId)
@@ -626,8 +626,8 @@ class TransactionsScreenTest {
                 name = "Cash",
                 bankId = null,
                 last4 = null,
-                closingDate = null,
-                dueDate = null,
+                billingStartDay = null,
+                billingCycleDays = null,
                 autoCreated = false,
                 needsSetup = false,
                 createdAt = FIXED_INSTANT,

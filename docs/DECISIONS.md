@@ -704,3 +704,34 @@ ememberSaveable state inside AppShell: an index for
   whitespace-normalized, capped at 120 characters (rejected, never truncated),
   blank stays null, and it is persisted to TransactionDraft.reference like a
   parsed reference.
+
+## v7.1 T08 - Credit-card cycle start and length
+
+- **Two cycle inputs replace the two date pickers.** `BillingAnchor(startDay,
+  cycleDays)` is valid only for `startDay in 1..31` and `cycleDays in 1..60`.
+  The cycle starts on that day each month, clamped to short months and sticky
+  (31 Jan ? 28 Feb ? 31 Mar). Its end is `start + cycleDays - 1` inclusive.
+- **The due date is the cycle end.** This is the only derivation available from
+  the two inputs. `BillingCycle` keeps its `closingDate` and `dueDate` property
+  names for source compatibility, but both equal `periodEndInclusive`, and the
+  invoice reminders still fire 3 and 1 days before it. Wallet rows print the
+  period only so the same date is never shown twice.
+- **The current cycle contains today.** When a short cycle leaves a gap before
+  the next monthly start, the current cycle is the next start-based cycle and
+  the previous cycle is the one that just ended. `lastClosedCycle` is the cycle
+  before the current one.
+- **Schema v6 keeps the legacy dates unread.** `profiles` gains nullable
+  `billingStartDay`/`billingCycleDays`; `closingDate`/`dueDate` stay for a safe
+  migration and new rows leave them null. `MIGRATION_5_6` backfills every CREDIT
+  row with a closing date: `startDay = closing.plusDays(1).dayOfMonth`, the start
+  is that day on or before the close (previous month when it would fall later),
+  and `cycleDays = daysBetween(start, closing) + 1`. This preserves the old
+  statement period; the old separate due date is intentionally not stored.
+- **Validation is two explicit errors.** `CYCLE_START_DAY_INVALID` and
+  `CYCLE_LENGTH_INVALID` replace the three date errors, and a credit wallet's
+  `needsSetup` stays true until both are valid. Non-credit wallets store null
+  for both.
+- **The editor is a confidence check, not a form.** Two stacked full-width
+  numeric fields carry short supporting rules, followed by one read-only line
+  such as "21 Oct 2026 - 20 Nov 2026 · due 20 Nov 2026". Errors stay inline; no
+  billing date pickers remain.

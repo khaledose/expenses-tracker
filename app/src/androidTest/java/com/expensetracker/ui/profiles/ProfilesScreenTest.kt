@@ -35,8 +35,8 @@ import org.junit.runner.RunWith
 /**
  * Compose-level coverage for the Profiles destination: a profiles-only list,
  * the read-only detail in fixed order, both full-screen editors, the single
- * sender/override rules, credit date pickers, wallet counts, and Back at every
- * level. A local state holder stands in for the ViewModel.
+ * sender/override rules, the credit cycle editor, wallet counts, and Back at
+ * every level. A local state holder stands in for the ViewModel.
  */
 @RunWith(AndroidJUnit4::class)
 class ProfilesScreenTest {
@@ -109,8 +109,8 @@ class ProfilesScreenTest {
         name = "CIB 4017",
         bankId = "CIB",
         last4 = "4017",
-        closingDate = LocalDate.of(2026, 11, 20),
-        dueDate = LocalDate.of(2026, 11, 25),
+        billingStartDay = 21,
+        billingCycleDays = 31,
         autoCreated = true,
         needsSetup = true,
         createdAt = now,
@@ -124,8 +124,8 @@ class ProfilesScreenTest {
         name = "Everyday card",
         bankId = "CIB",
         last4 = "9999",
-        closingDate = null,
-        dueDate = null,
+        billingStartDay = null,
+        billingCycleDays = null,
         autoCreated = false,
         needsSetup = false,
         createdAt = now,
@@ -139,8 +139,8 @@ class ProfilesScreenTest {
         name = "HSBC card",
         bankId = "HSBC",
         last4 = "1111",
-        closingDate = null,
-        dueDate = null,
+        billingStartDay = null,
+        billingCycleDays = null,
         autoCreated = false,
         needsSetup = false,
         createdAt = now,
@@ -154,8 +154,8 @@ class ProfilesScreenTest {
         name = "Vodafone wallet",
         bankId = "auto-voda",
         last4 = "7788",
-        closingDate = null,
-        dueDate = null,
+        billingStartDay = null,
+        billingCycleDays = null,
         autoCreated = false,
         needsSetup = false,
         createdAt = now,
@@ -229,8 +229,8 @@ class ProfilesScreenTest {
             overrideSender = holder.value.overrides
                 .firstOrNull { it.profileId == profile.id }
                 ?.sender,
-            closingDate = profile.closingDate,
-            dueDate = profile.dueDate,
+            billingStartDay = profile.billingStartDay?.toString().orEmpty(),
+            billingCycleDays = profile.billingCycleDays?.toString().orEmpty(),
         )
     }
 
@@ -278,6 +278,7 @@ class ProfilesScreenTest {
                         ),
                     ),
                     onBack = onHostBack,
+                    today = today,
                     actions = ProfilesActions(
                         onAddProfile = {
                             holder.value = holder.value.copy(
@@ -451,27 +452,46 @@ class ProfilesScreenTest {
                                 it.copy(overrideSender = null, overrideInput = "")
                             }
                         },
-                        onClosingDate = { value -> editWalletForm { it.copy(closingDate = value) } },
-                        onDueDate = { value -> editWalletForm { it.copy(dueDate = value) } },
+                        onBillingStartDay = { value ->
+                            editWalletForm {
+                                it.copy(
+                                    billingStartDay = value.filter { c -> c.isDigit() }.take(2),
+                                )
+                            }
+                        },
+                        onBillingCycleDays = { value ->
+                            editWalletForm {
+                                it.copy(
+                                    billingCycleDays = value.filter { c -> c.isDigit() }.take(2),
+                                )
+                            }
+                        },
                         onSaveWallet = {
                             editWalletForm { form ->
-                                if (form.name.isBlank()) {
-                                    form.copy(nameError = "Enter a name.")
-                                } else if (
-                                    form.showsBillingDates &&
-                                    form.dueDate != null &&
-                                    form.closingDate != null &&
-                                    !form.dueDate.isAfter(form.closingDate)
-                                ) {
-                                    form.copy(
-                                        dueDateError = "The due date must be after the closing date.",
-                                    )
-                                } else {
-                                    form
+                                val start = form.billingStartDay.toIntOrNull()
+                                val days = form.billingCycleDays.toIntOrNull()
+                                when {
+                                    form.name.isBlank() -> form.copy(nameError = "Enter a name.")
+                                    form.showsBillingCycle && (start == null || start !in 1..31) ->
+                                        form.copy(
+                                            billingStartDayError =
+                                            ProfilesText.CYCLE_START_REQUIRED,
+                                        )
+                                    form.showsBillingCycle && (days == null || days !in 1..60) ->
+                                        form.copy(
+                                            billingCycleDaysError =
+                                            ProfilesText.CYCLE_LENGTH_REQUIRED,
+                                        )
+                                    else -> form
                                 }
                             }
                             val form = holder.value.walletForm
-                            if (form != null && form.name.isNotBlank() && form.dueDateError == null) {
+                            if (
+                                form != null &&
+                                form.name.isNotBlank() &&
+                                form.billingStartDayError == null &&
+                                form.billingCycleDaysError == null
+                            ) {
                                 val profile = Profile(
                                     id = form.profileId ?: "new-wallet-${createdCount++}",
                                     groupId = form.groupId,
@@ -479,10 +499,13 @@ class ProfilesScreenTest {
                                     name = form.name.trim(),
                                     bankId = null,
                                     last4 = form.last4.takeIf { form.supportsLast4 && it.isNotEmpty() },
-                                    closingDate = form.closingDate.takeIf { form.showsBillingDates },
-                                    dueDate = form.dueDate.takeIf { form.showsBillingDates },
+                                    billingStartDay = form.billingStartDay.toIntOrNull()
+                                        .takeIf { form.showsBillingCycle },
+                                    billingCycleDays = form.billingCycleDays.toIntOrNull()
+                                        .takeIf { form.showsBillingCycle },
                                     autoCreated = false,
-                                    needsSetup = form.showsBillingDates && form.dueDate == null,
+                                    needsSetup = form.showsBillingCycle &&
+                                        form.billingAnchor == null,
                                     createdAt = now,
                                     updatedAt = now,
                                 )
@@ -685,7 +708,7 @@ class ProfilesScreenTest {
             .performScrollToNode(hasTestTag("wallet_row_${autoCard.id}"))
         composeRule.onNodeWithText("Credit card · •••• 4017", useUnmergedTree = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Closes 20 Dec 2026 · due 25 Dec 2026")
+        composeRule.onNodeWithText("21 Nov 2026 - 21 Dec 2026")
             .assertIsDisplayed()
         composeRule
             .onNodeWithTag("wallet_count_${autoCard.id}", useUnmergedTree = true)
@@ -853,22 +876,24 @@ class ProfilesScreenTest {
     }
 
     @Test
-    fun creditWalletEditorShowsFullDatesAndOpensMaterialDatePickers() {
+    fun creditWalletEditorShowsNumericCycleFieldsAndDerivedPreview() {
         setContent(state())
         openGroupFromList(cibGroup.id)
         openWalletFromDetail(autoCard.id)
 
-        composeRule.onNodeWithTag("wallet_editor_closing").performScrollTo()
-        composeRule.onNodeWithText("20 Nov 2026", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("25 Nov 2026", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_editor_cycle_start").performScrollTo()
+            .assertTextContains("21")
+        composeRule.onNodeWithTag("wallet_editor_cycle_length").performScrollTo()
+            .assertTextContains("31")
 
-        composeRule.onNodeWithTag("wallet_editor_closing").performScrollTo().performClick()
-        composeRule.onNodeWithTag("wallet_date_confirm").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithTag("wallet_editor_cycle_preview")
+            .assertTextContains("21 Nov 2026 - 21 Dec 2026")
+            .assertTextContains("due 21 Dec 2026")
 
-        composeRule.onNodeWithTag("wallet_editor_due").performScrollTo().performClick()
-        composeRule.onNodeWithTag("wallet_date_confirm").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithTag("wallet_editor_cycle_start").performTextReplacement("15")
+        composeRule.onNodeWithTag("wallet_editor_cycle_length").performTextReplacement("30")
+        composeRule.onNodeWithTag("wallet_editor_cycle_preview")
+            .assertTextContains("15 Nov 2026 - 14 Dec 2026")
     }
 
     @Test

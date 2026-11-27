@@ -2,7 +2,6 @@ package com.expensetracker.domain.model
 
 import com.expensetracker.domain.billing.BillingAnchor
 import java.time.Instant
-import java.time.LocalDate
 
 /**
  * A card, account, wallet, or the built-in Cash wallet. Every profile belongs
@@ -11,9 +10,10 @@ import java.time.LocalDate
  * (enforced by [com.expensetracker.data.repository.ProfileRepository], not a
  * unique index: soft-deleted rows must not block re-creation).
  *
- * [closingDate] and [dueDate] are the credit-card statement anchor and are
- * only meaningful for [ProfileType.CREDIT]. Both are null together for
- * non-credit wallets and for a credit wallet that still needs setup.
+ * [billingStartDay] and [billingCycleDays] are the credit-card statement
+ * anchor and are only meaningful for [ProfileType.CREDIT]. Both are null
+ * together for non-credit wallets and for a credit wallet that still needs
+ * setup. [billingAnchor] applies the range and presence rules.
  */
 data class Profile(
     val id: String,
@@ -22,8 +22,8 @@ data class Profile(
     val name: String,
     val bankId: String?,
     val last4: String?,
-    val closingDate: LocalDate?,
-    val dueDate: LocalDate?,
+    val billingStartDay: Int?,
+    val billingCycleDays: Int?,
     val autoCreated: Boolean,
     val needsSetup: Boolean,
     val createdAt: Instant,
@@ -34,11 +34,12 @@ data class Profile(
 
     val isDeleted: Boolean get() = deletedAt != null
 
-    /** The billing anchor when both dates are present and the due date is after the close. */
+    /** The billing anchor when both inputs are present and in range. */
     val billingAnchor: BillingAnchor?
-        get() = closingDate?.let { closing ->
-            dueDate?.takeIf { due -> due.isAfter(closing) }?.let { due ->
-                BillingAnchor(closingDate = closing, dueDate = due)
-            }
+        get() {
+            val startDay = billingStartDay ?: return null
+            val cycleDays = billingCycleDays ?: return null
+            return BillingAnchor(startDay = startDay, cycleDays = cycleDays)
+                .takeIf { it.isValid }
         }
 }

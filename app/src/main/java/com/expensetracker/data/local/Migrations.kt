@@ -2,7 +2,6 @@ package com.expensetracker.data.local
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.expensetracker.domain.billing.BillingAnchor
 import com.expensetracker.domain.billing.BillingCycleCalculator
 import java.time.LocalDate
 
@@ -130,6 +129,50 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
     }
 }
 
+/**
+ * v5 -> v6: replace the stored closing/due date pair with a monthly cycle start
+ * day and an inclusive cycle length.
+ *
+ * Both new columns are added as nullable, then every live or tombstoned CREDIT
+ * row with a legacy closing date is backfilled so its old statement period is
+ * preserved: the cycle starts the day after the close and runs through the
+ * close inclusive. The derived due date is the cycle end. The legacy
+ * `closingDate`/`dueDate` columns stay in place for a safe migration, but the
+ * domain mappers no longer read or write them.
+ *
+ * There is no destructive fallback.
+ */
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `profiles` ADD COLUMN `billingStartDay` INTEGER")
+        db.execSQL("ALTER TABLE `profiles` ADD COLUMN `billingCycleDays` INTEGER")
+        backfillBillingCycles(db)
+    }
+}
+
+private fun backfillBillingCycles(db: SupportSQLiteDatabase) {
+    val rows = ArrayList<Pair<String, Long>>()
+    db.query(
+        """
+        SELECT `id`, `closingDate` FROM `profiles`
+        WHERE `type` = 'CREDIT' AND `closingDate` IS NOT NULL
+        """.trimIndent(),
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            rows += cursor.getString(0) to cursor.getLong(1)
+        }
+    }
+    rows.forEach { (id, closingEpochDay) ->
+        val anchor = BillingCycleCalculator.anchorFromLegacyClosing(
+            LocalDate.ofEpochDay(closingEpochDay),
+        )
+        db.execSQL(
+            "UPDATE `profiles` SET `billingStartDay` = ?, `billingCycleDays` = ? WHERE `id` = ?",
+            arrayOf<Any?>(anchor.startDay, anchor.cycleDays, id),
+        )
+    }
+}
+
 private data class V4ProfileRow(
     val id: String,
     val groupId: String,
@@ -201,15 +244,16 @@ internal fun rebuildProfilesForBillingDates(db: SupportSQLiteDatabase, today: Lo
     )
 
     rows.forEach { row ->
-        val anchor: BillingAnchor? = if (row.type == "CREDIT" && row.deletedAt == null) {
-            BillingCycleCalculator.anchorFromLegacyDays(
-                closingDay = row.closingDay,
-                dueDay = row.dueDay,
-                today = today,
-            )
-        } else {
-            null
-        }
+        val legacyDates: LegacyBillingDates? =
+            if (row.type == "CREDIT" && row.deletedAt == null) {
+                legacyBillingDates(
+                    closingDay = row.closingDay,
+                    dueDay = row.dueDay,
+                    today = today,
+                )
+            } else {
+                null
+            }
         db.execSQL(
             """
             INSERT INTO `profiles_new` (
@@ -225,8 +269,8 @@ internal fun rebuildProfilesForBillingDates(db: SupportSQLiteDatabase, today: Lo
                 row.name,
                 row.bankId,
                 row.last4,
-                anchor?.closingDate?.toEpochDay(),
-                anchor?.dueDate?.toEpochDay(),
+                legacyDates?.closingDate?.toEpochDay(),
+                legacyDates?.dueDate?.toEpochDay(),
                 row.autoCreated,
                 row.needsSetup,
                 row.createdAt,
@@ -246,6 +290,43 @@ internal fun rebuildProfilesForBillingDates(db: SupportSQLiteDatabase, today: Lo
         "CREATE INDEX IF NOT EXISTS `index_profiles_groupId_last4` " +
             "ON `profiles` (`groupId`, `last4`)",
     )
+}
+
+private data class LegacyBillingDates(
+    val closingDate: LocalDate,
+    val dueDate: LocalDate,
+)
+
+/**
+ * The v5 date rule, kept only to rebuild a v4 profile during `MIGRATION_4_5`.
+ * It closes on the first occurrence of [closingDay] on or after [today] and
+ * pays on the next occurrence of [dueDay] strictly after that close.
+ */
+private fun legacyBillingDates(
+    closingDay: Int?,
+    dueDay: Int?,
+    today: LocalDate,
+): LegacyBillingDates? {
+    if (closingDay == null || dueDay == null) return null
+    if (closingDay !in 1..31 || dueDay !in 1..31) return null
+    val closing = legacyDayOnOrAfter(today, closingDay)
+    val sameMonthDue = legacyClampedDay(closing, dueDay)
+    val due = if (sameMonthDue.isAfter(closing)) {
+        sameMonthDue
+    } else {
+        legacyClampedDay(closing.plusMonths(1), dueDay)
+    }
+    return LegacyBillingDates(closingDate = closing, dueDate = due)
+}
+
+private fun legacyDayOnOrAfter(date: LocalDate, day: Int): LocalDate {
+    val candidate = legacyClampedDay(date, day)
+    return if (candidate.isBefore(date)) legacyClampedDay(date.plusMonths(1), day) else candidate
+}
+
+private fun legacyClampedDay(date: LocalDate, day: Int): LocalDate {
+    val month = java.time.YearMonth.from(date)
+    return month.atDay(day.coerceIn(1, month.lengthOfMonth()))
 }
 
 private fun createProfileGroups(db: SupportSQLiteDatabase) {

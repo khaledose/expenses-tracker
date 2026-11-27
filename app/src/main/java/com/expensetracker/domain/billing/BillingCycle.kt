@@ -9,17 +9,21 @@ import java.time.temporal.ChronoUnit
 /**
  * The user-configured credit-card statement anchor.
  *
- * [closingDate] is the statement close the user picked and [dueDate] is the
- * payment date for that same statement. A pair is valid only when the due date
- * is strictly after the closing date. The cycle repeats monthly from these two
- * dates; the day-of-month is remembered, not the month, so a card anchored on
- * the 31st closes on 28 February and returns to 31 March.
+ * [startDay] is the day of the month the cycle starts and [cycleDays] is the
+ * inclusive length of the cycle. Both are required together. The start day is
+ * remembered as a day-of-month value, not a date, so month-end clamping is
+ * **sticky**: a start day of 31 starts on 28 February and returns to 31 March.
+ *
+ * A valid anchor has `startDay in 1..31` and `cycleDays in 1..60`.
  */
 data class BillingAnchor(
-    val closingDate: LocalDate,
-    val dueDate: LocalDate,
+    val startDay: Int,
+    val cycleDays: Int,
 ) {
-    val isValid: Boolean get() = dueDate.isAfter(closingDate)
+    val isValid: Boolean
+        get() = startDay in BillingCycleCalculator.MIN_DAY..BillingCycleCalculator.MAX_DAY &&
+            cycleDays in BillingCycleCalculator.MIN_CYCLE_DAYS..
+            BillingCycleCalculator.MAX_CYCLE_DAYS
 }
 
 /**
@@ -28,8 +32,12 @@ data class BillingAnchor(
  * [periodStart] and [periodEndInclusive] are inclusive dates. The convenience
  * instant accessors expose the same window as a half-open
  * `[start, endExclusive)` range, which is what SQL queries and transaction
- * timestamps use. [dueDate] is always strictly after [closingDate] and
- * [periodEndInclusive].
+ * timestamps use.
+ *
+ * The statement due date is the last day of the cycle, so [closingDate] and
+ * [dueDate] both equal [periodEndInclusive]. The names are kept for source
+ * compatibility with the filter and reminder code that already speaks in
+ * closing/due terms.
  *
  * The data class is pure: it has no clock, no database, and no Android
  * dependency.
@@ -57,14 +65,18 @@ data class BillingCycle(
 }
 
 /**
- * Pure monthly statement math for a credit card anchored on full dates.
+ * Pure monthly statement math for a credit card anchored on a start day and a
+ * cycle length.
  *
- * Both the closing day and the due day are remembered as day-of-month values
- * taken from the anchor, so month-end clamping is **sticky**: an anchor on
- * 31 January closes on 28 February and then on 31 March, never 28 March.
- * The whole-month offset between the anchor closing and anchor due is
- * preserved, so `20 Nov -> 15 Dec` stays due in the following month while
- * `20 Nov -> 25 Nov` stays in the same month.
+ * A cycle starts on [BillingAnchor.startDay] each month, clamped to the real
+ * month length and sticky (31 Jan -> 28 Feb -> 31 Mar). It ends
+ * [BillingAnchor.cycleDays] - 1 days later, inclusive. That end date is also
+ * the statement due date.
+ *
+ * The current cycle is the one containing today. When the cycle is shorter
+ * than the gap to the next monthly start, today can fall after the previous
+ * cycle ended; the current cycle is then the next start-based cycle and the
+ * previous cycle is the one that just ended.
  *
  * Invalid or incomplete anchors return `null`/empty lists; callers treat that
  * as "billing is not configured".
@@ -76,155 +88,115 @@ object BillingCycleCalculator {
 
     const val MIN_DAY: Int = 1
     const val MAX_DAY: Int = 31
+    const val MIN_CYCLE_DAYS: Int = 1
+    const val MAX_CYCLE_DAYS: Int = 60
 
     fun isValidDay(day: Int?): Boolean = day != null && day in MIN_DAY..MAX_DAY
 
-    /** True when [anchor] exists and its due date is after its closing date. */
+    fun isValidCycleDays(days: Int?): Boolean =
+        days != null && days in MIN_CYCLE_DAYS..MAX_CYCLE_DAYS
+
+    /** True when [anchor] exists and both of its inputs are in range. */
     fun isValidAnchor(anchor: BillingAnchor?): Boolean = anchor?.isValid == true
 
     /**
-     * The ongoing cycle: the next closing on or after [date]. Returns null for
-     * a missing or invalid anchor.
+     * The cycle that contains [date]. If [date] sits in the gap after the most
+     * recent cycle ended, this is the next start-based cycle.
      */
     fun cycleFor(anchor: BillingAnchor?, date: LocalDate): BillingCycle? {
         if (!isValidAnchor(anchor)) return null
-        val closing = firstClosingOnOrAfter(requireNotNull(anchor), date)
-        return cycleEndingOn(anchor, closing)
+        val valid = requireNotNull(anchor)
+        val thisMonthStart = startForMonth(valid, YearMonth.from(date))
+        val lastStart = if (thisMonthStart.isAfter(date)) {
+            startForMonth(valid, YearMonth.from(date).minusMonths(1))
+        } else {
+            thisMonthStart
+        }
+        val lastEnd = lastStart.plusDays(valid.cycleDays - 1L)
+        val start = if (date.isAfter(lastEnd)) {
+            startForMonth(valid, YearMonth.from(lastStart).plusMonths(1))
+        } else {
+            lastStart
+        }
+        return cycleStartingOn(valid, start)
     }
 
     /**
-     * The most recently closed cycle relative to [date].
-     *
-     * Reminders use this cycle in addition to the ongoing one: with a closing
-     * on the 20th and a due date on the 25th, the invoice for the period
-     * ending 20 Nov is due 25 Nov, while 22 Nov already sits inside the next
-     * statement period.
+     * The most recently closed cycle relative to [date], i.e. the cycle
+     * immediately before the current one. Null when billing is not configured.
      */
     fun lastClosedCycle(anchor: BillingAnchor?, date: LocalDate): BillingCycle? {
         if (!isValidAnchor(anchor)) return null
-        val closing = lastClosingOnOrBefore(requireNotNull(anchor), date)
-        return cycleEndingOn(anchor, closing)
+        val current = cycleFor(anchor, date) ?: return null
+        return previousCycle(requireNotNull(anchor), current)
     }
 
-    /** The cycle that closes on [closingDate]. */
-    fun cycleEndingOn(anchor: BillingAnchor, closingDate: LocalDate): BillingCycle? {
+    /** The cycle that starts on [startDate]. */
+    fun cycleStartingOn(anchor: BillingAnchor, startDate: LocalDate): BillingCycle? {
         if (!anchor.isValid) return null
-        val previousClosing = previousClosingOf(anchor, closingDate)
+        val end = startDate.plusDays(anchor.cycleDays - 1L)
         return BillingCycle(
-            closingDate = closingDate,
-            dueDate = dueDateFor(anchor, closingDate),
-            periodStart = previousClosing.plusDays(1),
-            periodEndInclusive = closingDate,
+            closingDate = end,
+            dueDate = end,
+            periodStart = startDate,
+            periodEndInclusive = end,
         )
     }
 
     /** The cycle immediately before [cycle], used by the filter's two chips. */
     fun previousCycle(anchor: BillingAnchor, cycle: BillingCycle): BillingCycle? {
         if (!anchor.isValid) return null
-        return cycleEndingOn(
-            anchor = anchor,
-            closingDate = previousClosingOf(anchor, cycle.periodEndInclusive),
+        val previousMonth = YearMonth.from(cycle.periodStart).minusMonths(1)
+        return cycleStartingOn(anchor, startForMonth(anchor, previousMonth))
+    }
+
+    /** First start date on or after [date], clamped to the month length. */
+    fun firstStartOnOrAfter(anchor: BillingAnchor, date: LocalDate): LocalDate {
+        val candidate = startForMonth(anchor, YearMonth.from(date))
+        return if (candidate.isBefore(date)) {
+            startForMonth(anchor, YearMonth.from(date).plusMonths(1))
+        } else {
+            candidate
+        }
+    }
+
+    /** Last start date on or before [date], clamped to the month length. */
+    fun lastStartOnOrBefore(anchor: BillingAnchor, date: LocalDate): LocalDate {
+        val candidate = startForMonth(anchor, YearMonth.from(date))
+        return if (candidate.isAfter(date)) {
+            startForMonth(anchor, YearMonth.from(date).minusMonths(1))
+        } else {
+            candidate
+        }
+    }
+
+    /** The clamped occurrence of [anchor]'s start day in [month]. */
+    fun startForMonth(anchor: BillingAnchor, month: YearMonth): LocalDate =
+        clampedDay(month, anchor.startDay)
+
+    /**
+     * Builds an anchor that preserves a legacy closing date's statement period.
+     *
+     * The cycle starts the day after the close, and its length runs from that
+     * start through the close inclusive. A close on 20 Nov therefore becomes
+     * start day 21 with a 31-day cycle. The derived due date is the cycle end,
+     * which intentionally replaces the old separately-stored due date.
+     */
+    fun anchorFromLegacyClosing(closing: LocalDate): BillingAnchor {
+        val startDay = closing.plusDays(1).dayOfMonth
+        val thisMonthStart = clampedDay(YearMonth.from(closing), startDay)
+        val startDate = if (thisMonthStart.isAfter(closing)) {
+            clampedDay(YearMonth.from(closing).minusMonths(1), startDay)
+        } else {
+            thisMonthStart
+        }
+        val cycleDays = ChronoUnit.DAYS.between(startDate, closing).toInt() + 1
+        return BillingAnchor(
+            startDay = startDay,
+            cycleDays = cycleDays.coerceIn(MIN_CYCLE_DAYS, MAX_CYCLE_DAYS),
         )
     }
 
-    /** First closing date on or after [date], clamped to the month length. */
-    fun firstClosingOnOrAfter(anchor: BillingAnchor, date: LocalDate): LocalDate {
-        val day = anchor.closingDate.dayOfMonth
-        val candidate = date.withClampedDay(day)
-        return if (candidate.isBefore(date)) {
-            date.plusMonths(1).withClampedDay(day)
-        } else {
-            candidate
-        }
-    }
-
-    /** Last closing date on or before [date], clamped to the month length. */
-    fun lastClosingOnOrBefore(anchor: BillingAnchor, date: LocalDate): LocalDate {
-        val day = anchor.closingDate.dayOfMonth
-        val candidate = date.withClampedDay(day)
-        return if (candidate.isAfter(date)) {
-            date.minusMonths(1).withClampedDay(day)
-        } else {
-            candidate
-        }
-    }
-
-    /** Closing date of the previous month for a cycle ending on [closingDate]. */
-    fun previousClosingOf(anchor: BillingAnchor, closingDate: LocalDate): LocalDate =
-        closingDate.minusMonths(1).withClampedDay(anchor.closingDate.dayOfMonth)
-
-    /**
-     * Due date for a closing on [closingDate]. The anchor's whole-month offset
-     * and due day-of-month are preserved, with month-end clamping. A same-month
-     * due date that would clamp onto the closing date rolls forward one month
-     * so the due date always stays strictly after the close.
-     */
-    fun dueDateFor(anchor: BillingAnchor, closingDate: LocalDate): LocalDate {
-        val monthOffset = anchorMonthOffset(anchor)
-        val dueDay = anchor.dueDate.dayOfMonth
-        val candidate = closingDate.plusMonths(monthOffset.toLong()).withClampedDay(dueDay)
-        return if (candidate.isAfter(closingDate)) {
-            candidate
-        } else {
-            closingDate.plusMonths(monthOffset + 1L).withClampedDay(dueDay)
-        }
-    }
-
-    /**
-     * Builds an anchor from the pre-v5 day-of-month fields.
-     *
-     * The closing date is the first occurrence on or after [today]; the due
-     * date is the next occurrence of [dueDay] strictly after that closing,
-     * matching the old calculator's rule. Either day being missing or outside
-     * `1..31` returns null so the wallet stays "Needs setup".
-     */
-    fun anchorFromLegacyDays(
-        closingDay: Int?,
-        dueDay: Int?,
-        today: LocalDate,
-    ): BillingAnchor? {
-        if (!isValidDay(closingDay) || !isValidDay(dueDay)) return null
-        val closing = firstClosingForDayOnOrAfter(today, closingDay!!)
-        val due = nextDueAfter(closing, dueDay!!)
-        return BillingAnchor(closingDate = closing, dueDate = due)
-    }
-
-    /**
-     * First occurrence of [closingDay] on or after [date], clamped to the
-     * month length. Kept separate from the anchor overload for the migration
-     * backfill, which starts from two day numbers rather than a date pair.
-     */
-    fun firstClosingForDayOnOrAfter(date: LocalDate, closingDay: Int): LocalDate {
-        val candidate = date.withClampedDay(closingDay)
-        return if (candidate.isBefore(date)) {
-            date.plusMonths(1).withClampedDay(closingDay)
-        } else {
-            candidate
-        }
-    }
-
-    /**
-     * Next occurrence of [dueDay] strictly after [closingDate]. A candidate
-     * that clamps back onto the closing date (for example closing 31 / due 31
-     * in February) is rejected and rolled into the following month.
-     */
-    fun nextDueAfter(closingDate: LocalDate, dueDay: Int): LocalDate {
-        val sameMonth = closingDate.withClampedDay(dueDay)
-        return if (sameMonth.isAfter(closingDate)) {
-            sameMonth
-        } else {
-            closingDate.plusMonths(1).withClampedDay(dueDay)
-        }
-    }
-
-    private fun anchorMonthOffset(anchor: BillingAnchor): Int = ChronoUnit.MONTHS.between(
-        YearMonth.from(anchor.closingDate),
-        YearMonth.from(anchor.dueDate),
-    ).toInt()
-
-    /** Clamps [day] into the real length of the receiver's month. */
-    private fun LocalDate.withClampedDay(day: Int): LocalDate {
-        val month = YearMonth.from(this)
-        return month.atDay(day.coerceIn(MIN_DAY, month.lengthOfMonth()))
-    }
+    private fun clampedDay(month: YearMonth, day: Int): LocalDate =
+        month.atDay(day.coerceIn(MIN_DAY, month.lengthOfMonth()))
 }

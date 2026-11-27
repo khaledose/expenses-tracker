@@ -31,7 +31,6 @@ import com.expensetracker.ingest.SmsSenderDirectory
 import com.expensetracker.ui.permissions.ReadSmsPermissionChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
-import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -446,8 +445,8 @@ class ProfilesViewModel @Inject constructor(
                     name = profile.name,
                     last4 = profile.last4.orEmpty(),
                     overrideSender = override?.sender,
-                    closingDate = profile.closingDate,
-                    dueDate = profile.dueDate,
+                    billingStartDay = profile.billingStartDay?.toString().orEmpty(),
+                    billingCycleDays = profile.billingCycleDays?.toString().orEmpty(),
                 ),
                 groupForm = null,
                 senderPicker = null,
@@ -469,12 +468,18 @@ class ProfilesViewModel @Inject constructor(
         it.copy(last4 = value.filter { character -> character.isDigit() }.take(4))
     }
 
-    fun setWalletClosingDate(value: LocalDate?) = updateWalletForm {
-        it.copy(closingDate = value, closingDateError = null)
+    fun setWalletBillingStartDay(value: String) = updateWalletForm {
+        it.copy(
+            billingStartDay = value.filter { character -> character.isDigit() }.take(2),
+            billingStartDayError = null,
+        )
     }
 
-    fun setWalletDueDate(value: LocalDate?) = updateWalletForm {
-        it.copy(dueDate = value, dueDateError = null)
+    fun setWalletBillingCycleDays(value: String) = updateWalletForm {
+        it.copy(
+            billingCycleDays = value.filter { character -> character.isDigit() }.take(2),
+            billingCycleDaysError = null,
+        )
     }
 
     fun setOverrideInput(value: String) = updateWalletForm {
@@ -533,13 +538,13 @@ class ProfilesViewModel @Inject constructor(
                     name = form.name,
                     bankId = null,
                     last4 = if (form.supportsLast4) form.last4 else null,
-                    closingDate = if (form.type == ProfileType.CREDIT) {
-                        form.closingDate
+                    billingStartDay = if (form.type == ProfileType.CREDIT) {
+                        form.billingStartDay.toIntOrNull()
                     } else {
                         null
                     },
-                    dueDate = if (form.type == ProfileType.CREDIT) {
-                        form.dueDate
+                    billingCycleDays = if (form.type == ProfileType.CREDIT) {
+                        form.billingCycleDays.toIntOrNull()
                     } else {
                         null
                     },
@@ -1139,12 +1144,10 @@ class ProfilesViewModel @Inject constructor(
                 "Enter exactly 4 digits, or leave it blank."
             ProfileValidationError.DUPLICATE_LAST4 in errors ->
                 "Another wallet in this profile already uses these last 4 digits."
-            ProfileValidationError.CLOSING_DATE_REQUIRED in errors ->
-                "Choose a closing date, or clear the due date."
-            ProfileValidationError.DUE_DATE_REQUIRED in errors ->
-                "Choose a due date, or clear the closing date."
-            ProfileValidationError.DUE_DATE_NOT_AFTER_CLOSING in errors ->
-                "The due date must be after the closing date."
+            ProfileValidationError.CYCLE_START_DAY_INVALID in errors ->
+                ProfilesText.CYCLE_START_REQUIRED
+            ProfileValidationError.CYCLE_LENGTH_INVALID in errors ->
+                ProfilesText.CYCLE_LENGTH_REQUIRED
             ProfileValidationError.GROUP_NOT_FOUND in errors ->
                 "Choose a profile that still exists."
             ProfileValidationError.TYPE_INVALID in errors ||
@@ -1182,17 +1185,19 @@ class ProfilesViewModel @Inject constructor(
                     "Another wallet already uses this sender."
                 else -> null
             },
-            closingDateError = if (ProfileValidationError.CLOSING_DATE_REQUIRED in errors) {
-                "Choose a closing date, or clear the due date."
+            billingStartDayError = if (
+                ProfileValidationError.CYCLE_START_DAY_INVALID in errors
+            ) {
+                ProfilesText.CYCLE_START_REQUIRED
             } else {
                 null
             },
-            dueDateError = when {
-                ProfileValidationError.DUE_DATE_REQUIRED in errors ->
-                    "Choose a due date, or clear the closing date."
-                ProfileValidationError.DUE_DATE_NOT_AFTER_CLOSING in errors ->
-                    "The due date must be after the closing date."
-                else -> null
+            billingCycleDaysError = if (
+                ProfileValidationError.CYCLE_LENGTH_INVALID in errors
+            ) {
+                ProfilesText.CYCLE_LENGTH_REQUIRED
+            } else {
+                null
             },
             generalError = messageOf(
                 ProfileValidationError.TYPE_INVALID,
@@ -1205,8 +1210,8 @@ class ProfilesViewModel @Inject constructor(
             mapped.nameError,
             mapped.last4Error,
             mapped.overrideError,
-            mapped.closingDateError,
-            mapped.dueDateError,
+            mapped.billingStartDayError,
+            mapped.billingCycleDaysError,
             mapped.generalError,
         ).any { it != null }
         return if (fieldError) mapped else mapped.copy(generalError = "Could not save the wallet.")

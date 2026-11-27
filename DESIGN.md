@@ -340,11 +340,11 @@ cards; never use arbitrary shadows for decoration.
   status.
 - Filters open in a modal bottom sheet, not permanently on screen.
 - Invoice period: only offered when exactly one credit profile is selected and
-  that profile has closing and due dates. Show the current and previous
+  that profile has a valid billing cycle. Show the current and previous
   statement-cycle chips with full dates plus the selected cycle's due date. For
-  all profiles, Unassigned, non-credit profiles, or missing dates, keep the
-  section to one short explanation; missing dates also get one "Set billing
-  dates" action that opens that profile's wallet editor.
+  all profiles, Unassigned, non-credit profiles, or a missing cycle, keep the
+  section to one short explanation; a missing cycle also gets one "Set billing
+  cycle" action that opens that profile's wallet editor.
 - Pagination loads the next page automatically; keep a fallback load-more button.
 
 ### Transaction editor
@@ -444,9 +444,16 @@ Three Settings subpages built from grouped flat lists and inset dividers.
 - Cash is seeded as a profile with **no wallets**. It can be empty, can hold
   multiple Cash wallets, and any Cash wallet can be deleted to Unassigned. The
   Cash profile itself cannot be deleted and stays sender-less.
-- Credit billing is anchored on full closing/due dates, not day numbers. The
-  statement repeats monthly from the anchor; both dates are required together
-  and the due date must be after the closing date.
+- Credit billing is anchored on a monthly cycle start day (1–31) and an
+  inclusive cycle length in days (1–60). The start clamps to short months and
+  stays sticky (31 Jan → 28 Feb → 31 Mar). The cycle end is the statement due
+  date; both inputs are required for a credit wallet.
+- Wallet rows show the current cycle in **full dates**. The row does not repeat
+  the due date, because it is already the cycle end.
+- The wallet editor uses two stacked full-width numeric fields, **Cycle start
+  day** (1–31) and **Cycle length (days)** (1–60), then one read-only preview of
+  the current cycle in full dates and its derived due date. There are no billing
+  date pickers; validation errors stay inline.
 - Order is Cash, banks, mobile wallets, Other. Badges stay textual plus color,
   never color alone.
 - Deletion explains its destination: wallets block profile deletion until the
@@ -472,8 +479,8 @@ Three Settings subpages built from grouped flat lists and inset dividers.
 
 - Auto-created or needs-setup entries carry a tertiary badge and a short
   supporting line. Do not use a warning icon as the only signal.
-- Credit closing/due dates are always shown as full dates (`20 Nov 2026`), never
-  bare day numbers.
+- Credit billing cycles are always shown as full dates (`21 Oct – 20 Nov 2026`),
+  never bare day numbers or a duplicated due date.
 - Category rows show icon/color, name, and usage count. Category add/edit is a
   full-screen page.
 - Category choices reuse `CategoryPicker` (swatch + name, optional explicit

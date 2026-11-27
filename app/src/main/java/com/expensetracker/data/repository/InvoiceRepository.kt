@@ -4,36 +4,34 @@ import com.expensetracker.data.local.ProfileDao
 import com.expensetracker.data.local.ProfileEntity
 import com.expensetracker.domain.billing.BillingAnchor
 import com.expensetracker.domain.model.ProfileType
-import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Read-only view of a profile as billing needs it. Keeping the anchor dates
- * nullable makes "set up this card" explicit instead of guessing a day.
+ * Read-only view of a profile as billing needs it. Keeping the two cycle
+ * inputs nullable makes "set up this card" explicit instead of guessing a day.
  */
 data class InvoiceProfile(
     val id: String,
     val name: String,
     val type: ProfileType,
-    val closingDate: LocalDate?,
-    val dueDate: LocalDate?,
+    val billingStartDay: Int?,
+    val billingCycleDays: Int?,
 ) {
     val isCredit: Boolean get() = type == ProfileType.CREDIT
-
-    val hasBillingDates: Boolean
-        get() = closingDate != null && dueDate != null && dueDate.isAfter(closingDate)
 
     /** The validated anchor, or null when the wallet still needs setup. */
     val billingAnchor: BillingAnchor?
         get() {
-            val closing = closingDate ?: return null
-            val due = dueDate ?: return null
-            if (!due.isAfter(closing)) return null
-            return BillingAnchor(closingDate = closing, dueDate = due)
+            val startDay = billingStartDay ?: return null
+            val cycleDays = billingCycleDays ?: return null
+            return BillingAnchor(startDay = startDay, cycleDays = cycleDays)
+                .takeIf { it.isValid }
         }
+
+    val hasBillingCycle: Boolean get() = billingAnchor != null
 }
 
 /**
@@ -65,6 +63,6 @@ private fun ProfileEntity.toInvoiceProfile(): InvoiceProfile = InvoiceProfile(
     id = id,
     name = name,
     type = type,
-    closingDate = closingDate,
-    dueDate = dueDate,
+    billingStartDay = billingStartDay,
+    billingCycleDays = billingCycleDays,
 )

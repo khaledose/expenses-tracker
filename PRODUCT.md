@@ -42,8 +42,9 @@ low-confidence result.
 - Review queue for low-confidence and failed parses; approve or reject.
 - Manual transaction entry.
 - Category management with icon/color.
-- Credit-card billing anchored on full closing/due dates with invoice filters
-  and reminders.
+- Credit-card billing anchored on a monthly cycle start day and inclusive
+  cycle length, with the cycle end as the due date, invoice filters, and
+  reminders.
 - Budgets with repeating or fixed periods.
 - Dashboard with spend, income, category, trend, top-category, and budget
   summaries.

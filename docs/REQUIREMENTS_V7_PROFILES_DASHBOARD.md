@@ -46,12 +46,12 @@ This round has three product changes and one deferred v5 deliverable:
 | --- | --- |
 | V7-D1 | The Profiles destination lists **profiles only** (the current profile groups). Wallets are not shown in the list. |
 | V7-D2 | A profile row opens a **profile detail surface** in this order: Profile name, Type, Sender ID, Wallets. The Wallets section header carries the only add action (+). |
-| V7-D3 | A wallet row opens a **full-screen wallet editor** in this order: Wallet name, Type, Last 4 digits, Sender ID override, then credit billing dates (credit only), then merge/delete. |
+| V7-D3 | A wallet row opens a **full-screen wallet editor** in this order: Wallet name, Type, Last 4 digits, Sender ID override, then the credit billing cycle (credit only), then merge/delete. |
 | V7-D4 | Each non-Cash profile owns **exactly zero or one** global sender ID. Each wallet owns **exactly zero or one** sender override. Uniqueness remains global across both. |
 | V7-D5 | Cash is seeded as a profile group **with no wallets**. Cash can have zero, one, or many wallets. The seeded Cash wallet and the "last Cash wallet" protection are removed. |
 | V7-D6 | Cash remains undeletable as a group; a Cash wallet is deletable like any other wallet, and deleting it moves its transactions to Unassigned. |
-| V7-D7 | Credit billing stores **anchor dates** (`closingDate`, `dueDate`) instead of day-of-month numbers. The cycle repeats monthly from the anchor; both dates must be set together and `dueDate` must be after `closingDate`. |
-| V7-D8 | All displays use full dates (`20 Nov 2026`), never bare day numbers. The wallet row shows the current cycle's closing and due dates computed from the anchor. |
+| V7-D7 | Credit billing stores a **cycle start day** (1–31) and an **inclusive cycle length** (1–60). The start clamps to short months and stays sticky; the cycle end is the statement due date. Both inputs are required together. |
+| V7-D8 | All displays use full dates (`20 Nov 2026`), never bare day numbers. The wallet row shows the current cycle in full dates; the due date is not repeated because it is the cycle end. |
 | V7-D9 | **Forms** are full-screen: profile editor, wallet editor, merchant editor, category editor, budget editor (already), transaction editor (already). Confirmation dialogs, Material date/time pickers, the sender picker overlay, and the transaction filter bottom sheet are unchanged. |
 | V7-D10 | Dashboard uses the D8 spend definition: `direction = DEBIT`, excluding `TRANSFER` and `CASH_WITHDRAWAL`; income is shown separately and never silently subtracted. |
 | V7-D11 | Dashboard filters are profile + date range + currency. Currency defaults to EGP when present, otherwise the first currency with rows. |
@@ -80,26 +80,26 @@ Out of scope:
 - Creating a wallet automatically at first launch.
 - A navigation library or a redesign of the four-tab dock.
 
-## 3. Schema v5
+## 3. Schema v5 (v7.1: schema v6 cycle fields)
 
-`ExpensesDatabase.version = 5`.
+`ExpensesDatabase.version = 6` after v7.1 T08. The v5 date columns remain for a
+safe migration; the domain reads the cycle columns only.
 
 ### `profiles` (changed)
 
-Replace the two day-of-month integers with nullable anchor dates:
+Add nullable cycle inputs:
 
 ```
-closingDate INTEGER NULL   -- LocalDate epoch day, credit only
-dueDate     INTEGER NULL   -- LocalDate epoch day, credit only
+billingStartDay INTEGER NULL   -- 1..31, credit only
+billingCycleDays INTEGER NULL  -- 1..60 inclusive, credit only
 ```
 
-- Existing `closingDay`/`dueDay` columns are removed.
-- A credit wallet is configured only when both dates are non-null and
-  `dueDate` is strictly after `closingDate`.
+- The legacy `closingDate`/`dueDate` columns stay in place so `MIGRATION_5_6`
+  can backfill from them. New and edited rows leave them null.
+- A credit wallet is configured only when both cycle inputs are present and in
+  range. Its cycle end is the statement due date.
 - Non-credit wallets force both to null.
-- Validation errors replace `CLOSING_DAY_INVALID` / `DUE_DAY_INVALID` with
-  `CLOSING_DATE_REQUIRED` / `DUE_DATE_REQUIRED` / `DUE_DATE_NOT_AFTER_CLOSING`
-  (final names chosen by T01 and recorded in the task validation file).
+- Validation errors are `CYCLE_START_DAY_INVALID` and `CYCLE_LENGTH_INVALID`.
 
 No other table changes. Sender uniqueness still uses `bank_senders` and
 `profile_sender_overrides`. The single-sender rule is a service/UI rule, not a
@@ -118,21 +118,33 @@ new unique index, because removing extra rows is a write decision.
 4. Export `app/schemas/…/5.json`. No destructive fallback.
 5. Add `MIGRATION_4_5` to `DatabaseModule` and to every migration test builder.
 
-## 4. Billing anchor model
+### Migration v5 → v6 (v7.1 T08)
+
+1. `ALTER TABLE profiles ADD COLUMN billingStartDay INTEGER` and
+   `billingCycleDays INTEGER`.
+2. For every CREDIT row with a non-null legacy `closingDate`, derive
+   `startDay = closing.plusDays(1).dayOfMonth`, the occurrence of that day on or
+   before `closing`, and `cycleDays = DAYS.between(startDate, closing) + 1`.
+   This preserves the old statement period; the derived due date becomes the
+   cycle end.
+3. Export `app/schemas/…/6.json`, add `MIGRATION_5_6`, and keep the legacy
+   columns unread. No destructive fallback.
+
+## 4. Billing cycle model
 
 New pure domain types in `domain/billing`:
 
 ```kotlin
 data class BillingAnchor(
-    val closingDate: LocalDate,
-    val dueDate: LocalDate,
+    val startDay: Int,
+    val cycleDays: Int,
 ) {
-    val isValid: Boolean get() = dueDate.isAfter(closingDate)
+    val isValid: Boolean get() = startDay in 1..31 && cycleDays in 1..60
 }
 
 data class BillingCycle(
-    val closingDate: LocalDate,
-    val dueDate: LocalDate,
+    val closingDate: LocalDate,  // == periodEndInclusive, kept for compatibility
+    val dueDate: LocalDate,      // == periodEndInclusive
     val periodStart: LocalDate,
     val periodEndInclusive: LocalDate,
 )
@@ -140,29 +152,25 @@ data class BillingCycle(
 
 Rules:
 
-- Monthly cadence. `closingDate` is the anchor statement close; subsequent
-  closes are `anchor.closingDate` shifted by whole months with day-of-month
-  clamping (Jan 31 → Feb 28 → **Mar 31**, not Mar 28).
-- The month offset between anchor closing and anchor due is preserved. A due
-  date in the same month (`20 Nov → 25 Nov`) stays in the same month; a due in
-  the next month (`25 Nov → 15 Dec`) stays one month after each closing.
-- `cycleFor(anchor, date)` returns the **ongoing** cycle: the next closing on or
-  after `date`, with `periodStart = previousClose + 1`.
-- `lastClosedCycle(anchor, date)` returns the cycle whose closing is the latest
-  on or before `date`.
-- `previousCycle(anchor, cycle)` returns the cycle ending on the previous close.
-- Invalid or incomplete anchors return `null`/empty lists, exactly as the old
-  calculator did.
+- Monthly cadence. The cycle starts on `startDay` each month, clamped to the
+  month length and sticky (Jan 31 → Feb 28 → **Mar 31**, not Mar 28).
+- `periodEndInclusive = periodStart + cycleDays - 1`; the statement due date is
+  that end date. Invoice reminders still fire 3 and 1 days before it.
+- `cycleFor(anchor, date)` returns the cycle containing `date`. If `date` sits
+  after a short cycle ended, it returns the next start-based cycle.
+- `lastClosedCycle(anchor, date)` returns the cycle before the current one.
+- `previousCycle(anchor, cycle)` returns the previous monthly start-based cycle.
+- Invalid or incomplete anchors return `null`/empty lists.
 
 Plumbing changes:
 
-- `Profile.closingDate` / `Profile.dueDate` replace the day fields.
-- `InvoiceProfile` exposes `closingDate`/`dueDate` and `hasBillingDates`.
+- `Profile.billingStartDay` / `Profile.billingCycleDays` replace the date pair.
+- `InvoiceProfile` exposes the two ints, `hasBillingCycle`, and `billingAnchor`.
 - `InvoiceSchedule.availableCycles` / `reminderFor` accept `BillingAnchor?`.
 - `InvoiceReminderEvaluator`, `InvoiceFilterUi`, and `BillingCycleText` use
-  full dates.
-- `ProfilesViewModel`/`ProfilesUiState` carry `LocalDate?` form values and open
-  Material date pickers (temporary editor layout in T01; T03 redesigns).
+  full dates and the derived due date.
+- `ProfilesViewModel`/`ProfilesUiState` carry two numeric text fields and a
+  live cycle preview. There are no billing date pickers.
 
 ## 5. Profiles UX
 
@@ -236,10 +244,11 @@ Full-screen page. Order:
 4. Sender ID override (hidden for Cash): one value, manual entry + single-select
    inbox picker, uniqueness inline.
 5. Credit billing (credit type only):
-   - "Closing date" — Material date picker, full date.
-   - "Due date" — Material date picker, full date.
-   - Validation: both or neither; due after closing; incomplete keeps
-     "Needs setup".
+   - "Cycle start day" - numeric, 1–31, supporting "Short months use their last day."
+   - "Cycle length (days)" - numeric, 1–60.
+   - Read-only preview of the current cycle in full dates and the derived due
+     date.
+   - Validation: both required for credit; out-of-range values report inline.
 6. Merge into another wallet (same profile only, hidden for Cash).
 7. Delete wallet (Cash wallets included; deleting moves transactions to
    Unassigned).
@@ -419,9 +428,9 @@ Owns:
 Deliver:
 
 - schema v5, `MIGRATION_4_5`, backfill, exported schema, migration tests.
-- v7 `BillingAnchor`/`BillingCycle` calculator, full-date text and labels.
-- invoice filter/reminder/profile plumbing on dates.
-- form state uses `closingDate`/`dueDate` and Material date pickers.
+- v7.1 `BillingAnchor`/`BillingCycle` calculator on cycle start/length, full-date text and labels.
+- invoice filter/reminder/profile plumbing on cycle inputs.
+- form state uses two numeric fields and a live cycle preview.
 - no behavior redesign of the Profiles list/detail (T03 owns that).
 
 Acceptance: build, unit tests, connected migration tests, emulator smoke;
@@ -473,9 +482,9 @@ Deliver:
 
 - Profiles list = profiles only; Unassigned is not a row there.
 - Profile detail in the fixed order with full sender ID, wallets heading + `+`,
-  wallet rows with full current billing dates and transaction counts.
+  wallet rows with the full current billing cycle and transaction counts.
 - Full-screen profile editor (single sender) and wallet editor (single
-  override, credit date pickers, merge/delete).
+  override, cycle start/length fields, merge/delete).
 - Route stack + system Back + deep link behavior.
 - Empty/loading/error states; light/dark/font-1.3 screenshots; Impeccable
   context/audit/polish pass.
@@ -614,7 +623,7 @@ Final E2E scenario:
 1. Fresh install: Cash profile with zero wallets; CIB/HSBC profile groups;
    Dashboard empty state.
 2. Profiles: create a bank profile with one sender; add a debit wallet and a
-   credit wallet with full closing/due dates; verify full-date labels.
+   credit wallet with a cycle start day and length; verify full-date labels.
 3. Send the four locked fixtures plus one unknown-sender SMS; verify routing,
    auto-create behavior, and wallet transaction counts.
 4. Add an override sender to one wallet and verify it wins over the profile
@@ -633,8 +642,8 @@ Final E2E scenario:
 
 | Risk | Mitigation |
 | --- | --- |
-| Billing migration loses day data | explicit migration test with closing/due 20/25 and 31/31; no destructive fallback |
-| Billing date pickers leave stale anchors | always recompute the current cycle in display and filters; tests across month/year boundaries |
+| Billing migration loses cycle data | explicit v5→v6 migration test with closing 20/25 and month-end dates; no destructive fallback |
+| Billing fields drift from the derived cycle | always recompute the current cycle in display, editor preview, and filters; tests across month/year boundaries |
 | Single-sender enforcement breaks the picker | service tests plus a UI test for add/replace/remove and duplicate errors |
 | Cash with zero wallets breaks manual entry defaults | manual entry already resolves Cash by id/group; add a test for "Cash profile, no wallet" saving as Unassigned or Cash row per existing rule (record the chosen behavior in T02) |
 | Profiles route stack conflicts with the shell back stack | route state owned inside the Profiles destination; AppShell keeps one subpage; tests for Back from each level |

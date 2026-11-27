@@ -94,8 +94,8 @@ class ProfileGroupManagementServiceTest {
         name = name,
         bankId = null,
         last4 = last4,
-        closingDate = null,
-        dueDate = null,
+        billingStartDay = null,
+        billingCycleDays = null,
         groupId = groupId,
         overrideSender = overrideSender,
     )

@@ -14,7 +14,7 @@ import javax.inject.Singleton
  * dedupe key (profile + due date + offset), and notification copy. Re-running
  * the pass on the same day therefore posts nothing new.
  *
- * A credit profile without both billing dates is skipped; the Transactions
+ * A credit profile without a valid billing cycle is skipped; the Transactions
  * filter exposes a setup prompt instead. Non-credit profiles are never
  * evaluated.
  */
@@ -27,7 +27,7 @@ class InvoiceReminderEvaluator @Inject constructor(
     /** Evaluates every stored profile; used by the daily notification worker. */
     suspend fun evaluateAll(today: LocalDate) {
         invoiceRepository.listProfiles().forEach { profile ->
-            if (!profile.isCredit || !profile.hasBillingDates) return@forEach
+            if (!profile.isCredit || !profile.hasBillingCycle) return@forEach
             val reminder = InvoiceSchedule.reminderFor(
                 anchor = profile.billingAnchor,
                 today = today,

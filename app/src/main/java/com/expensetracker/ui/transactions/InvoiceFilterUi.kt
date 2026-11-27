@@ -62,7 +62,7 @@ object InvoiceFilterResolver {
                     hint = InvoiceFilterHint.NotCredit(profile.name),
                 )
 
-                !profile.hasBillingDates -> InvoiceFilterAvailability(
+                !profile.hasBillingCycle -> InvoiceFilterAvailability(
                     hint = InvoiceFilterHint.SetupRequired(
                         profileId = profile.id,
                         profileName = profile.name,

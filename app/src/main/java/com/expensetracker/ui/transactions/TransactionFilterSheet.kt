@@ -346,7 +346,7 @@ private fun InvoicePeriodSection(
                             .heightIn(min = 48.dp)
                             .testTag("invoice_setup_action"),
                     ) {
-                        Text(TransactionsText.SET_BILLING_DAYS)
+                        Text(TransactionsText.SET_BILLING_CYCLE)
                     }
                 }
 

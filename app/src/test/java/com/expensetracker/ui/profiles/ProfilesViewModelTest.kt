@@ -158,8 +158,8 @@ class ProfilesViewModelTest {
         name: String = "Vodafone wallet",
         last4: String? = "7788",
         overrideSender: String? = null,
-        closingDate: LocalDate? = null,
-        dueDate: LocalDate? = null,
+        billingStartDay: Int? = null,
+        billingCycleDays: Int? = null,
     ): Profile {
         val result = profileService.create(
             ProfileDraft(
@@ -167,8 +167,8 @@ class ProfilesViewModelTest {
                 name = name,
                 bankId = null,
                 last4 = last4,
-                closingDate = closingDate,
-                dueDate = dueDate,
+                billingStartDay = billingStartDay,
+                billingCycleDays = billingCycleDays,
                 groupId = groupId,
                 overrideSender = overrideSender,
             ),
@@ -502,8 +502,8 @@ class ProfilesViewModelTest {
             name = "CIB 4017",
             bankId = "CIB",
             last4 = "4017",
-            closingDate = LocalDate.of(2026, 11, 20),
-            dueDate = LocalDate.of(2026, 11, 25),
+            billingStartDay = 21,
+            billingCycleDays = 31,
             autoCreated = false,
             needsSetup = false,
             createdAt = TEST_NOW,
@@ -511,14 +511,14 @@ class ProfilesViewModelTest {
         )
 
         assertEquals(
-            "Closes 20 Dec 2026 · due 25 Dec 2026",
+            "21 Nov 2026 - 21 Dec 2026",
             ProfileGroups.buildWalletBilling(profile, today = LocalDate.of(2026, 11, 26)),
         )
         assertEquals("Credit card · •••• 4017", ProfileGroups.buildWalletDetail(profile))
     }
 
     @Test
-    fun creditWalletEditorSavesFullBillingDatesAndRejectsAPriorDueDate() = runTest {
+    fun creditWalletEditorSavesCycleStartAndLengthAndRejectsInvalidInput() = runTest {
         val vm = createViewModel()
         val bankGroup = requireNotNull(
             database.profileGroupDao().findActiveByBankId("CIB"),
@@ -529,31 +529,31 @@ class ProfilesViewModelTest {
         vm.setWalletName("Visa")
         vm.setWalletLast4("4444")
         vm.setWalletType(ProfileType.CREDIT)
-        vm.setWalletClosingDate(LocalDate.of(2026, 11, 20))
-        vm.setWalletDueDate(LocalDate.of(2026, 11, 20))
+        vm.setWalletBillingStartDay("32")
+        vm.setWalletBillingCycleDays("61")
         vm.saveWallet()
         advanceUntilIdle()
 
-        assertEquals(
-            "The due date must be after the closing date.",
-            requireNotNull(vm.uiState.value.walletForm).dueDateError,
-        )
+        val invalid = requireNotNull(vm.uiState.value.walletForm)
+        assertEquals(ProfilesText.CYCLE_START_REQUIRED, invalid.billingStartDayError)
+        assertEquals(ProfilesText.CYCLE_LENGTH_REQUIRED, invalid.billingCycleDaysError)
 
-        vm.setWalletDueDate(LocalDate.of(2026, 12, 15))
+        vm.setWalletBillingStartDay("21")
+        vm.setWalletBillingCycleDays("31")
         vm.saveWallet()
         advanceUntilIdle()
 
         assertNull(vm.uiState.value.walletForm)
         val saved = profiles.listProfiles().first { it.last4 == "4444" }
         assertEquals(ProfileType.CREDIT, saved.type)
-        assertEquals(LocalDate.of(2026, 11, 20), saved.closingDate)
-        assertEquals(LocalDate.of(2026, 12, 15), saved.dueDate)
+        assertEquals(21, saved.billingStartDay)
+        assertEquals(31, saved.billingCycleDays)
         assertFalse(saved.needsSetup)
 
         vm.openEditWallet(saved.id)
         val reopened = requireNotNull(vm.uiState.value.walletForm)
-        assertEquals(LocalDate.of(2026, 11, 20), reopened.closingDate)
-        assertEquals(LocalDate.of(2026, 12, 15), reopened.dueDate)
+        assertEquals("21", reopened.billingStartDay)
+        assertEquals("31", reopened.billingCycleDays)
     }
 
     @Test
@@ -568,7 +568,7 @@ class ProfilesViewModelTest {
         assertEquals(listOf(ProfileType.CASH), form.allowedTypes)
         assertFalse(form.supportsLast4)
         assertFalse(form.supportsOverride)
-        assertFalse(form.showsBillingDates)
+        assertFalse(form.showsBillingCycle)
 
         vm.setWalletName("Pocket cash")
         vm.saveWallet()
@@ -818,8 +818,8 @@ class ProfilesViewModelTest {
             type = ProfileType.CREDIT,
             name = "CIB 4017",
             last4 = "4017",
-            closingDate = LocalDate.of(2026, 11, 20),
-            dueDate = LocalDate.of(2026, 11, 25),
+            billingStartDay = 21,
+            billingCycleDays = 31,
         )
 
         assertTrue("The first snapshot has not loaded yet", viewModel.uiState.value.loading)

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.expensetracker.domain.billing.BillingCycleCalculator
 import com.expensetracker.domain.model.ProfileGroupType
 import com.expensetracker.domain.model.ProfileType
 import java.time.LocalDate
@@ -37,11 +38,11 @@ data class ProfilesActions(
     val onWalletName: (String) -> Unit = {},
     val onWalletType: (ProfileType) -> Unit = {},
     val onWalletLast4: (String) -> Unit = {},
+    val onBillingStartDay: (String) -> Unit = {},
+    val onBillingCycleDays: (String) -> Unit = {},
     val onOverrideInput: (String) -> Unit = {},
     val onApplyOverride: () -> Unit = {},
     val onClearOverride: () -> Unit = {},
-    val onClosingDate: (LocalDate?) -> Unit = {},
-    val onDueDate: (LocalDate?) -> Unit = {},
     val onSaveWallet: () -> Unit = {},
     val onDeleteWallet: () -> Unit = {},
     val onMergeWallet: (String) -> Unit = {},
@@ -88,11 +89,11 @@ fun BanksProfilesScreen(
             onWalletName = viewModel::setWalletName,
             onWalletType = viewModel::setWalletType,
             onWalletLast4 = viewModel::setWalletLast4,
+            onBillingStartDay = viewModel::setWalletBillingStartDay,
+            onBillingCycleDays = viewModel::setWalletBillingCycleDays,
             onOverrideInput = viewModel::setOverrideInput,
             onApplyOverride = viewModel::applyOverrideInput,
             onClearOverride = viewModel::clearOverride,
-            onClosingDate = viewModel::setWalletClosingDate,
-            onDueDate = viewModel::setWalletDueDate,
             onSaveWallet = viewModel::saveWallet,
             onDeleteWallet = viewModel::deleteCurrentWallet,
             onMergeWallet = viewModel::mergeCurrentWallet,
@@ -123,6 +124,7 @@ internal fun ProfilesContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onRequestInboxPermission: () -> Unit = {},
+    today: LocalDate = LocalDate.now(BillingCycleCalculator.BANK_ZONE),
 ) {
     val route = state.route
     val selectedGroup = state.selectedGroup()
@@ -192,6 +194,7 @@ internal fun ProfilesContent(
                     actions = actions,
                     onBack = actions.onNavigateBack,
                     modifier = modifier,
+                    today = today,
                 )
 
                 selectedGroup != null -> ProfileDetailScreen(

@@ -19,7 +19,7 @@ sealed interface ProfileFilter {
 /**
  * T14 hook: one credit-card invoice window.
  *
- * The billing module owns the closing/due math and hands the feed concrete,
+ * The billing module owns the cycle math and hands the feed concrete,
  * inclusive bank-local dates plus a display label. The feed never derives a
  * statement period itself; it only narrows [TransactionFilter] with the dates
  * it is given.

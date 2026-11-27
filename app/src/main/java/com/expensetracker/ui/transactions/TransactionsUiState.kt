@@ -37,7 +37,7 @@ data class TransactionsUiState(
     val pendingReviewCount: Int = 0,
     /**
      * T14 hook. The billing module populates invoice windows once a credit
-     * profile has closing/due days; until then the sheet shows [invoiceFilterHint].
+     * profile has a valid cycle; until then the sheet shows [invoiceFilterHint].
      */
     val availableInvoicePeriods: List<InvoicePeriod> = emptyList(),
     /** Why invoice chips are absent: all profiles, non-credit, or setup needed. */

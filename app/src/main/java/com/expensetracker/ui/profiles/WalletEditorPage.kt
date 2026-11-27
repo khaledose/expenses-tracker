@@ -3,15 +3,12 @@ package com.expensetracker.ui.profiles
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,7 +16,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,19 +29,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.expensetracker.domain.billing.BillingCycleCalculator
+import com.expensetracker.domain.billing.BillingCycleText
 import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.ui.components.SectionHeader
 import com.expensetracker.ui.components.profileTypeLabel
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Full-screen wallet editor. Order: name, type, last-4, sender override,
- * credit billing dates, merge/delete, and a sticky save. Cash hides last-4,
+ * credit billing cycle, merge/delete, and a sticky save. Cash hides last-4,
  * override, and merge, but its wallets stay deletable.
  */
 @Composable
@@ -56,11 +50,10 @@ internal fun WalletEditorPage(
     actions: ProfilesActions,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    today: LocalDate = LocalDate.now(BillingCycleCalculator.BANK_ZONE),
 ) {
     var showDelete by remember { mutableStateOf(false) }
     var showMerge by remember { mutableStateOf(false) }
-    var showClosingPicker by remember { mutableStateOf(false) }
-    var showDuePicker by remember { mutableStateOf(false) }
 
     EditorPage(
         title = form.title,
@@ -202,30 +195,59 @@ internal fun WalletEditorPage(
             )
         }
 
-        if (form.showsBillingDates) {
+        if (form.showsBillingCycle) {
             SectionHeader(
                 title = ProfilesText.BILLING_SECTION,
                 supporting = ProfilesText.BILLING_SUPPORT,
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                WalletDateField(
-                    label = ProfilesText.CLOSING_DATE_LABEL,
-                    value = form.closingDate,
-                    error = form.closingDateError,
-                    testTag = "wallet_editor_closing",
-                    onClick = { showClosingPicker = true },
-                    modifier = Modifier.weight(1f),
-                )
-                WalletDateField(
-                    label = ProfilesText.DUE_DATE_LABEL,
-                    value = form.dueDate,
-                    error = form.dueDateError,
-                    testTag = "wallet_editor_due",
-                    onClick = { showDuePicker = true },
-                    modifier = Modifier.weight(1f),
+
+            OutlinedTextField(
+                value = form.billingStartDay,
+                onValueChange = actions.onBillingStartDay,
+                label = { Text(ProfilesText.CYCLE_START_LABEL) },
+                singleLine = true,
+                isError = form.billingStartDayError != null,
+                supportingText = {
+                    Text(form.billingStartDayError ?: ProfilesText.CYCLE_START_SUPPORT)
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wallet_editor_cycle_start"),
+            )
+
+            OutlinedTextField(
+                value = form.billingCycleDays,
+                onValueChange = actions.onBillingCycleDays,
+                label = { Text(ProfilesText.CYCLE_LENGTH_LABEL) },
+                singleLine = true,
+                isError = form.billingCycleDaysError != null,
+                supportingText = {
+                    Text(form.billingCycleDaysError ?: ProfilesText.CYCLE_LENGTH_SUPPORT)
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wallet_editor_cycle_length"),
+            )
+
+            val preview = form.billingAnchor?.let { anchor ->
+                BillingCycleCalculator.cycleFor(anchor = anchor, date = today)
+            }?.let(BillingCycleText::previewLabel)
+            if (preview != null) {
+                Text(
+                    text = preview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("wallet_editor_cycle_preview"),
                 )
             }
         }
@@ -261,30 +283,6 @@ internal fun WalletEditorPage(
                 )
             }
         }
-    }
-
-    if (showClosingPicker) {
-        WalletDatePickerDialog(
-            initialDate = form.closingDate ?: LocalDate.now(),
-            onDismiss = { showClosingPicker = false },
-            onPick = { picked ->
-                showClosingPicker = false
-                actions.onClosingDate(picked)
-            },
-        )
-    }
-
-    if (showDuePicker) {
-        WalletDatePickerDialog(
-            initialDate = form.dueDate
-                ?: form.closingDate?.plusDays(1)
-                ?: LocalDate.now(),
-            onDismiss = { showDuePicker = false },
-            onPick = { picked ->
-                showDuePicker = false
-                actions.onDueDate(picked)
-            },
-        )
     }
 
     if (showDelete) {
@@ -399,90 +397,3 @@ private fun MergeWalletDialog(
         },
     )
 }
-
-/** Read-only, tappable date field that opens a Material date picker. */
-@Composable
-private fun WalletDateField(
-    label: String,
-    value: LocalDate?,
-    error: String?,
-    testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(
-            onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .testTag(testTag),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = value?.format(WALLET_DATE) ?: ProfilesText.CHOOSE_DATE,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (value == null) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                )
-            }
-        }
-        error?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-    }
-}
-
-@Composable
-private fun WalletDatePickerDialog(
-    initialDate: LocalDate,
-    onDismiss: () -> Unit,
-    onPick: (LocalDate) -> Unit,
-) {
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initialDate
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .toEpochMilli(),
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val millis = state.selectedDateMillis
-                    if (millis != null) {
-                        onPick(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
-                    } else {
-                        onDismiss()
-                    }
-                },
-                modifier = Modifier.testTag("wallet_date_confirm"),
-            ) {
-                Text("OK")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(ProfilesText.CANCEL) }
-        },
-    ) {
-        DatePicker(state = state)
-    }
-}
-
-private val WALLET_DATE: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)

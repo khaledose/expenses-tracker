@@ -15,19 +15,18 @@ data class InvoiceReminder(
  * Pure scheduling rules shared by the invoice filter and the daily reminder
  * pass.
  *
- * - The filter offers the ongoing cycle and the one that just closed.
- * - Reminders check both the last closed cycle and the cycle containing today:
- *   when the due date is just after the closing date (20 Nov closing / 21 Nov
- *   due), the 3-day and 1-day window falls **before** the close, so looking
- *   only at the last closed cycle would miss it. The earliest future due date
- *   in the 3/1-day window wins.
+ * - The filter offers the ongoing cycle and the one before it.
+ * - The due date is the cycle end. Reminders therefore always fall inside the
+ *   cycle they belong to (or, for a very short cycle, in the gap before its
+ *   start, which [BillingCycleCalculator.cycleFor] already reports as the
+ *   current cycle). The 3-day and 1-day windows use the existing set.
  * - The coordinator owns dedupe, toggles, permission, and copy.
  */
 object InvoiceSchedule {
 
     val REMINDER_DAYS_BEFORE: Set<Int> = setOf(3, 1)
 
-    /** Ongoing cycle first, then the previous one; empty for invalid anchors. */
+    /** Current cycle first, then the previous one; empty for invalid anchors. */
     fun availableCycles(
         anchor: BillingAnchor?,
         today: LocalDate,
@@ -72,14 +71,17 @@ object BillingCycleText {
     fun periodLabel(cycle: BillingCycle): String =
         "${cycle.periodStart.format(FULL_DATE)} - ${cycle.periodEndInclusive.format(FULL_DATE)}"
 
-    /** "Due 15 Dec 2026". */
+    /** "Due 20 Nov 2026"; the due date is the cycle end. */
     fun dueLabel(cycle: BillingCycle): String = "Due ${cycle.dueDate.format(FULL_DATE)}"
 
-    /** "Closes 20 Nov 2026". */
+    /** "Closes 20 Nov 2026"; the close date is the cycle end. */
     fun closingLabel(cycle: BillingCycle): String =
         "Closes ${cycle.closingDate.format(FULL_DATE)}"
 
-    /** "Closes 20 Nov 2026 · due 25 Nov 2026", used by only the Profiles row for now. */
-    fun walletLabel(cycle: BillingCycle): String =
-        "${closingLabel(cycle)} · due ${cycle.dueDate.format(FULL_DATE)}"
+    /** The current cycle in full dates. The due date is already the end. */
+    fun walletLabel(cycle: BillingCycle): String = periodLabel(cycle)
+
+    /** "21 Oct 2026 - 20 Nov 2026 · due 20 Nov 2026" for the editor preview. */
+    fun previewLabel(cycle: BillingCycle): String =
+        "${periodLabel(cycle)} · ${dueLabel(cycle).replaceFirstChar { it.lowercase() }}"
 }

@@ -17,8 +17,8 @@ class InvoiceFilterResolverTest {
         id = "credit",
         name = "CIB Credit",
         type = ProfileType.CREDIT,
-        closingDate = LocalDate.of(2026, 11, 20),
-        dueDate = LocalDate.of(2026, 12, 15),
+        billingStartDay = 21,
+        billingCycleDays = 31,
     )
 
     @Test
@@ -47,8 +47,8 @@ class InvoiceFilterResolverTest {
             id = "debit",
             name = "HSBC Debit",
             type = ProfileType.DEBIT,
-            closingDate = null,
-            dueDate = null,
+            billingStartDay = null,
+            billingCycleDays = null,
         )
 
         val availability = InvoiceFilterResolver.resolve(
@@ -67,15 +67,15 @@ class InvoiceFilterResolverTest {
             id = "cash",
             name = "Cash",
             type = ProfileType.CASH,
-            closingDate = null,
-            dueDate = null,
+            billingStartDay = null,
+            billingCycleDays = null,
         )
         val unspecified = InvoiceProfile(
             id = "account",
             name = "InstaPay account",
             type = ProfileType.UNSPECIFIED,
-            closingDate = null,
-            dueDate = null,
+            billingStartDay = null,
+            billingCycleDays = null,
         )
 
         assertEquals(
@@ -93,8 +93,8 @@ class InvoiceFilterResolverTest {
     }
 
     @Test
-    fun creditProfileMissingADayPromptsSetup() {
-        val incomplete = credit.copy(dueDate = null)
+    fun creditProfileMissingAnInputPromptsSetup() {
+        val incomplete = credit.copy(billingCycleDays = null)
 
         val availability = InvoiceFilterResolver.resolve(
             ProfileFilter.Selected("credit"),
@@ -120,11 +120,11 @@ class InvoiceFilterResolverTest {
         assertNull(availability.hint)
         assertEquals(2, availability.periods.size)
         assertEquals(LocalDate.of(2026, 11, 21), availability.periods[0].from)
-        assertEquals(LocalDate.of(2026, 12, 20), availability.periods[0].toInclusive)
-        assertEquals(LocalDate.of(2027, 1, 15), availability.periods[0].dueDate)
+        assertEquals(LocalDate.of(2026, 12, 21), availability.periods[0].toInclusive)
+        assertEquals(LocalDate.of(2026, 12, 21), availability.periods[0].dueDate)
         assertEquals(LocalDate.of(2026, 10, 21), availability.periods[1].from)
         assertEquals(LocalDate.of(2026, 11, 20), availability.periods[1].toInclusive)
-        assertEquals(LocalDate.of(2026, 12, 15), availability.periods[1].dueDate)
+        assertEquals(LocalDate.of(2026, 11, 20), availability.periods[1].dueDate)
     }
 
     @Test

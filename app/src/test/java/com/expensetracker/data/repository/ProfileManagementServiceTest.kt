@@ -9,7 +9,6 @@ import com.expensetracker.domain.model.OutboxEntityType
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileType
-import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,8 +80,8 @@ class ProfileManagementServiceTest {
         name: String = "Everyday card",
         bankId: String? = "CIB",
         last4: String? = "4017",
-        closingDate: LocalDate? = null,
-        dueDate: LocalDate? = null,
+        billingStartDay: Int? = null,
+        billingCycleDays: Int? = null,
         groupId: String? = null,
         overrideSender: String? = null,
     ) = ProfileDraft(
@@ -90,8 +89,8 @@ class ProfileManagementServiceTest {
         name = name,
         bankId = bankId,
         last4 = last4,
-        closingDate = closingDate,
-        dueDate = dueDate,
+        billingStartDay = billingStartDay,
+        billingCycleDays = billingCycleDays,
         groupId = groupId,
         overrideSender = overrideSender,
     )
@@ -147,61 +146,64 @@ class ProfileManagementServiceTest {
     }
 
     @Test
-    fun creditDatesAreValidatedAndOnlyApplyToCredit() = runBlocking {
-        val missingClosing = profileService.create(
+    fun creditCycleInputsAreValidatedAndOnlyApplyToCredit() = runBlocking {
+        val missingBoth = profileService.create(
             draft(
                 type = ProfileType.CREDIT,
                 last4 = "1111",
-                closingDate = null,
-                dueDate = LocalDate.of(2026, 12, 15),
             ),
             TEST_NOW,
         )
         assertEquals(
-            listOf(ProfileValidationError.CLOSING_DATE_REQUIRED),
-            (missingClosing as ProfileWriteResult.Invalid).errors,
+            listOf(
+                ProfileValidationError.CYCLE_START_DAY_INVALID,
+                ProfileValidationError.CYCLE_LENGTH_INVALID,
+            ),
+            (missingBoth as ProfileWriteResult.Invalid).errors,
         )
 
-        val missingDue = profileService.create(
+        val missingLength = profileService.create(
             draft(
                 type = ProfileType.CREDIT,
                 last4 = "2222",
-                closingDate = LocalDate.of(2026, 11, 20),
-                dueDate = null,
+                billingStartDay = 21,
             ),
             TEST_NOW,
         )
         assertEquals(
-            listOf(ProfileValidationError.DUE_DATE_REQUIRED),
-            (missingDue as ProfileWriteResult.Invalid).errors,
+            listOf(ProfileValidationError.CYCLE_LENGTH_INVALID),
+            (missingLength as ProfileWriteResult.Invalid).errors,
         )
 
-        val dueNotAfterClosing = profileService.create(
+        val outOfRange = profileService.create(
             draft(
                 type = ProfileType.CREDIT,
                 last4 = "4444",
-                closingDate = LocalDate.of(2026, 11, 20),
-                dueDate = LocalDate.of(2026, 11, 20),
+                billingStartDay = 32,
+                billingCycleDays = 61,
             ),
             TEST_NOW,
         )
         assertEquals(
-            listOf(ProfileValidationError.DUE_DATE_NOT_AFTER_CLOSING),
-            (dueNotAfterClosing as ProfileWriteResult.Invalid).errors,
+            listOf(
+                ProfileValidationError.CYCLE_START_DAY_INVALID,
+                ProfileValidationError.CYCLE_LENGTH_INVALID,
+            ),
+            (outOfRange as ProfileWriteResult.Invalid).errors,
         )
 
-        val debitWithDates = profileService.create(
+        val debitWithCycle = profileService.create(
             draft(
                 type = ProfileType.DEBIT,
                 last4 = "3333",
-                closingDate = LocalDate.of(2026, 11, 20),
-                dueDate = LocalDate.of(2026, 12, 15),
+                billingStartDay = 21,
+                billingCycleDays = 31,
             ),
             TEST_NOW,
         )
-        val profile = (debitWithDates as ProfileWriteResult.Saved).profile
-        assertNull(profile.closingDate)
-        assertNull(profile.dueDate)
+        val profile = (debitWithCycle as ProfileWriteResult.Saved).profile
+        assertNull(profile.billingStartDay)
+        assertNull(profile.billingCycleDays)
     }
 
     @Test
@@ -221,28 +223,34 @@ class ProfileManagementServiceTest {
         assertFalse(debitProfile.needsSetup)
         assertTrue("auto-created history is kept", debitProfile.autoCreated)
 
-        // Credit needs both billing dates; an incomplete edit keeps it flagged.
+        // Credit needs both cycle inputs; an incomplete edit is rejected.
         val creditIncomplete = profileService.update(
             created.id,
             draft(type = ProfileType.CREDIT, last4 = "4017"),
             TEST_NOW.plusSeconds(20),
         )
-        assertTrue((creditIncomplete as ProfileWriteResult.Saved).profile.needsSetup)
+        assertEquals(
+            listOf(
+                ProfileValidationError.CYCLE_START_DAY_INVALID,
+                ProfileValidationError.CYCLE_LENGTH_INVALID,
+            ),
+            (creditIncomplete as ProfileWriteResult.Invalid).errors,
+        )
 
         val creditComplete = profileService.update(
             created.id,
             draft(
                 type = ProfileType.CREDIT,
                 last4 = "4017",
-                closingDate = LocalDate.of(2026, 11, 20),
-                dueDate = LocalDate.of(2026, 12, 15),
+                billingStartDay = 21,
+                billingCycleDays = 31,
             ),
             TEST_NOW.plusSeconds(30),
         )
         val complete = (creditComplete as ProfileWriteResult.Saved).profile
         assertFalse(complete.needsSetup)
-        assertEquals(LocalDate.of(2026, 11, 20), complete.closingDate)
-        assertEquals(LocalDate.of(2026, 12, 15), complete.dueDate)
+        assertEquals(21, complete.billingStartDay)
+        assertEquals(31, complete.billingCycleDays)
     }
 
     @Test
