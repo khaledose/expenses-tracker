@@ -215,65 +215,9 @@ class ProfilesViewModel @Inject constructor(
 
     fun setGroupType(value: ProfileGroupType) = updateGroupForm { it.copy(type = value) }
 
-    fun setGroupSenderInput(value: String) = updateGroupForm {
-        it.copy(senderInput = value, senderError = null)
-    }
-
-    /**
-     * Adds the one sender the profile may own. Adding another replaces it, so
-     * the form can never hold two; the service enforces the same rule.
-     */
-    fun addGroupSender() {
-        val form = _uiState.value.groupForm ?: return
-        val raw = form.senderInput.trim()
-        if (raw.isEmpty()) {
-            setGroupSenderError("Enter a sender ID.")
-            return
-        }
-        val normalized = SeedData.normalizeSender(raw)
-        val targetBankId = _uiState.value.profileGroups
-            .firstOrNull { it.id == form.groupId }
-            ?.bankId
-        val current = _uiState.value
-        val globalOwner = current.senders.firstOrNull {
-            it.normalizedSender == normalized && it.bankId != targetBankId
-        }
-        if (globalOwner != null) {
-            val ownerName = current.profileGroups
-                .firstOrNull { it.bankId == globalOwner.bankId }
-                ?.name
-                ?: "another profile"
-            setGroupSenderError("This sender ID is already used by $ownerName.")
-            return
-        }
-        val overrideOwner = current.overrides.firstOrNull {
-            it.normalizedSender == normalized
-        }
-        if (overrideOwner != null) {
-            val walletName = current.profiles
-                .firstOrNull { it.id == overrideOwner.profileId }
-                ?.name
-            setGroupSenderError(
-                "This sender ID is used by the wallet " +
-                    "${walletName ?: "on another profile"}.",
-            )
-            return
-        }
-        updateGroupForm {
-            it.copy(
-                senders = listOf(raw),
-                senderInput = "",
-                senderError = null,
-            )
-        }
-    }
-
     fun removeGroupSender(sender: String) {
         updateGroupForm {
-            it.copy(
-                senders = it.senders.filterNot { existing -> existing == sender },
-                senderError = null,
-            )
+            it.copy(senders = it.senders.filterNot { existing -> existing == sender })
         }
     }
 
@@ -287,7 +231,7 @@ class ProfilesViewModel @Inject constructor(
                 val draft = ProfileGroupDraft(
                     type = form.type,
                     name = form.name,
-                    senders = form.senders,
+                    senders = listOfNotNull(form.senders.firstOrNull()),
                 )
                 val result = if (form.groupId == null) {
                     groupService.create(draft, Instant.now())
@@ -482,43 +426,8 @@ class ProfilesViewModel @Inject constructor(
         )
     }
 
-    fun setOverrideInput(value: String) = updateWalletForm {
-        it.copy(overrideInput = value, overrideError = null)
-    }
-
-    fun applyOverrideInput() {
-        val form = _uiState.value.walletForm ?: return
-        val raw = form.overrideInput.trim()
-        if (raw.isEmpty()) {
-            setWalletOverrideError("Enter a sender ID.")
-            return
-        }
-        val normalized = SeedData.normalizeSender(raw)
-        val current = _uiState.value
-        val globalOwner = current.senders.firstOrNull { it.normalizedSender == normalized }
-        if (globalOwner != null) {
-            setWalletOverrideError("This sender is already a profile sender ID.")
-            return
-        }
-        val overrideOwner = current.overrides.firstOrNull {
-            it.normalizedSender == normalized && it.profileId != form.profileId
-        }
-        if (overrideOwner != null) {
-            val walletName = current.profiles
-                .firstOrNull { it.id == overrideOwner.profileId }
-                ?.name
-            setWalletOverrideError(
-                "This sender is already used by ${walletName ?: "another wallet"}.",
-            )
-            return
-        }
-        updateWalletForm {
-            it.copy(overrideSender = raw, overrideInput = "", overrideError = null)
-        }
-    }
-
     fun clearOverride() {
-        updateWalletForm { it.copy(overrideSender = null, overrideInput = "", overrideError = null) }
+        updateWalletForm { it.copy(overrideSender = null) }
     }
 
     fun saveWallet() {
@@ -528,11 +437,7 @@ class ProfilesViewModel @Inject constructor(
         _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
             try {
-                val override = if (form.supportsOverride) {
-                    form.overrideSender ?: form.overrideInput.trim().takeIf { it.isNotEmpty() }
-                } else {
-                    null
-                }
+                val override = if (form.supportsOverride) form.overrideSender else null
                 val draft = ProfileDraft(
                     type = form.type,
                     name = form.name,
@@ -787,7 +692,6 @@ class ProfilesViewModel @Inject constructor(
                     it.copy(
                         walletForm = wallet.copy(
                             overrideSender = chosenAddress,
-                            overrideInput = "",
                             overrideError = null,
                         ),
                         senderPicker = null,
@@ -798,11 +702,7 @@ class ProfilesViewModel @Inject constructor(
             val group = state.groupForm ?: return
             _uiState.update {
                 it.copy(
-                    groupForm = group.copy(
-                        senders = listOf(chosenAddress),
-                        senderInput = "",
-                        senderError = null,
-                    ),
+                    groupForm = group.copy(senders = listOf(chosenAddress)),
                     senderPicker = null,
                 )
             }
@@ -819,11 +719,7 @@ class ProfilesViewModel @Inject constructor(
                 groupForm = if (additions.isEmpty()) {
                     group
                 } else {
-                    group.copy(
-                        senders = (group.senders + additions).sorted(),
-                        senderInput = "",
-                        senderError = null,
-                    )
+                    group.copy(senders = (group.senders + additions).sorted())
                 },
                 senderPicker = null,
             )
@@ -1060,20 +956,6 @@ class ProfilesViewModel @Inject constructor(
         }
     }
 
-    private fun setGroupSenderError(message: String) {
-        _uiState.update { state ->
-            val form = state.groupForm ?: return@update state
-            state.copy(groupForm = form.copy(senderError = message))
-        }
-    }
-
-    private fun setWalletOverrideError(message: String) {
-        _uiState.update { state ->
-            val form = state.walletForm ?: return@update state
-            state.copy(walletForm = form.copy(overrideError = message))
-        }
-    }
-
     private fun updateWalletForm(transform: (WalletFormState) -> WalletFormState) {
         _uiState.update { state ->
             val form = state.walletForm ?: return@update state
@@ -1098,7 +980,7 @@ class ProfilesViewModel @Inject constructor(
             } else {
                 null
             },
-            senderError = when {
+            generalError = when {
                 ProfileGroupValidationError.DUPLICATE_SENDER in result.errors ->
                     "Each sender ID can appear only once."
 
@@ -1116,9 +998,6 @@ class ProfilesViewModel @Inject constructor(
                 ProfileGroupValidationError.CASH_SENDERS_NOT_ALLOWED in result.errors ->
                     "Cash cannot have sender IDs."
 
-                else -> null
-            },
-            generalError = when {
                 ProfileGroupValidationError.TYPE_INVALID in result.errors ->
                     "Choose a profile type."
 
@@ -1128,9 +1007,7 @@ class ProfilesViewModel @Inject constructor(
                 else -> null
             },
         )
-        val fieldError = mapped.nameError != null ||
-            mapped.senderError != null ||
-            mapped.generalError != null
+        val fieldError = mapped.nameError != null || mapped.generalError != null
         return if (fieldError) mapped else mapped.copy(generalError = "Could not save the profile.")
     }
 

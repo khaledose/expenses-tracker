@@ -223,10 +223,11 @@ Full-screen page, not a dialog. Order:
 
 1. Profile name (required).
 2. Type (Cash locked; otherwise Bank / Mobile wallet / Other).
-3. Sender ID — a single value with:
-   - one text field + "Add",
-   - "Choose from inbox" opening the single-select sender picker,
-   - "Remove" when set,
+3. Sender ID:
+   - one assigned value with "Remove" when set, or a read-only row: label
+     "Sender ID", value "No sender ID", supporting "Choose from inbox to add one.",
+   - "Choose from inbox" is the only add path, opening the single-select sender
+     picker,
    - uniqueness errors inline.
 4. Delete profile: hidden for Cash; blocked with an explanation while wallets
    exist.
@@ -241,8 +242,9 @@ Full-screen page. Order:
 1. Wallet name.
 2. Type (filtered by the parent profile; locked to Cash for a Cash group).
 3. Last 4 digits (hidden for Cash).
-4. Sender ID override (hidden for Cash): one value, manual entry + single-select
-   inbox picker, uniqueness inline.
+4. Sender ID override (hidden for Cash): one assigned value with "Remove" or a
+   read-only "No override" row, "Choose from inbox" as the only add path
+   (single-select inbox picker), uniqueness inline.
 5. Credit billing (credit type only):
    - "Cycle start day" - numeric, 1–31, supporting "Short months use their last day."
    - "Cycle length (days)" - numeric, 1–60.

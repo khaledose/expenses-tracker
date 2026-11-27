@@ -1,13 +1,10 @@
 package com.expensetracker.ui.profiles
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -28,8 +24,8 @@ import com.expensetracker.ui.components.SectionHeader
 
 /**
  * Full-screen profile editor. Order: name, type (locked for Cash), the single
- * sender ID, delete, and a sticky save. Cash hides the sender and delete
- * sections entirely.
+ * sender ID, delete, and a sticky save. The sender is chosen only from the SMS
+ * inbox; Cash hides the sender and delete sections entirely.
  */
 @Composable
 internal fun ProfileEditorPage(
@@ -117,7 +113,8 @@ internal fun ProfileEditorPage(
                 supporting = ProfilesText.SENDER_SUPPORT,
             )
 
-            form.sender?.let { sender ->
+            val sender = form.sender
+            if (sender != null) {
                 SenderValueRow(
                     sender = sender,
                     enabled = !saving,
@@ -125,44 +122,12 @@ internal fun ProfileEditorPage(
                     rowTag = "profile_editor_sender_row",
                     removeTag = "profile_editor_remove_sender",
                 )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = form.senderInput,
-                    onValueChange = actions.onProfileSenderInput,
-                    label = { Text(ProfilesText.SENDER_INPUT_LABEL) },
-                    singleLine = true,
-                    isError = form.senderError != null,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters,
-                        imeAction = ImeAction.Done,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("profile_editor_sender_input"),
-                )
-                OutlinedButton(
-                    onClick = actions.onAddProfileSender,
-                    enabled = !saving,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("profile_editor_add_sender"),
-                ) {
-                    Text(ProfilesText.ADD_SENDER)
-                }
-            }
-
-            form.senderError?.let { error ->
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("profile_editor_sender_error"),
+            } else {
+                ProfileValueRow(
+                    label = ProfilesText.SENDER_ID_LABEL,
+                    value = ProfilesText.NO_SENDER,
+                    supporting = ProfilesText.PICK_FROM_INBOX_SUPPORT,
+                    modifier = Modifier.testTag("profile_editor_sender_empty"),
                 )
             }
 

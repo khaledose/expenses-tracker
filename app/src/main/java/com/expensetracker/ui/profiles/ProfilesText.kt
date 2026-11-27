@@ -50,13 +50,12 @@ object ProfilesText {
     const val CYCLE_START_REQUIRED: String = "Enter a cycle start day from 1 to 31."
     const val CYCLE_LENGTH_REQUIRED: String = "Enter a cycle length from 1 to 60 days."
     const val NOT_SET: String = "Not set"
-    const val SENDER_INPUT_LABEL: String = "Add a sender ID"
-    const val ADD_SENDER: String = "Add"
+    const val NO_OVERRIDE: String = "No override"
     const val CHOOSE_FROM_INBOX: String = "Choose from inbox"
+    const val PICK_FROM_INBOX_SUPPORT: String = "Choose from inbox to add one."
     const val OVERRIDE_SECTION: String = "Sender override"
     const val OVERRIDE_SUPPORT: String =
         "Optional. This wallet's sender wins over the profile's sender ID."
-    const val OVERRIDE_INPUT_LABEL: String = "Add an override sender"
     const val REMOVE: String = "Remove"
     const val SAVE: String = "Save changes"
     const val SAVING: String = "Saving…"
@@ -86,12 +85,12 @@ object ProfilesText {
         "Sender IDs and dates from your SMS inbox. Message text is not read."
     const val PICKER_SEARCH_LABEL: String = "Search senders"
     const val PICKER_EMPTY: String = "No messages in this inbox yet."
-    const val PICKER_EMPTY_SUPPORT: String = "Type the sender ID instead."
+    const val PICKER_EMPTY_SUPPORT: String = "Sender IDs come from your SMS inbox."
     const val PICKER_NO_MATCHES: String = "No senders match this search."
     const val PICKER_PERMISSION_DENIED: String =
-        "Inbox access wasn't granted. Allow it in app settings, or type the sender ID instead."
+        "Allow inbox access to choose a sender."
     const val PICKER_ERROR: String =
-        "Couldn't read the SMS inbox. Type the sender ID instead."
+        "Try again, or allow inbox access in app settings."
     const val PICKER_PERMISSION_TITLE: String = "Allow inbox access?"
     const val PICKER_PERMISSION_DENIED_TITLE: String = "Inbox access needed"
     const val PICKER_PERMISSION_MESSAGE: String =

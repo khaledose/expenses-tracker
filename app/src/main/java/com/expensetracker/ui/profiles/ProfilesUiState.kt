@@ -162,13 +162,11 @@ data class ProfileGroupFormState(
     val type: ProfileGroupType = ProfileGroupType.BANK,
     val name: String = "",
     val senders: List<String> = emptyList(),
-    val senderInput: String = "",
     val isCash: Boolean = false,
     val walletCount: Int = 0,
     val autoCreated: Boolean = false,
     val needsSetup: Boolean = false,
     val nameError: String? = null,
-    val senderError: String? = null,
     val generalError: String? = null,
 ) {
     val isEditing: Boolean get() = groupId != null
@@ -180,7 +178,6 @@ data class ProfileGroupFormState(
 
     fun withErrorsCleared(): ProfileGroupFormState = copy(
         nameError = null,
-        senderError = null,
         generalError = null,
     )
 }
@@ -195,7 +192,6 @@ data class WalletFormState(
     val name: String = "",
     val last4: String = "",
     val overrideSender: String? = null,
-    val overrideInput: String = "",
     val billingStartDay: String = "",
     val billingCycleDays: String = "",
     val nameError: String? = null,

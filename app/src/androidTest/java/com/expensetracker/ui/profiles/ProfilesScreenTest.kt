@@ -338,23 +338,6 @@ class ProfilesScreenTest {
                         },
                         onProfileName = { value -> editGroupForm { it.copy(name = value) } },
                         onProfileType = { value -> editGroupForm { it.copy(type = value) } },
-                        onProfileSenderInput = { value ->
-                            editGroupForm { it.copy(senderInput = value, senderError = null) }
-                        },
-                        onAddProfileSender = {
-                            editGroupForm { form ->
-                                val raw = form.senderInput.trim()
-                                if (raw.isEmpty()) {
-                                    form.copy(senderError = "Enter a sender ID.")
-                                } else {
-                                    form.copy(
-                                        senders = listOf(raw),
-                                        senderInput = "",
-                                        senderError = null,
-                                    )
-                                }
-                            }
-                        },
                         onRemoveProfileSender = {
                             editGroupForm { it.copy(senders = emptyList()) }
                         },
@@ -431,26 +414,8 @@ class ProfilesScreenTest {
                         onWalletName = { value -> editWalletForm { it.copy(name = value) } },
                         onWalletType = { value -> editWalletForm { it.copy(type = value) } },
                         onWalletLast4 = { value -> editWalletForm { it.copy(last4 = value) } },
-                        onOverrideInput = { value ->
-                            editWalletForm { it.copy(overrideInput = value) }
-                        },
-                        onApplyOverride = {
-                            editWalletForm { form ->
-                                if (form.overrideInput.isBlank()) {
-                                    form.copy(overrideError = "Enter a sender ID.")
-                                } else {
-                                    form.copy(
-                                        overrideSender = form.overrideInput.trim(),
-                                        overrideInput = "",
-                                        overrideError = null,
-                                    )
-                                }
-                            }
-                        },
                         onClearOverride = {
-                            editWalletForm {
-                                it.copy(overrideSender = null, overrideInput = "")
-                            }
+                            editWalletForm { it.copy(overrideSender = null) }
                         },
                         onBillingStartDay = { value ->
                             editWalletForm {
@@ -601,7 +566,6 @@ class ProfilesScreenTest {
                                 wallet != null -> holder.value = holder.value.copy(
                                     walletForm = wallet.copy(
                                         overrideSender = chosen.address,
-                                        overrideInput = "",
                                     ),
                                     senderPicker = null,
                                 )
@@ -609,7 +573,6 @@ class ProfilesScreenTest {
                                 group != null -> holder.value = holder.value.copy(
                                     groupForm = group.copy(
                                         senders = listOf(chosen.address),
-                                        senderInput = "",
                                     ),
                                     senderPicker = null,
                                 )
@@ -760,7 +723,9 @@ class ProfilesScreenTest {
             composeRule.onNodeWithTag("screen_wallet_editor").assertIsDisplayed()
             composeRule.onNodeWithTag("wallet_editor_cash_type").assertIsDisplayed()
             composeRule.onNodeWithTag("wallet_editor_last4").assertDoesNotExist()
-            composeRule.onNodeWithTag("wallet_editor_override_input").assertDoesNotExist()
+            composeRule.onNodeWithTag("wallet_editor_override_row").assertDoesNotExist()
+            composeRule.onNodeWithTag("wallet_editor_override_empty").assertDoesNotExist()
+            composeRule.onNodeWithTag("wallet_editor_pick_sender").assertDoesNotExist()
             composeRule.onNodeWithTag("wallet_editor_name")
                 .performTextReplacement("Cash wallet ${index + 1}")
             composeRule.onNodeWithTag("wallet_editor_save").performClick()
@@ -772,22 +737,28 @@ class ProfilesScreenTest {
     }
 
     @Test
-    fun profileEditorAddsReplacesAndRemovesTheSingleSender() {
+    fun profileEditorReplacesAndRemovesTheSingleSenderUsingOnlyTheInbox() {
         setContent(state())
         composeRule.onNodeWithTag("profile_group_row_${cibGroup.id}").performClick()
         composeRule.onNodeWithTag("profile_edit").performClick()
 
         composeRule.onNodeWithTag("screen_profile_editor").assertIsDisplayed()
         composeRule.onNodeWithText("CIB").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_sender_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_add_sender").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_pick_sender").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("profile_editor_sender_input")
-            .performTextReplacement("CIBANK")
-        composeRule.onNodeWithTag("profile_editor_add_sender").performClick()
+        composeRule.onNodeWithTag("profile_editor_pick_sender").performClick()
+        composeRule.onNodeWithTag("sender_picker_row_CIBANK").performClick()
+        composeRule.onNodeWithTag("sender_picker_add").performClick()
         composeRule.onNodeWithText("CIBANK").assertIsDisplayed()
         composeRule.onNodeWithText("CIB").assertDoesNotExist()
 
         composeRule.onNodeWithTag("profile_editor_remove_sender").performClick()
         composeRule.onNodeWithTag("profile_editor_sender_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_sender_empty").assertIsDisplayed()
+        composeRule.onNodeWithText("No sender ID").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose from inbox to add one.").assertIsDisplayed()
     }
 
     @Test
@@ -804,6 +775,9 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("sender_picker_row_CIBANK").performClick()
         composeRule.onNodeWithTag("sender_picker_add").performClick()
         composeRule.onNodeWithText("CIBANK").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_sender_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_sender_empty").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_pick_sender").assertIsDisplayed()
     }
 
     @Test
@@ -815,7 +789,9 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("screen_profile_editor").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_editor_cash_type").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_editor_type").assertDoesNotExist()
-        composeRule.onNodeWithTag("profile_editor_sender_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_sender_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_sender_empty").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_editor_pick_sender").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_editor_delete").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_editor_delete_blocked").assertDoesNotExist()
     }
@@ -855,6 +831,9 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("profile_add").performClick()
 
         composeRule.onNodeWithTag("screen_profile_editor").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_sender_empty").assertIsDisplayed()
+        composeRule.onNodeWithText("No sender ID").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_editor_pick_sender").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_editor_name").performTextReplacement("New bank")
         composeRule.onNodeWithTag("profile_editor_save").performClick()
         composeRule.onNodeWithTag("screen_profile_detail").assertIsDisplayed()
@@ -905,8 +884,50 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("wallet_editor_override_row").performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("VODA-VIP").assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_editor_override_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_editor_add_override").assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_editor_pick_sender").performScrollTo()
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("wallet_editor_remove_override").performClick()
         composeRule.onNodeWithTag("wallet_editor_override_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_editor_override_empty").performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("No override").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose from inbox to add one.").assertIsDisplayed()
+    }
+
+    @Test
+    fun walletEditorShowsAReadOnlyEmptyOverrideWhenNoneIsSet() {
+        setContent(state())
+        openGroupFromList(cibGroup.id)
+        openWalletFromDetail(manualCard.id)
+
+        composeRule.onNodeWithTag("wallet_editor_override_empty").performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("No override").assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_editor_override_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_editor_add_override").assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_editor_pick_sender").performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun walletEditorSetsTheOverrideFromTheInbox() {
+        setContent(state())
+        openGroupFromList(cibGroup.id)
+        openWalletFromDetail(manualCard.id)
+
+        composeRule.onNodeWithTag("wallet_editor_pick_sender").performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("sender_picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("sender_picker_row_VODA-VIP").performClick()
+        composeRule.onNodeWithTag("sender_picker_add").performClick()
+
+        composeRule.onNodeWithTag("wallet_editor_override_row").performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("VODA-VIP").assertIsDisplayed()
+        composeRule.onNodeWithTag("wallet_editor_override_empty").assertDoesNotExist()
+        composeRule.onNodeWithTag("wallet_editor_pick_sender").assertIsDisplayed()
     }
 
     @Test

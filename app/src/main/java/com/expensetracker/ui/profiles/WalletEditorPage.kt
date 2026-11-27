@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -139,44 +138,22 @@ internal fun WalletEditorPage(
                 supporting = ProfilesText.OVERRIDE_SUPPORT,
             )
 
-            form.overrideSender?.let { sender ->
+            val override = form.overrideSender
+            if (override != null) {
                 SenderValueRow(
-                    sender = sender,
+                    sender = override,
                     enabled = !saving,
                     onRemove = actions.onClearOverride,
                     rowTag = "wallet_editor_override_row",
                     removeTag = "wallet_editor_remove_override",
                 )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = form.overrideInput,
-                    onValueChange = actions.onOverrideInput,
-                    label = { Text(ProfilesText.OVERRIDE_INPUT_LABEL) },
-                    singleLine = true,
-                    isError = form.overrideError != null,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters,
-                        imeAction = ImeAction.Done,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("wallet_editor_override_input"),
+            } else {
+                ProfileValueRow(
+                    label = ProfilesText.OVERRIDE_SECTION,
+                    value = ProfilesText.NO_OVERRIDE,
+                    supporting = ProfilesText.PICK_FROM_INBOX_SUPPORT,
+                    modifier = Modifier.testTag("wallet_editor_override_empty"),
                 )
-                OutlinedButton(
-                    onClick = actions.onApplyOverride,
-                    enabled = !saving,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("wallet_editor_add_override"),
-                ) {
-                    Text(ProfilesText.ADD_SENDER)
-                }
             }
 
             form.overrideError?.let { error ->

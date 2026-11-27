@@ -774,3 +774,28 @@ ememberSaveable state inside AppShell: an index for
 - **Wallet is the visible word.** The shared `ProfileFilter`/`ProfilePicker`
   vocabulary is unchanged internally; only the filter copy and chip label say
   "Wallet", matching the transaction editor.
+
+## v7.1 T10 - Sender IDs only from the inbox
+
+- **The inbox picker is the only add path.** Both editors drop the manual text
+  field, the Add button, and the input error. A profile or wallet sender is set
+  by choosing one channel in the single-select inbox picker; the picker's "Add
+  senders" bar commits that selection and is not manual entry.
+- **The empty state is a read-only row.** No assigned sender shows label
+  "Sender ID" / "No sender ID" (or "Sender override" / "No override") with
+  "Choose from inbox to add one.", then the one "Choose from inbox" action.
+  Cash still hides the whole section.
+- **Dead form state and actions are removed.** `ProfileGroupFormState` loses
+  `senderInput`/`senderError`; `WalletFormState` loses `overrideInput`.
+  `setGroupSenderInput`, `addGroupSender`, `setOverrideInput`,
+  `applyOverrideInput`, and the two error setters are gone. Saves read only
+  `form.senders.firstOrNull()` / `form.overrideSender`, with no input fallback.
+- **Uniqueness is still enforced in two places.** The picker keeps owned
+  channels visible but non-selectable (already added, used as another override,
+  or owned by another profile), and the management services remain the final
+  save-time check. Profile sender rejection now surfaces as the editor's general
+  inline error, since the removed sender field no longer owns an error slot;
+  wallet override rejection stays inline beside the override section.
+- **Picker copy is inbox-only.** Empty, permission-denied, and scan-error copy
+  tells the user to use the inbox or allow access, not to type a sender ID. The
+  privacy wording still states that only sender IDs and dates are read.

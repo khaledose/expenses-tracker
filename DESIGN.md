@@ -464,8 +464,11 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   `Override · <sender>` line when present. Tapping a wallet opens its editor.
 - A non-Cash profile owns **at most one** global sender ID; uniqueness is
   enforced across every profile and wallet override. A wallet may hold at most
-  one sender override, chosen with single selection in the inbox picker; that
-  override wins over the profile's sender.
+  one sender override; that override wins over the profile's sender.
+- Sender IDs and wallet overrides are chosen **only from the inbox picker**.
+  There is no manual text entry or Add button. The editor shows the assigned
+  value with Remove, or one read-only "No sender ID" / "No override" row with
+  "Choose from inbox to add one.", followed by one "Choose from inbox" action.
 - Cash is seeded as a profile with **no wallets**. It can be empty, can hold
   multiple Cash wallets, and any Cash wallet can be deleted to Unassigned. The
   Cash profile itself cannot be deleted and stays sender-less.

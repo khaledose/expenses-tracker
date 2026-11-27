@@ -252,15 +252,22 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun groupEditorCreatesAGroupWithOneSenderAndLandsOnDetail() = runTest {
+    fun groupEditorCreatesAGroupWithOneSenderChosenFromTheInboxAndLandsOnDetail() = runTest {
         val vm = createViewModel()
         advanceUntilIdle()
+        senderDirectory.result = loaded(channel("VODA", count = 2, millis = 3_000L))
 
         vm.openCreateGroup()
         vm.setGroupName("  Vodafone Cash  ")
         vm.setGroupType(ProfileGroupType.MOBILE_WALLET)
-        vm.setGroupSenderInput("voda")
-        vm.addGroupSender()
+        vm.openGroupSenderPicker()
+        advanceUntilIdle()
+        vm.toggleSenderChannel("VODA")
+        vm.addSelectedSenders()
+        assertEquals(
+            listOf("VODA"),
+            requireNotNull(vm.uiState.value.groupForm).senders,
+        )
         vm.saveGroup()
         advanceUntilIdle()
 
@@ -283,24 +290,32 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun addingASecondSenderReplacesTheFirstInsteadOfGrowingTheList() = runTest {
+    fun choosingAnotherSenderFromTheInboxReplacesTheFirstInsteadOfGrowingTheList() = runTest {
         val vm = createViewModel()
         advanceUntilIdle()
         val cib = requireNotNull(database.profileGroupDao().findActiveByBankId("CIB"))
+        senderDirectory.result = loaded(
+            channel("CIBANK", count = 1, millis = 3_000L),
+            channel("CIB-2", count = 1, millis = 2_000L),
+        )
 
         vm.openEditGroup(cib.id)
         assertEquals(listOf("CIB"), requireNotNull(vm.uiState.value.groupForm).senders)
 
-        vm.setGroupSenderInput("CIBANK")
-        vm.addGroupSender()
+        vm.openGroupSenderPicker()
+        advanceUntilIdle()
+        vm.toggleSenderChannel("CIBANK")
+        vm.addSelectedSenders()
         assertEquals(
             "A profile form never holds two senders",
             listOf("CIBANK"),
             requireNotNull(vm.uiState.value.groupForm).senders,
         )
 
-        vm.setGroupSenderInput("CIB-2")
-        vm.addGroupSender()
+        vm.openGroupSenderPicker()
+        advanceUntilIdle()
+        vm.toggleSenderChannel("CIB-2")
+        vm.addSelectedSenders()
         assertEquals(
             listOf("CIB-2"),
             requireNotNull(vm.uiState.value.groupForm).senders,
@@ -342,22 +357,27 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun groupEditorRejectsACrossOwnedSenderInline() = runTest {
+    fun groupSenderPickerRefusesChannelsOwnedByAnotherProfile() = runTest {
         val vm = createViewModel()
         advanceUntilIdle()
+        senderDirectory.result = loaded(
+            channel("CIB", count = 4, millis = 2_000L),
+            channel("FREE", count = 1, millis = 1_000L),
+        )
         vm.openCreateGroup()
         vm.setGroupName("Clash")
-        vm.setGroupSenderInput("CIB")
-        vm.addGroupSender()
+        vm.openGroupSenderPicker()
+        advanceUntilIdle()
 
-        val form = requireNotNull(vm.uiState.value.groupForm)
-        assertTrue(
-            form.senderError?.startsWith("This sender ID is already used by") == true,
-        )
-        assertTrue(
-            form.senderError?.contains("Commercial International Bank (CIB)") == true,
-        )
-        assertEquals(emptyList<String>(), form.senders)
+        val picker = requireNotNull(vm.uiState.value.senderPicker)
+        val cib = picker.channels.first { it.address == "CIB" }
+        assertEquals("Commercial International Bank (CIB)", cib.ownedByName)
+        assertFalse("Owned channels are not selectable", cib.selectable)
+
+        vm.toggleSenderChannel("CIB")
+        assertTrue(requireNotNull(vm.uiState.value.senderPicker).selected.isEmpty())
+        vm.addSelectedSenders()
+        assertTrue(requireNotNull(vm.uiState.value.groupForm).senders.isEmpty())
     }
 
     @Test
@@ -650,28 +670,46 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun walletOverrideRejectsGlobalSenderAndOtherWallets() = runTest {
+    fun walletSenderPickerRefusesGlobalSendersAndOtherWalletOverrides() = runTest {
         val vm = createViewModel()
         val groupId = createGroup()
         val first = createWallet(groupId, name = "First", overrideSender = "VODA-1")
         val second = createWallet(groupId, name = "Second", last4 = "9999")
         advanceUntilIdle()
+        senderDirectory.result = loaded(
+            channel("VODA", count = 4, millis = 3_000L),
+            channel("VODA-1", count = 2, millis = 2_000L),
+            channel("VODA-2", count = 1, millis = 1_000L),
+        )
 
         vm.openEditWallet(first.id)
-        vm.setOverrideInput("VODA")
-        vm.applyOverrideInput()
+        vm.openWalletSenderPicker()
+        advanceUntilIdle()
+        val firstPicker = requireNotNull(vm.uiState.value.senderPicker)
+        assertFalse(firstPicker.channels.first { it.address == "VODA" }.selectable)
+        assertTrue(firstPicker.channels.first { it.address == "VODA-1" }.alreadyAdded)
+        vm.toggleSenderChannel("VODA")
+        vm.toggleSenderChannel("VODA-1")
+        assertTrue(requireNotNull(vm.uiState.value.senderPicker).selected.isEmpty())
         assertEquals(
-            "This sender is already a profile sender ID.",
-            requireNotNull(vm.uiState.value.walletForm).overrideError,
+            "Rejected taps leave the current override alone",
+            "VODA-1",
+            requireNotNull(vm.uiState.value.walletForm).overrideSender,
         )
+        vm.closeSenderPicker()
 
         vm.openEditWallet(second.id)
-        vm.setOverrideInput("voda-1")
-        vm.applyOverrideInput()
+        vm.openWalletSenderPicker()
+        advanceUntilIdle()
+        val secondPicker = requireNotNull(vm.uiState.value.senderPicker)
         assertEquals(
-            "This sender is already used by First.",
-            requireNotNull(vm.uiState.value.walletForm).overrideError,
+            "First",
+            secondPicker.channels.first { it.address == "VODA-1" }.ownedByName,
         )
+        assertFalse(secondPicker.channels.first { it.address == "VODA-1" }.selectable)
+        vm.toggleSenderChannel("VODA-1")
+        vm.addSelectedSenders()
+        assertNull(requireNotNull(vm.uiState.value.walletForm).overrideSender)
     }
 
     @Test
