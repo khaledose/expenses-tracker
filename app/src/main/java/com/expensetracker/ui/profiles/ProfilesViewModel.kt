@@ -3,7 +3,6 @@ package com.expensetracker.ui.profiles
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.expensetracker.data.local.SeedData
-import com.expensetracker.data.local.TransactionDao
 import com.expensetracker.data.repository.BankRepository
 import com.expensetracker.data.repository.ProfileDraft
 import com.expensetracker.data.repository.ProfileGroupDeleteResult
@@ -49,8 +48,8 @@ import kotlinx.coroutines.withContext
 /**
  * Two-level Profiles list and editors.
  *
- * The list observes profile groups, wallets, sender IDs, wallet overrides, and
- * the Unassigned transaction count. Saves go through
+ * The list observes profile groups, wallets, sender IDs, and wallet overrides.
+ * Saves go through
  * [ProfileGroupManagementService] / [ProfileManagementService] so type rules,
  * sender uniqueness, setup flags, and delete/merge re-queueing cannot be
  * bypassed by the UI.
@@ -63,7 +62,6 @@ class ProfilesViewModel @Inject constructor(
     private val overrideRepository: ProfileSenderOverrideRepository,
     private val profileService: ProfileManagementService,
     private val groupService: ProfileGroupManagementService,
-    private val transactionDao: TransactionDao,
     private val usageStore: ProfileUsageStore,
     private val senderDirectory: SmsSenderDirectory,
     private val readPermissionChecker: ReadSmsPermissionChecker,
@@ -75,7 +73,6 @@ class ProfilesViewModel @Inject constructor(
         val profiles: List<Profile>,
         val senders: List<BankSender>,
         val overrides: List<ProfileSenderOverride>,
-        val unassignedCount: Int,
         val usage: Map<String, Int> = emptyMap(),
     )
 
@@ -97,9 +94,8 @@ class ProfilesViewModel @Inject constructor(
                     profileRepository.observeProfiles(),
                     bankRepository.observeSenders(),
                     overrideRepository.observeAll(),
-                    transactionDao.observeUnassignedProfileCount(),
-                ) { groups, profiles, senders, overrides, unassigned ->
-                    Snapshot(groups, profiles, senders, overrides, unassigned)
+                ) { groups, profiles, senders, overrides ->
+                    Snapshot(groups, profiles, senders, overrides)
                 },
                 usageStore.observeUsage(),
             ) { snapshot, usage ->
@@ -120,7 +116,6 @@ class ProfilesViewModel @Inject constructor(
                             profiles = snapshot.profiles,
                             senders = snapshot.senders,
                             overrides = snapshot.overrides,
-                            unassignedCount = snapshot.unassignedCount,
                             groups = ProfileGroups.build(
                                 groups = snapshot.groups,
                                 profiles = snapshot.profiles,

@@ -287,7 +287,6 @@ class ProfilesScreenshotTest {
             profiles = profiles,
             overrides = overrides,
             senders = senders,
-            unassignedCount = 4,
         )
 
         return when (scene) {

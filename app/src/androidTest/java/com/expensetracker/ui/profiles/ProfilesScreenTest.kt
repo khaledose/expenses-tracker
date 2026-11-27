@@ -180,7 +180,6 @@ class ProfilesScreenTest {
         groups: List<ProfileGroup> = listOf(cashGroup, cibGroup, hsbcGroup, mobileGroup, otherGroup),
         profiles: List<Profile> = listOf(autoCard, manualCard, hsbcCard, mobileWallet),
         usage: Map<String, Int> = mapOf(autoCard.id to 2),
-        unassignedCount: Int = 3,
         route: ProfilesRoute = ProfilesRoute.List,
         groupForm: ProfileGroupFormState? = null,
         walletForm: WalletFormState? = null,
@@ -200,7 +199,6 @@ class ProfilesScreenTest {
         profiles = profiles,
         overrides = overrides,
         senders = senders,
-        unassignedCount = unassignedCount,
         groupForm = groupForm,
         walletForm = walletForm,
         senderPicker = senderPicker,
@@ -644,9 +642,12 @@ class ProfilesScreenTest {
         composeRule.onNodeWithTag("wallet_row_${autoCard.id}").assertDoesNotExist()
         composeRule.onNodeWithTag("wallet_row_${mobileWallet.id}").assertDoesNotExist()
 
+        // The list ends at the last profile; Unassigned is not a Profiles row.
         composeRule.onNodeWithTag("profiles_list")
-            .performScrollToNode(hasTestTag("profile_unassigned"))
-        composeRule.onNodeWithText("3 transactions without a profile").assertIsDisplayed()
+            .performScrollToNode(hasTestTag("profile_group_row_${otherGroup.id}"))
+        composeRule.onNodeWithTag("profile_group_row_${otherGroup.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_unassigned").assertDoesNotExist()
+        composeRule.onNodeWithText("3 transactions without a profile").assertDoesNotExist()
     }
 
     @Test

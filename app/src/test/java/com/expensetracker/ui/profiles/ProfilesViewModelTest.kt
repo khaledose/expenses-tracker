@@ -128,7 +128,6 @@ class ProfilesViewModelTest {
             overrideRepository = overrides,
             profileService = profileService,
             groupService = groupService,
-            transactionDao = database.transactionDao(),
             usageStore = usageStore,
             senderDirectory = senderDirectory,
             readPermissionChecker = readPermissionChecker,
@@ -192,7 +191,6 @@ class ProfilesViewModelTest {
             senders = listOf("BROKER"),
         )
         createWallet(otherGroup, type = ProfileType.UNSPECIFIED, name = "Brokerage", last4 = null)
-        database.transactionDao().insert(testTransaction(profileId = null))
 
         advanceUntilIdle()
         val state = vm.uiState.first { !it.loading }
@@ -219,7 +217,6 @@ class ProfilesViewModelTest {
         assertEquals(wallet.id, mobile.wallets.single().profile.id)
         assertEquals("VODA-VIP", mobile.wallets.single().overrideSender)
         assertEquals("Wallet · •••• 7788", mobile.wallets.single().detail)
-        assertEquals(1, state.unassignedCount)
     }
 
     @Test
@@ -617,7 +614,6 @@ class ProfilesViewModelTest {
         database.transactionDao().insert(testTransaction(profileId = wallet.id))
         database.transactionDao().insert(testTransaction(profileId = wallet.id))
         database.transactionDao().insert(testTransaction(profileId = other.id))
-        database.transactionDao().insert(testTransaction(profileId = null))
         advanceUntilIdle()
 
         val rows = vm.uiState.first { !it.loading }.groups
@@ -625,7 +621,6 @@ class ProfilesViewModelTest {
         assertEquals(2, rows.first { it.profile.id == wallet.id }.transactionCount)
         assertEquals(1, rows.first { it.profile.id == other.id }.transactionCount)
         assertEquals("2 transactions", rows.first { it.profile.id == wallet.id }.transactionCountLabel)
-        assertEquals(1, vm.uiState.value.unassignedCount)
     }
 
     @Test

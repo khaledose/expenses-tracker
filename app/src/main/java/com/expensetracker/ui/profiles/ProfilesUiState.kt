@@ -286,7 +286,6 @@ data class ProfilesUiState(
     val profiles: List<Profile> = emptyList(),
     val overrides: List<ProfileSenderOverride> = emptyList(),
     val senders: List<BankSender> = emptyList(),
-    val unassignedCount: Int = 0,
     val groupForm: ProfileGroupFormState? = null,
     val walletForm: WalletFormState? = null,
     val senderPicker: SenderPickerState? = null,

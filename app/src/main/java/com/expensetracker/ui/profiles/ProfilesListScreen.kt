@@ -34,7 +34,7 @@ import com.expensetracker.ui.components.EmptyState
 
 /**
  * Profiles list: one flat row per profile group. Wallets live on the detail
- * surface, never here. Unassigned stays a summary row at the bottom.
+ * surface, never here. Unassigned is not a profile, so it has no row here.
  */
 @Composable
 internal fun ProfilesListScreen(
@@ -126,15 +126,6 @@ private fun ProfilesList(
                 )
             }
         }
-
-        item(key = "unassigned") {
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-            UnassignedRow(count = state.unassignedCount)
-        }
     }
 }
 
@@ -195,31 +186,5 @@ private fun ProfileGroupRow(
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun UnassignedRow(count: Int) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("profile_unassigned")
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = ProfilesText.UNASSIGNED,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = ProfilesText.unassignedSummary(count),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }

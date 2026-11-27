@@ -252,10 +252,6 @@ interface TransactionDao {
     @Query("SELECT id FROM transactions WHERE categoryId = :categoryId")
     suspend fun idsForCategory(categoryId: String): List<String>
 
-    /** Rows with no profile, shown as the Unassigned summary on Profiles. */
-    @Query("SELECT COUNT(*) FROM transactions WHERE profileId IS NULL")
-    fun observeUnassignedProfileCount(): Flow<Int>
-
     /**
      * Category removal: re-parent every transaction in one statement. The
      * parser `category` enum column is deliberately untouched; it remains the

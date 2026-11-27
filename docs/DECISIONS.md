@@ -649,3 +649,16 @@ ememberSaveable state inside AppShell: an index for
   never shown here." line; the guarantee is unchanged, the copy is shorter.
 - **The loading state stays in place.** `LinearProgressIndicator` remains above
   the rows, so the counters do not jump when counts arrive.
+
+## v7.1 T05 - Profiles list ends at the last profile
+
+- **Unassigned has no Profiles row.** The list shows profiles only and ends
+  after the last group with its existing 24 dp bottom padding. Unassigned remains
+  a transaction destination and a Transactions wallet-filter option, so deleting
+  a wallet still moves its rows to Unassigned.
+- **The summary row's data path was removed end to end.**
+  `ProfilesUiState.unassignedCount`, the ViewModel's snapshot field,
+  `TransactionDao.observeUnassignedProfileCount()`, and the unused
+  `ProfilesText` copy are gone; `ProfilesViewModel` no longer depends on
+  `TransactionDao`. Profile ordering, wallet counts, detail, and the add action
+  are unchanged.

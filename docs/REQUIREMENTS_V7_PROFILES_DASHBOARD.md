@@ -174,7 +174,8 @@ Plumbing changes:
 - Row: profile name; `Type · N wallets`; `Sender · CIB` or `No sender ID`
   (Cash omits the sender line); auto-created/needs-setup badges when present.
 - No wallet rows here.
-- Unassigned stays a summary row at the bottom, not a profile.
+- Unassigned is not a profile and has no row here; it remains a transaction
+  destination and a Transactions wallet filter.
 - Empty/loading/error states remain.
 
 ### 5.2 Profile detail (`screen_profile_detail`)
@@ -470,7 +471,7 @@ Owns:
 
 Deliver:
 
-- Profiles list = profiles only; Unassigned summary retained.
+- Profiles list = profiles only; Unassigned is not a row there.
 - Profile detail in the fixed order with full sender ID, wallets heading + `+`,
   wallet rows with full current billing dates and transaction counts.
 - Full-screen profile editor (single sender) and wallet editor (single

@@ -16,7 +16,6 @@ object ProfilesText {
     const val EDIT: String = "Edit"
     const val AUTO_CREATED: String = "Auto-created"
     const val NEEDS_SETUP: String = "Needs setup"
-    const val UNASSIGNED: String = "Unassigned"
     const val NO_PROFILES_TITLE: String = "No profiles yet"
     const val NO_PROFILES: String =
         "Create a profile to group the cards and wallets you use."
@@ -147,12 +146,6 @@ object ProfilesText {
     private val PICKER_ZONE: ZoneId = ZoneId.of("Africa/Cairo")
     private val PICKER_DATE: DateTimeFormatter =
         DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
-
-    fun unassignedSummary(count: Int): String = if (count == 1) {
-        "1 transaction without a profile"
-    } else {
-        "$count transactions without a profile"
-    }
 
     fun groupDeleteBlocked(count: Int): String = if (count == 1) {
         "This profile has 1 wallet. Delete or move it before deleting the profile."

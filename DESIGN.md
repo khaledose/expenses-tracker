@@ -416,8 +416,9 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   Cash, a bank, a mobile wallet, or Other. Each row shows the profile name,
   `Type · N wallets`, its one sender ID (or "No sender ID"; Cash omits the
   sender line), and auto-created/needs-setup badges. Tapping opens the profile
-  detail. One add action creates a profile. Unassigned is a summary row at the
-  bottom, not a profile.
+  detail. One add action creates a profile. Unassigned is not a profile and has
+  no row here; it remains a transaction destination and a Transactions wallet
+  filter.
 - Profile detail content order is fixed: profile name, type, sender ID, then
   the `Wallets · N` section with the only add action (`+`) on the right, then
   wallet rows. Wallet rows show name, type, masked last-4, the current credit
