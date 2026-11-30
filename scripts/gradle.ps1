@@ -6,9 +6,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$env:JAVA_HOME = "C:\Users\khaledose\AppData\Local\jdk17\jdk-17.0.21.1+2"
-$env:ANDROID_HOME = "C:\Users\khaledose\AppData\Local\Android\Sdk"
-$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$legacyJdk = "C:\Users\khaledose\AppData\Local\jdk17\jdk-17.0.21.1+2"
+$legacySdk = "C:\Users\khaledose\AppData\Local\Android\Sdk"
+if (Test-Path $legacyJdk) { $env:JAVA_HOME = $legacyJdk }
+if (Test-Path $legacySdk) {
+    $env:ANDROID_HOME = $legacySdk
+    $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+}
 
 $root = Split-Path -Parent $PSScriptRoot
 $localGradle = "C:\Users\khaledose\AppData\Local\gradle-8.14.3\bin\gradle.bat"
