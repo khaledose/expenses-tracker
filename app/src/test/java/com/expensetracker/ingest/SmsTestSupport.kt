@@ -5,6 +5,9 @@ import com.expensetracker.data.config.BankConfigLoader
 import com.expensetracker.data.config.BankConfigParser
 import com.expensetracker.data.config.BankConfigRepository
 import com.expensetracker.data.config.BankResolver
+import com.expensetracker.data.config.CategoryRulesJsonSource
+import com.expensetracker.data.config.CategoryRulesLoader
+import com.expensetracker.data.config.CategoryRulesProvider
 import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.repository.BankRepository
 import com.expensetracker.data.repository.ProfileSenderOverrideRepository
@@ -105,4 +108,20 @@ internal object SmsTestSupport {
         createdAt = receivedAt,
         updatedAt = receivedAt,
     )
+}
+
+/**
+ * Deterministic category rules for ingestion tests.
+ *
+ * Goes through the real JSON parser, so a malformed rule table still fails here,
+ * but uses a small table so assertions do not depend on the shipped asset.
+ */
+internal fun testCategoryRulesProvider(): CategoryRulesProvider {
+    val json = """
+        {"version":1,"rules":[
+          {"id":"test-groceries","category":"GROCERIES","keywords":["carrefour"]},
+          {"id":"test-dining","category":"DINING","keywords":["cafe"]}
+        ]}
+    """.trimIndent()
+    return CategoryRulesProvider(CategoryRulesLoader(CategoryRulesJsonSource { json }))
 }

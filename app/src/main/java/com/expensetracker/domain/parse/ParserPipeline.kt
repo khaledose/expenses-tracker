@@ -36,6 +36,7 @@ class ParserPipeline(
     private val promptBuilder: PromptBuilder = PromptBuilder(),
     private val responseParser: LlmResponseParser = LlmResponseParser(),
     private val validator: LlmFieldValidator = LlmFieldValidator(),
+    private val categoryRules: CategoryRules = CategoryRules.DEFAULT,
 ) {
 
     /**
@@ -72,7 +73,7 @@ class ParserPipeline(
 
     suspend fun parse(input: ParseInput, now: Instant = Instant.now()): ParserResult {
         val normalizedBody = SmsNormalizer.normalize(input.body)
-        val rules = rulesParser.parse(input, normalizedBody, now)
+        val rules = rulesParser.parse(input, normalizedBody, now, categoryRules)
 
         val parser = llmParser ?: return rulesOnly(rules)
         if (!shouldCallLlm(rules)) return rulesOnly(rules)

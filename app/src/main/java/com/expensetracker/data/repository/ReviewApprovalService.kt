@@ -96,6 +96,7 @@ class ReviewApprovalService @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val settingsRepository: SettingsRepository,
     private val syncScheduler: SyncScheduler,
+    private val merchantLearningService: MerchantLearningService,
 ) : ReviewApprovalGateway {
 
     override suspend fun approve(
@@ -146,6 +147,12 @@ class ReviewApprovalService @Inject constructor(
             )) {
                 is RawTransactionPersistResult.Inserted -> {
                     reviewDao.deleteById(reviewItemId)
+                    // The human just confirmed a category: remember it against the
+                    // merchant so the next SMS from the same merchant files itself.
+                    merchantLearningService.rememberFromTransaction(
+                        transactionId = persisted.transactionId.toString(),
+                        now = now,
+                    )
                     ReviewApprovalResult.Approved(persisted.transactionId)
                 }
 

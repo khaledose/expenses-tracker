@@ -25,6 +25,7 @@ import com.expensetracker.domain.model.TransactionEdit
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionSort
+import com.expensetracker.domain.parse.MerchantKey
 import com.expensetracker.domain.parse.SmsNormalizer
 import java.time.Instant
 import java.util.UUID
@@ -375,7 +376,10 @@ class TransactionRepository(
             ?: return MerchantResolution(null, null, null, categoryId)
         val normalizedName = SmsNormalizer.normalizeMerchant(merchantName)
 
-        merchantDao.findActiveByNormalizedName(normalizedName)?.let { existing ->
+        val merchantKey = MerchantKey.of(normalizedName)
+        val existing = merchantDao.findActiveByNormalizedName(normalizedName)
+            ?: merchantDao.findActiveByMerchantKey(merchantKey)
+        if (existing != null) {
             return MerchantResolution(
                 merchantName = merchantName,
                 normalizedName = normalizedName,
@@ -398,6 +402,7 @@ class TransactionRepository(
                 categoryId = seedCategoryId,
                 createdAt = now,
                 updatedAt = now,
+                merchantKey = merchantKey,
             ),
         )
         // A concurrent/conflicting insert resolves to the stored row. It is

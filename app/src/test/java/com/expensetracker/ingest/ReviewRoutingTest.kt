@@ -6,6 +6,7 @@ import com.expensetracker.data.local.SeedData
 import com.expensetracker.data.local.seededInMemoryDatabase
 import com.expensetracker.data.repository.BankRepository
 import com.expensetracker.data.repository.CategoryRepository
+import com.expensetracker.data.repository.MerchantLearningService
 import com.expensetracker.data.repository.ProfileRepository
 import com.expensetracker.data.repository.RawSmsInsertResult
 import com.expensetracker.data.repository.RejectedMessageRepository
@@ -106,6 +107,10 @@ class ReviewRoutingTest {
             categoryRepository = categories,
             settingsRepository = settings,
             syncScheduler = syncScheduler,
+            merchantLearningService = MerchantLearningService(
+                database.transactionDao(),
+                database.merchantDao(),
+            ),
         )
         queueStore = com.expensetracker.data.repository.RoomReviewQueueStore(
             reviews,
@@ -313,7 +318,7 @@ class ReviewRoutingTest {
     }
 
     @Test
-    fun approveKeepsTheUsersCategoryAndDoesNotRewriteTheMerchantMapping() = runBlocking {
+    fun approveKeepsTheUsersCategoryAndTeachesTheMerchantMapping() = runBlocking {
         settings.setConfidenceThreshold(0.99)
         val rawId = ingest("CIB", fixtureBody, fixtureReceivedAt)
         assertTrue(processor().process(rawId) is SmsProcessResult.QueuedForReview)
@@ -347,12 +352,13 @@ class ReviewRoutingTest {
 
         assertTrue(result is ReviewApprovalResult.Approved)
         val stored = requireNotNull(repository.findTransactionForRawSms(rawId))
-        // An explicit review category wins for the row; the mapping is stable.
+        // An explicit review category wins for the row, and approval teaches the
+        // merchant mapping so the next SMS from that merchant files itself.
         assertEquals(SeedData.categoryId(Category.DINING), stored.categoryId)
         assertEquals("merchant-corner", stored.merchantId)
         assertEquals("corner cafe", stored.merchant)
         val mapping = requireNotNull(database.merchantDao().findById("merchant-corner"))
-        assertEquals(SeedData.categoryId(Category.SHOPPING), mapping.categoryId)
+        assertEquals(SeedData.categoryId(Category.DINING), mapping.categoryId)
         assertEquals("Cafe", mapping.alias)
         assertEquals("Corner Cafe", mapping.name)
     }
@@ -483,6 +489,7 @@ class ReviewRoutingTest {
         senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
         settingsRepository = settings,
         llmParserProvider = { null },
+        categoryRulesProvider = testCategoryRulesProvider(),
         syncScheduler = syncScheduler,
         profileRepository = profiles,
         categoryRepository = categories,

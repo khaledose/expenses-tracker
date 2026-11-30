@@ -21,7 +21,7 @@ import androidx.room.TypeConverters
         ProfileSenderOverrideEntity::class,
         MerchantEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

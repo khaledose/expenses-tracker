@@ -93,6 +93,7 @@ class IngestionV2Test {
             senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
             settingsRepository = settings,
             llmParserProvider = { null },
+            categoryRulesProvider = testCategoryRulesProvider(),
             syncScheduler = object : SyncScheduler {
                 override suspend fun scheduleNow() = Unit
             },
@@ -134,7 +135,7 @@ class IngestionV2Test {
         assertEquals(bank.id, stored.bankId)
         assertEquals(TransactionOrigin.SMS, stored.origin)
         assertNotNull(stored.profileId)
-        assertEquals(SeedData.categoryId(Category.OTHER), stored.categoryId)
+        assertEquals(SeedData.categoryId(Category.DINING), stored.categoryId)
         assertNotNull(repository.findOutbox(stored.id))
         assertEquals(OutboxState.PENDING, repository.findOutbox(stored.id)!!.state)
 

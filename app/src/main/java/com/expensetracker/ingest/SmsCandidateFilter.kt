@@ -111,8 +111,9 @@ object SmsCandidateFilter {
 
     private val BALANCE_OR_LIMIT = Regex(
         """(?:\bavailable\s+(?:balance|limit)\b|\bbalance\s+is\b|""" +
-            """\b(?:current|card)\s+balance\b|OU,O�O�USO_\s+OU,U.O�OO-|""" +
-            """OU,U.O�OO-\s+OU,O�O�OO-|OU,O�O�O�Oc\s+OU,U.O�OO-)""",
+            """\b(?:current|card)\s+balance\b|""" +
+            """\bremaining\s+balance\b|الرصيد(?:\s+المتاح)?|""" +
+            """الحد\s+(?:المتاح|الأقصى|الائتماني))""",
     )
 
     private val MARKETING = Regex(

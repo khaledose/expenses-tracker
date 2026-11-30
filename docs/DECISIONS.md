@@ -159,7 +159,7 @@ Storage, HTTP, network, size, checksum, and IO failures are typed in `LocalModel
 response body is ever retained. A network/IO interruption keeps the `.part` for resume; a
 size or checksum failure deletes it so a corrupt artifact can never be promoted. The
 `.sha256` sidecar is written only after a successful atomic rename, and startup trusts the
-sidecar plus exact size instead of re-hashing 343 MB on every process start.
+sidecar plus exact size instead of re-hashing the whole artifact on every process start.
 
 ## Phase 4 — no Room schema change
 
@@ -826,3 +826,47 @@ ememberSaveable state inside AppShell: an index for
   by the scroll container in instrumentation. The test invokes each chip's
   `OnClick` semantics action so it verifies the removal callbacks rather than
   gesture dispatch.
+
+## v7.2 parsing - Category rules table, merchant learning, clause exclusions
+
+- **Category resolution is a data table, not code branches.**
+  `assets/category_rules.json` is an ordered list; the first matching rule wins,
+  so the document itself is the priority list (`noon food` must be declared
+  before `noon`). `CategoryResolver` keeps only the two channel facts in code
+  (InstaPay is always a transfer). The asset is parsed by `CategoryRulesParser`,
+  which is strict: an unknown category name, a duplicate rule id, or a rule with
+  no keywords fails validation.
+- **Keywords are word-guarded with `\p{L}\p{N}`, not `\b`.** Java's word
+  boundary is ASCII-only, so `\b` never fires at the edge of an Arabic word.
+  Arabic also attaches the article and its prepositions (ال، بال، كال، وال، لل)
+  to the word, so each rule compiles an optional leading prefix group.
+- **A broken asset must not stop ingestion.** `CategoryRulesProvider` caches the
+  compiled table and falls back to `CategoryRules.DEFAULT` if the asset cannot be
+  read or validated. The strict parser is asserted directly by tests instead.
+- **Merchant identity for learning is a key, not the whole string.**
+  `merchants.merchantKey` is the head of the merchant after dropping digits,
+  single letters, and branch/geography noise. `CARREFOUR MAADI` and
+  `CARREFOUR CITY CENTRE` therefore share a key. The column is nullable and is
+  **not** backfilled: a pre-v7 row keeps resolving by its unique
+  `normalizedName`, and backfilling with the old value would reintroduce the
+  branch noise the key exists to remove.
+- **Learning is written on review approval, not on every edit.** Approval is the
+  point where a human confirms a category, and it is a single-row action, so
+  `MerchantLearningService` updates the merchant afterwards. Bulk edits and
+  imports do not silently retrain the mapping.
+- **Fees and instalment counts are exclusions, not new fields.** The generic
+  parser skips an amount whose clause (before or after the number) names a fee or
+  an instalment count, exactly as it already skipped balance/limit clauses. A
+  false exclusion can only route a row to review; it never corrupts an amount.
+- **A declined authorisation is capped, not dropped.** Declined/failed/cancelled
+  wording keeps the draft so the user can see it, but confidence is pinned to
+  0.50, below the default 0.65 threshold, so it cannot post unreviewed.
+- **Three test contracts moved.**
+  `IngestionV2Test` now asserts `DINING` for `CAFE ROSTA` because ingestion loads
+  the shipped rules table. `GenericParsingTest` still asserts `OTHER` for the same
+  body because a bare `ParserPipeline()` falls back to `CategoryRules.DEFAULT`,
+  which holds only the structural and legacy rules. `ReviewRoutingTest`'s approval
+  case is inverted on purpose: the merchant mapping is now taught on approval
+  instead of staying frozen. The four locked CIB/HSBC fixtures are unchanged
+  (`FLASH` -> SHOPPING low confidence, `PAYPAL` -> OTHER low confidence,
+  `APPLE.COM/BILL` -> SUBSCRIPTIONS, InstaPay -> TRANSFER).

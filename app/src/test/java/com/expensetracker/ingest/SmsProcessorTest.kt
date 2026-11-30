@@ -221,6 +221,7 @@ class SmsProcessorTest {
         senderRouteResolver = SmsTestSupport.senderRouteResolver(database),
         settingsRepository = settings,
         llmParserProvider = provider,
+        categoryRulesProvider = testCategoryRulesProvider(),
         syncScheduler = syncScheduler,
         profileRepository = com.expensetracker.data.repository.ProfileRepository(
             database = database,

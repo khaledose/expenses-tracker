@@ -1117,3 +1117,24 @@ private fun profileName(bankId: String, last4: String?): String {
     val bankName = SeedData.bankName(bankId)
     return if (last4 == null) bankName else "$bankName $last4"
 }
+
+/**
+ * v6 -> v7: add `merchants.merchantKey`, the branch-tolerant identity used for
+ * category learning.
+ *
+ * The column stays nullable and is not backfilled. Rows created before v7 keep
+ * resolving by their unique `normalizedName`, so nothing changes for them; rows
+ * touched from v7 onward also store a key, and new spellings of the same
+ * merchant converge on it. Backfilling with the old `normalizedName` would be
+ * wrong because that value carries the branch noise the key exists to remove.
+ *
+ * There is no destructive fallback.
+ */
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `merchants` ADD COLUMN `merchantKey` TEXT")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_merchants_merchantKey` ON `merchants` (`merchantKey`)",
+        )
+    }
+}

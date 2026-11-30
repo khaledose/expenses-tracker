@@ -11,14 +11,27 @@ object InstrumentExtractor {
      * Generic last-4 forms used by banks without a locked template. Anchored on
      * a card/account keyword or "ending in" so an amount or reference is never
      * mistaken for an instrument.
+     *
+     * Mask characters cover the variants banks actually print: `*`, `#`, `x`,
+     * `•`, and `·`. Arabic wording covers "ends with", "last 4 digits", and the
+     * article-less form the SMS often uses.
      */
     private val GENERIC_LAST4 = listOf(
         Regex(
             """(?i)\b(?:card|account|a/c)\s*(?:no\.?|number)?\s*""" +
-                """(?:ending\s*(?:in|with)?\s*)?(?:[*#x]+)?(\d{4})\b""",
+                """(?:ending\s*(?:in|with)?\s*)?[*#x\u2022\u00B7]+\s*(\d{4})\b""",
         ),
-        Regex("""(?i)\bending\s+(?:in\s+)?(\d{4})\b"""),
-        Regex("""(?:بطاقة|حساب)\s*(?:رقم)?\s*(?:المنتهي(?:ة)?\s*(?:بـ|ب)?\s*)?[*#x]*(\d{4})\b"""),
+        Regex(
+            """(?i)\b(?:card|account|a/c)\s*(?:no\.?|number)?\s*""" +
+                """(?:ending\s*(?:in|with)?\s*)?(\d{4})\b""",
+        ),
+        Regex("""(?i)\bending\s+(?:in|with)\s+(\d{4})\b"""),
+        Regex(
+            """(?:بطاقة|حساب|كارت)\s*(?:رقم)?\s*""" +
+                """(?:المنتهي(?:ة)?\s*(?:بـ|ب)?\s*)?[*#x\u2022\u00B7]*\s*(\d{4})\b""",
+        ),
+        Regex("""المنتهي(?:ة)?\s*(?:بـ|ب)\s*#?\s*(\d{4})\b"""),
+        Regex("""آخر\s*(?:4|أربعة|اربعة)\s*(?:أرقام|ارقام|خانات)\s*[:#]?\s*(\d{4})\b"""),
     )
 
     fun last4(body: String): String? = LAST4.find(body)?.groupValues?.get(1)

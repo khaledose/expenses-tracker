@@ -2,6 +2,7 @@ package com.expensetracker.ingest
 
 import androidx.room.withTransaction
 import com.expensetracker.data.config.BankResolver
+import com.expensetracker.data.config.CategoryRulesProvider
 import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.local.RawSmsDao
 import com.expensetracker.data.repository.CategoryRepository
@@ -70,6 +71,7 @@ class DefaultSmsProcessor @Inject constructor(
     private val senderRouteResolver: SenderRouteResolver,
     private val settingsRepository: SettingsRepository,
     private val llmParserProvider: LlmParserProvider,
+    private val categoryRulesProvider: CategoryRulesProvider,
     private val syncScheduler: SyncScheduler,
     private val profileRepository: ProfileRepository,
     private val categoryRepository: CategoryRepository,
@@ -118,7 +120,10 @@ class DefaultSmsProcessor @Inject constructor(
 
         val settings: ParserSettings = settingsRepository.settings.first()
         val parser: LlmParser? = llmParserProvider.parserFor(settings)
-        val pipeline = ParserPipeline(parser)
+        val pipeline = ParserPipeline(
+            llmParser = parser,
+            categoryRules = categoryRulesProvider.rules(),
+        )
         val now = Instant.now()
 
         val parsed = pipeline.parse(

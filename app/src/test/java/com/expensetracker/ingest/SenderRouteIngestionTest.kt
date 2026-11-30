@@ -99,6 +99,7 @@ class SenderRouteIngestionTest {
             senderRouteResolver = routeResolver,
             settingsRepository = settings,
             llmParserProvider = { null },
+            categoryRulesProvider = testCategoryRulesProvider(),
             syncScheduler = object : SyncScheduler {
                 override suspend fun scheduleNow() = Unit
             },

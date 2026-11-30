@@ -2,7 +2,6 @@ package com.expensetracker.domain.parse
 
 import com.expensetracker.domain.model.Category
 import com.expensetracker.domain.model.Channel
-import java.util.Locale
 
 data class CategoryDecision(
     val category: Category,
@@ -10,61 +9,45 @@ data class CategoryDecision(
 )
 
 /**
- * Locked category map. InstaPay is always a transfer. Flash and PayPal have no
- * reliable category in the message, so they are marked low confidence and may
- * be enriched by the LLM.
+ * Thin adapter between the parser and the data-driven [CategoryRules] table.
+ *
+ * Two structural facts stay in code because they follow from the channel rather
+ * than from wording:
+ *
+ * - an InstaPay message is always a transfer;
+ * - a locked InstaPay template is always a transfer.
+ *
+ * Everything else is the ordered keyword table from `assets/category_rules.json`.
+ * Locked templates only consult merchant-scope rules so that unrelated body
+ * wording ("transfer") cannot re-file a card purchase.
  */
 object CategoryResolver {
 
-    private val CASH_WITHDRAWAL = Regex(
-        """(?i)(?:\batm\b|\bcash\s+withdraw(?:al)?\b|\bwithdrew\s+cash\b|""" +
-            """سحب\s+نقدي|ماكينة\s+صراف|صراف\s+آلي)""",
-    )
-    private val TRANSFER = Regex(
-        """(?i)(?:\binstapay\b|\btransfer(?:red)?\b|تحويل\s+لحظي|حوالة)""",
-    )
-
-    fun resolve(template: SmsTemplate, merchant: String?): CategoryDecision {
+    fun resolve(
+        template: SmsTemplate,
+        merchant: String?,
+        rules: CategoryRules = CategoryRules.DEFAULT,
+    ): CategoryDecision {
         if (template == SmsTemplate.INSTAPAY_TRANSFER_AR) {
             return CategoryDecision(Category.TRANSFER, lowConfidence = false)
         }
-        return byMerchant(merchant)
+        return rules.matchMerchant(merchant) ?: CategoryDecision(Category.OTHER, false)
     }
 
     /**
-     * Category for a sender/bank without a locked template. InstaPay and
-     * transfer wording map to TRANSFER, cash wording to CASH_WITHDRAWAL, then
-     * the shared merchant map applies. Anything else stays OTHER so the LLM may
-     * enrich it later.
+     * Category for a sender/bank without a locked template. Body-scope rules
+     * (cash withdrawal, transfer, salary) run before merchant rules, which is
+     * the order the hand-written checks used to run in.
      */
     fun resolveGeneric(
         merchant: String?,
         channel: Channel,
         body: String,
+        rules: CategoryRules = CategoryRules.DEFAULT,
     ): CategoryDecision {
         if (channel == Channel.INSTAPAY) {
             return CategoryDecision(Category.TRANSFER, lowConfidence = false)
         }
-        if (CASH_WITHDRAWAL.containsMatchIn(body)) {
-            return CategoryDecision(Category.CASH_WITHDRAWAL, lowConfidence = false)
-        }
-        if (TRANSFER.containsMatchIn(body)) {
-            return CategoryDecision(Category.TRANSFER, lowConfidence = false)
-        }
-        return byMerchant(merchant)
-    }
-
-    private fun byMerchant(merchant: String?): CategoryDecision {
-        val normalized = merchant?.uppercase(Locale.ROOT)
-        return when {
-            normalized == null -> CategoryDecision(Category.OTHER, lowConfidence = false)
-            normalized.contains("APPLE.COM/BILL") ->
-                CategoryDecision(Category.SUBSCRIPTIONS, lowConfidence = false)
-            normalized.startsWith("FLASH") ->
-                CategoryDecision(Category.SHOPPING, lowConfidence = true)
-            normalized.contains("PAYPAL") ->
-                CategoryDecision(Category.OTHER, lowConfidence = true)
-            else -> CategoryDecision(Category.OTHER, lowConfidence = false)
-        }
+        return rules.matchTransaction(merchant, body) ?: CategoryDecision(Category.OTHER, false)
     }
 }

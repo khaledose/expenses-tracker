@@ -17,10 +17,15 @@ class RulesParser(
     private val detector: TemplateDetector = TemplateDetector,
 ) {
 
-    fun parse(input: ParseInput, normalizedBody: String, now: Instant): RuleParseResult =
+    fun parse(
+        input: ParseInput,
+        normalizedBody: String,
+        now: Instant,
+        categoryRules: CategoryRules = CategoryRules.DEFAULT,
+    ): RuleParseResult =
         when (val detection = detector.detect(input.bank, normalizedBody)) {
             is TemplateDetection.Matched ->
-                parseTemplate(detection.template, input, normalizedBody, now)
+                parseTemplate(detection.template, input, normalizedBody, now, categoryRules)
 
             is TemplateDetection.NoMatch ->
                 if (input.bank.templates.contains(SmsTemplate.GENERIC_TEMPLATE_ID)) {
@@ -28,7 +33,7 @@ class RulesParser(
                     // generic rule parser owns this body. A locked pattern that
                     // physically matched is still parsed generically because the
                     // bank never opted into that template.
-                    GenericRuleParser.parse(input, normalizedBody, now)
+                    GenericRuleParser.parse(input, normalizedBody, now, categoryRules)
                 } else {
                     RuleParseResult(
                         template = null,
@@ -44,6 +49,7 @@ class RulesParser(
         input: ParseInput,
         body: String,
         now: Instant,
+        categoryRules: CategoryRules,
     ): RuleParseResult {
         val zone = input.bank.zoneId()
         val dateTime = DateTimeExtractor.extract(
@@ -63,7 +69,7 @@ class RulesParser(
             SmsTemplate.HSBC_CREDIT_CARD_USE_EN -> MerchantExtractor.hsbcCreditCard(body)
             SmsTemplate.INSTAPAY_TRANSFER_AR -> null
         }
-        val category = CategoryResolver.resolve(template, merchant)
+        val category = CategoryResolver.resolve(template, merchant, categoryRules)
         val last4 = InstrumentExtractor.last4(body)
         val reference = InstrumentExtractor.reference(body)
 

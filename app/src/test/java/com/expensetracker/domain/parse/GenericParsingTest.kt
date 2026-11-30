@@ -40,6 +40,9 @@ class GenericParsingTest {
         assertEquals("CAFE ROSTA", draft.merchantNormalized)
         assertEquals("1234", draft.instrumentLast4)
         assertEquals(Channel.CARD, draft.channel)
+        // This pipeline falls back to CategoryRules.DEFAULT (structural and
+        // legacy rules only); the shipped asset would file a cafe under DINING,
+        // which CategoryRulesAssetTest asserts separately.
         assertEquals(Category.OTHER, draft.category)
         assertEquals(ParseStatus.PARSED, draft.parseStatus)
         assertEquals(ParserMode.RULES, draft.parserMode)

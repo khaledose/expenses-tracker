@@ -29,6 +29,16 @@ interface MerchantDao {
     @Query("SELECT * FROM merchants WHERE normalizedName = :normalizedName AND deletedAt IS NULL LIMIT 1")
     suspend fun findActiveByNormalizedName(normalizedName: String): MerchantEntity?
 
+    /**
+     * Branch-tolerant lookup: a merchant key matches every spelling that shares
+     * the same head, so a correction on one branch applies to the others.
+     */
+    @Query(
+        "SELECT * FROM merchants WHERE merchantKey = :merchantKey AND deletedAt IS NULL " +
+            "ORDER BY updatedAt DESC LIMIT 1",
+    )
+    suspend fun findActiveByMerchantKey(merchantKey: String): MerchantEntity?
+
     @Query("SELECT * FROM merchants WHERE deletedAt IS NULL ORDER BY name ASC, id ASC")
     fun observeActive(): Flow<List<MerchantEntity>>
 
