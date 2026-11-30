@@ -2,9 +2,9 @@
 
 ## Artifact and paths
 
-- File: `Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm`
-- Size: `343,490,560`
-- SHA-256: `bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0`
+- File: `gemma-4-E4B-it.litertlm`
+- Size: `3,659,530,240`
+- SHA-256: `0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0`
 - Store under `filesDir/models/` (excluded from backup).
 - Download to `.part`, verify size + SHA-256, then atomically rename.
 - Keep a small `.sha256` sidecar only after successful verification; never trust a
@@ -18,7 +18,7 @@ Engine(
         modelPath = path,
         backend = Backend.CPU(), // try GPU and fall back to CPU
         cacheDir = cacheDir,
-        maxNumTokens = 4096,
+        maxNumTokens = 2048,
     )
 ).also { it.initialize() }
 
@@ -48,11 +48,11 @@ val text = reply.toString() // delegates to Contents.toString()
 ## Device gating
 
 - 64-bit device.
-- At least a nominal 4 GB RAM, preferably 6 GB. Android reports a 4 GB device as
-  roughly 3.7–3.9 GiB, so the gate uses 3.5 GiB and still rejects `isLowRamDevice`.
+- At least a nominal 6 GB RAM, preferably 8 GB. Android reports a 6 GB device as
+  roughly 5.7–5.9 GiB, so the gate uses 5.5 GiB and still rejects `isLowRamDevice`.
 - Catch `OutOfMemoryError` / native init failures and fall back to rules.
-- The model card reports roughly 1.5-2.1 GB peak RSS; the emulator should be given
-  at least 4 GB RAM for manual runtime validation.
+- The model card reports roughly 3.3 GB peak RSS on Android CPU; the emulator
+  needs at least 8 GB RAM for manual runtime validation.
 
 ## Router behavior
 

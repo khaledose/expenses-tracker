@@ -6,7 +6,7 @@ An Android background pipeline that:
 
 1. Receives SMS from allowlisted bank channels (`CIB`, `HSBC`).
 2. Parses transactions into a canonical local model.
-3. Uses an on-device LLM (Qwen3-0.6B via LiteRT-LM) or a user-configured OpenAI-compatible API, selected in the app.
+3. Uses an on-device LLM (Gemma 4 E4B via LiteRT-LM) or a user-configured OpenAI-compatible API, selected in the app.
 4. Stores transactions in an encrypted local Room database.
 5. Queues unsynced records and uploads them to a configurable sync API whenever connectivity is available.
 6. Shows a filtered, paginated transaction feed with live sync status, allows
@@ -160,7 +160,7 @@ interface LlmParser {
 
 Implementations:
 
-- `LocalLiteRtParser` — Qwen3-0.6B INT4 via LiteRT-LM.
+- `LocalLiteRtParser` — Gemma 4 E4B via LiteRT-LM.
 - `OpenAiCompatibleParser` — Chat Completions.
 
 `LlmRouter` snapshots active config, invokes the selected provider, validates output, and falls back to rules.
@@ -207,7 +207,7 @@ One repair retry, then rules fallback.
 
 ### Local model
 
-- Qwen3-0.6B INT4 `.litertlm`, ~328 MB.
+- Gemma 4 E4B `.litertlm`, ~3.66 GB.
 - Download separately; never bundle in APK.
 - Verify SHA-256 before use.
 - Engine singleton with single-thread executor.

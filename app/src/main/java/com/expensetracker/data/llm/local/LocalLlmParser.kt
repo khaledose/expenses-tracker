@@ -41,7 +41,7 @@ class LocalLlmParser @Inject constructor(
 
     companion object {
         const val PROVIDER: String = "litert"
-        const val MODEL_ID: String = "Qwen3-0.6B"
+        const val MODEL_ID: String = "gemma-4-E4B-it"
     }
 }
 

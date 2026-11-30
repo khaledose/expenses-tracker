@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
  * Optional on-device check of the real LiteRT-LM engine.
  *
  * The model is a large, separately downloaded artifact, so the test is skipped
- * when it is not installed. Phase 7 uses it after downloading Qwen3-0.6B via
+ * when it is not installed. Phase 7 uses it after downloading Gemma 4 E4B via
  * the setup screen to prove that native inference runs and returns text that
  * the shared response parser can turn into JSON. The input is a synthetic
  * message, never a stored user SMS, and nothing here writes the prompt or
@@ -54,11 +54,11 @@ class LocalLlmEngineInstrumentationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = DefaultLocalModelManager(
             modelsDir = File(context.filesDir, "models"),
-            artifact = LocalModelArtifacts.QWEN3_0_6B,
+            artifact = LocalModelArtifacts.GEMMA_4_E4B,
         )
         manager.refresh()
         assumeTrue(
-            "Qwen3-0.6B is not installed; run the setup-screen download first",
+            "Gemma 4 E4B is not installed; run the setup-screen download first",
             manager.modelFileIfReady() != null,
         )
 
@@ -106,7 +106,7 @@ class LocalLlmEngineInstrumentationTest {
             }
 
     private companion object {
-        const val TIMEOUT_MILLIS = 180_000L
+        const val TIMEOUT_MILLIS = 300_000L
 
         const val SYNTHETIC_BODY =
             "SYNTHETIC TEST MESSAGE - not a bank message. " +

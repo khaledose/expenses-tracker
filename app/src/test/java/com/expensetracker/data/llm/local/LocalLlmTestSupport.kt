@@ -52,7 +52,7 @@ internal class FakeDeviceCapabilityGate(
 }
 
 internal class FakeLocalModelManager(
-    override val artifact: LocalModelArtifact = LocalModelArtifacts.QWEN3_0_6B,
+    override val artifact: LocalModelArtifact = LocalModelArtifacts.GEMMA_4_E4B,
     ready: Boolean = true,
 ) : LocalModelManager {
 

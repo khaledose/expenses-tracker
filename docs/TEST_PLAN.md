@@ -19,7 +19,8 @@
 
 ## Prerequisites
 
-- Emulator `expenses_api34` running; increase RAM to 4 GB for local-model testing.
+- Emulator `expenses_api34` running with 8 GB RAM and ~8 GB free disk for
+  local-model testing.
 - `adb` at `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
 - Install the debug APK.
 - Grant SMS permissions (the second is optional and only needed for inbox
@@ -82,7 +83,7 @@ adb emu sms send CIB "Your credit card ending with#4017 was charged for EGP 87.2
 
 ## Local model path
 
-1. Use an AVD with >= 4 GB RAM or a physical device.
+1. Use an AVD with >= 8 GB RAM or a physical device.
 2. Download the model from settings; verify progress and checksum success.
 3. Send the CIB debit-card fixture; verify local inference returns a category.
 4. If the model fails to initialize, verify the app still stores the rules result

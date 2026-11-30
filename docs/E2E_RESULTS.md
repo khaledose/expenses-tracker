@@ -124,7 +124,11 @@ One initial **Test connection** attempt reported "Provider could not be reached"
 call succeed immediately. The failure was not reproducible and no code path or log
 evidence implicated the app; it is recorded as a harness/socket transient, not a defect.
 
-## Local model path
+## Local model path (historical)
+
+The evidence below was captured with the previous Qwen3-0.6B artifact. It is not
+evidence for the current Gemma 4 E4B artifact; re-run on a device with at least
+8 GB RAM and roughly 8 GB free disk before claiming local inference is validated.
 
 - Downloaded Qwen3-0.6B through the setup UI (keep-screen-open flow).
 - Final file: `343,490,560` bytes plus the `.sha256` sidecar in app-private
@@ -145,7 +149,7 @@ End-to-end with On-device selected:
 - The real engine is also covered by
   `LocalLlmEngineInstrumentationTest.realEngineReturnsExtractableJsonForSyntheticMessage`,
   which passed on the emulator with the downloaded model (0 skipped in the final
-  connected run).
+  connected run). That result applies to the historical Qwen3 artifact only.
 
 ## Duplicate, restart, offline
 
@@ -200,7 +204,8 @@ runs but completed in 30 s.
 - The working tree already contained an uncommitted change lowering the local-model RAM
   gate from 4 GiB to 3.5 GiB (`DeviceCapability.kt` and its test). It was kept because a
   nominal 4 GB emulator reports 3.8 GiB; without it the local path would be rejected as
-  unsupported. This validation did not author that change.
+  unsupported. This validation did not author that change. This note is superseded by the
+  Gemma 4 E4B swap: the gate is now 5.5 GiB (nominal 6 GB) with 8 GiB preferred.
 - Gradle's `connectedDebugAndroidTest` uninstalls the target app after the run. The
   app/model data used during validation was therefore removed by the gate, not by a
   manual `pm clear`. The APK was reinstalled and the model re-downloaded afterwards.

@@ -23,9 +23,9 @@ data class DeviceCapabilityAssessment(
 )
 
 /**
- * Device gate for local inference. The model card reports roughly 1.5–2.1 GB
- * peak RSS, so local parsing requires a 64-bit, non-low-RAM device with at
- * least 4 GB total RAM. 6 GB or more is preferred.
+ * Device gate for local inference. Gemma 4 E4B reports roughly 3.3 GB peak RSS
+ * on Android CPU, so local parsing requires a 64-bit, non-low-RAM device with
+ * at least 6 GB total RAM. 8 GB or more is preferred.
  */
 interface DeviceCapabilityGate {
     fun assess(): DeviceCapabilityAssessment
@@ -34,12 +34,12 @@ interface DeviceCapabilityGate {
 object DeviceCapabilityRules {
 
     /**
-     * Android reports less than the nominal RAM (a 4 GB phone typically
-     * reports ~3.7-3.9 GiB), so the gate uses 3.5 GiB to represent a nominal
-     * 4 GB device. Devices that still OOM fall back to rules.
+     * Android reports less than the nominal RAM (a 6 GB phone typically
+     * reports ~5.7-5.9 GiB), so the gate uses 5.5 GiB to represent a nominal
+     * 6 GB device. Devices that still OOM fall back to rules.
      */
-    const val MIN_TOTAL_RAM_BYTES: Long = 3_758_096_384L // 3.5 GiB
-    const val PREFERRED_TOTAL_RAM_BYTES: Long = 6L * 1024 * 1024 * 1024
+    const val MIN_TOTAL_RAM_BYTES: Long = 5_905_580_032L // 5.5 GiB
+    const val PREFERRED_TOTAL_RAM_BYTES: Long = 8L * 1024 * 1024 * 1024
 
     fun assess(
         is64Bit: Boolean,

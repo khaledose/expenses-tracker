@@ -80,7 +80,7 @@ class LlmRouterTest {
         val parser = requireNotNull(router(manager, generator).parserFor(localSettings()))
 
         assertEquals("litert", parser.descriptor.provider)
-        assertEquals("Qwen3-0.6B", parser.descriptor.model)
+        assertEquals("gemma-4-E4B-it", parser.descriptor.model)
         assertEquals(ParserMode.LOCAL_LLM, parser.descriptor.parserMode)
         assertEquals("""{"isTransaction":true}""", parser.parse(request).rawText)
         assertEquals(1, generator.calls)

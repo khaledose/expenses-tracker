@@ -5,7 +5,7 @@ import com.expensetracker.domain.model.ParserSettings
 /**
  * One downloadable local model artifact. Everything the downloader needs is
  * injectable so unit tests can point at a MockWebServer payload with their own
- * size and digest instead of the production 343 MB file.
+ * size and digest instead of the production 3.66 GB file.
  */
 data class LocalModelArtifact(
     val modelId: String,
@@ -35,14 +35,14 @@ data class LocalModelArtifact(
 /** The single locked production artifact from docs/MODEL.md. */
 object LocalModelArtifacts {
 
-    val QWEN3_0_6B: LocalModelArtifact = LocalModelArtifact(
+    val GEMMA_4_E4B: LocalModelArtifact = LocalModelArtifact(
         modelId = ParserSettings.DEFAULT_LOCAL_MODEL_ID,
-        fileName = "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
-        sizeBytes = 343_490_560L,
-        sha256 = "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0",
-        downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/" +
-            "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm?download=true",
+        fileName = "gemma-4-E4B-it.litertlm",
+        sizeBytes = 3_659_530_240L,
+        sha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
+        downloadUrl = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/" +
+            "resolve/main/gemma-4-E4B-it.litertlm?download=true",
     )
 
-    val DEFAULT: LocalModelArtifact get() = QWEN3_0_6B
+    val DEFAULT: LocalModelArtifact get() = GEMMA_4_E4B
 }

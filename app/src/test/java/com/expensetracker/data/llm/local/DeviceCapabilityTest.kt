@@ -8,14 +8,14 @@ import org.junit.Test
 
 class DeviceCapabilityTest {
 
-    private val fourGb = DeviceCapabilityRules.MIN_TOTAL_RAM_BYTES
-    private val sixGb = DeviceCapabilityRules.PREFERRED_TOTAL_RAM_BYTES
+    private val sixGb = DeviceCapabilityRules.MIN_TOTAL_RAM_BYTES
+    private val eightGb = DeviceCapabilityRules.PREFERRED_TOTAL_RAM_BYTES
 
     @Test
     fun a64BitDeviceAtTheMinimumIsSupportedButNotPreferred() {
         val assessment = DeviceCapabilityRules.assess(
             is64Bit = true,
-            totalRamBytes = fourGb,
+            totalRamBytes = sixGb,
             isLowRamDevice = false,
         )
 
@@ -26,8 +26,8 @@ class DeviceCapabilityTest {
     }
 
     @Test
-    fun sixGbIsPreferred() {
-        val assessment = DeviceCapabilityRules.assess(true, sixGb, false)
+    fun eightGbIsPreferred() {
+        val assessment = DeviceCapabilityRules.assess(true, eightGb, false)
 
         assertTrue(assessment.supported)
         assertTrue(assessment.isPreferredRam)
@@ -37,7 +37,7 @@ class DeviceCapabilityTest {
     fun a32BitDeviceIsRejectedEvenWithEnoughRam() {
         val assessment = DeviceCapabilityRules.assess(
             is64Bit = false,
-            totalRamBytes = sixGb,
+            totalRamBytes = eightGb,
             isLowRamDevice = false,
         )
 
@@ -49,7 +49,7 @@ class DeviceCapabilityTest {
     fun aLowRamDeviceIsRejected() {
         val assessment = DeviceCapabilityRules.assess(
             is64Bit = true,
-            totalRamBytes = sixGb,
+            totalRamBytes = eightGb,
             isLowRamDevice = true,
         )
 
@@ -58,10 +58,10 @@ class DeviceCapabilityTest {
     }
 
     @Test
-    fun aDeviceBelowTheNominalFourGbFloorIsRejected() {
+    fun aDeviceBelowTheNominalSixGbFloorIsRejected() {
         val assessment = DeviceCapabilityRules.assess(
             is64Bit = true,
-            totalRamBytes = fourGb - 1,
+            totalRamBytes = sixGb - 1,
             isLowRamDevice = false,
         )
 

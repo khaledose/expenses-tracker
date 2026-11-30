@@ -42,7 +42,7 @@ data class ParserSettings(
     val dailyCheckEnabled: Boolean = true,
 ) {
     companion object {
-        const val DEFAULT_LOCAL_MODEL_ID: String = "Qwen3-0.6B"
+        const val DEFAULT_LOCAL_MODEL_ID: String = "gemma-4-E4B-it"
         const val DEFAULT_REMOTE_BASE_URL: String = "https://api.openai.com/v1"
 
         const val DEFAULT_CONFIDENCE_THRESHOLD: Double = 0.65

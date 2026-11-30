@@ -21,7 +21,7 @@ class LocalLlmParserTest {
 
         assertEquals(responseJson, result.rawText)
         assertEquals("litert", parser.descriptor.provider)
-        assertEquals("Qwen3-0.6B", parser.descriptor.model)
+        assertEquals("gemma-4-E4B-it", parser.descriptor.model)
         assertEquals(ParserMode.LOCAL_LLM, parser.descriptor.parserMode)
         assertEquals(1, generator.calls)
         assertEquals(LocalExtractionSchema.JSON, generator.lastJsonSchema)

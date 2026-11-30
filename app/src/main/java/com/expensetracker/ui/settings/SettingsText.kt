@@ -118,7 +118,7 @@ object SettingsText {
         val reason = when (assessment.reason) {
             DeviceCapabilityReason.NOT_64_BIT -> "this device is not 64-bit"
             DeviceCapabilityReason.LOW_RAM_DEVICE -> "this is a low-RAM device"
-            DeviceCapabilityReason.INSUFFICIENT_RAM -> "at least 4 GB RAM is required"
+            DeviceCapabilityReason.INSUFFICIENT_RAM -> "at least 6 GB RAM is required"
             null -> "the capability check failed"
         }
         return "Local inference is unavailable because $reason. Rules fallback applies."

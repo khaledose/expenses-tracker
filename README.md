@@ -13,7 +13,7 @@ surfaces.
 - Ignores unknown senders, OTPs, balance-only alerts, and obvious marketing.
 - Parses the four locked CIB/HSBC templates with deterministic rules.
 - Optionally enriches with:
-  - **On-device Qwen3-0.6B INT4** through LiteRT-LM, or
+  - **On-device Gemma 4 E4B** through LiteRT-LM, or
   - an **OpenAI-compatible Chat Completions API** configured in the app.
 - Stores raw messages and parsed transactions in SQLCipher-encrypted Room.
 - Queues parsed transactions in an outbox and uploads them with WorkManager:
@@ -42,8 +42,8 @@ surfaces.
 ## Requirements
 
 - Android 8.0+ (`minSdk 26`), 64-bit.
-- Local inference: nominal 4 GB RAM or more (6 GB preferred).
-- For the local model: ~328 MB download plus runtime storage.
+- Local inference: nominal 6 GB RAM or more (8 GB preferred).
+- For the local model: ~3.66 GB download plus runtime storage.
 - A sync API implementing the contract in `docs/SYNC.md` if upload is desired.
 - An OpenAI-compatible endpoint if remote parsing is desired.
 

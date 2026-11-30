@@ -185,7 +185,7 @@ class LiteRtEngineGenerator(
 
     private companion object {
         const val THREAD_NAME: String = "litert-local-engine"
-        const val MAX_NUM_TOKENS: Int = 4096
+        const val MAX_NUM_TOKENS: Int = 2048
         const val MAX_OUTPUT_TOKENS: Int = 256
     }
 }

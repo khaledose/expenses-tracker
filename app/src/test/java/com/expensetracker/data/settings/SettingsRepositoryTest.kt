@@ -37,7 +37,7 @@ class SettingsRepositoryTest {
 
         assertEquals(ParserSettings.DEFAULT, settings)
         assertEquals(ParserType.LOCAL, settings.parserType)
-        assertEquals("Qwen3-0.6B", settings.localModelId)
+        assertEquals("gemma-4-E4B-it", settings.localModelId)
         assertEquals("https://api.openai.com/v1", settings.remoteBaseUrl)
         assertEquals("", settings.remoteModelId)
         assertEquals(StructuredOutputMode.AUTO, settings.structuredOutputMode)
@@ -104,7 +104,7 @@ class SettingsRepositoryTest {
         repository.setLocalModelId("custom-model")
         repository.setLocalModelId("")
 
-        assertEquals("Qwen3-0.6B", repository.settings.first().localModelId)
+        assertEquals("gemma-4-E4B-it", repository.settings.first().localModelId)
     }
 
     @Test

@@ -72,7 +72,7 @@ class SettingsTextTest {
     fun deviceCapabilityTextExplainsFallback() {
         val supported = DeviceCapabilityRules.assess(
             is64Bit = true,
-            totalRamBytes = 4L * 1024L * 1024L * 1024L,
+            totalRamBytes = 6L * 1024L * 1024L * 1024L,
             isLowRamDevice = false,
         )
         assertTrue(SettingsText.deviceCapabilityText(supported).contains("supported"))
@@ -89,7 +89,7 @@ class SettingsTextTest {
             totalRamBytes = 2L * 1024L * 1024L * 1024L,
             isLowRamDevice = false,
         )
-        assertTrue(SettingsText.deviceCapabilityText(lowRam).contains("at least 4 GB"))
+        assertTrue(SettingsText.deviceCapabilityText(lowRam).contains("at least 6 GB"))
 
         val not64 = DeviceCapabilityRules.assess(
             is64Bit = false,

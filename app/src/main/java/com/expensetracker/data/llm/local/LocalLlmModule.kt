@@ -21,7 +21,7 @@ object LocalLlmModule {
         engineRegistry: LocalEngineRegistry,
     ): LocalModelManager = DefaultLocalModelManager(
         modelsDir = File(context.filesDir, "models"),
-        artifact = LocalModelArtifacts.QWEN3_0_6B,
+        artifact = LocalModelArtifacts.GEMMA_4_E4B,
         httpClient = buildLocalModelHttpClient(),
         engineRegistry = engineRegistry,
     )

@@ -27,7 +27,7 @@ Expenses Tracker processes bank transaction messages locally on the device.
 
 ## Local parsing
 
-In On-device mode, message text never leaves the phone. The Qwen3-0.6B model is
+In On-device mode, message text never leaves the phone. The Gemma 4 E4B model is
 downloaded to app-private storage and runs locally.
 
 ## Remote parsing (opt-in)

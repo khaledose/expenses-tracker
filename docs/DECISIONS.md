@@ -870,3 +870,32 @@ ememberSaveable state inside AppShell: an index for
   instead of staying frozen. The four locked CIB/HSBC fixtures are unchanged
   (`FLASH` -> SHOPPING low confidence, `PAYPAL` -> OTHER low confidence,
   `APPLE.COM/BILL` -> SUBSCRIPTIONS, InstaPay -> TRANSFER).
+
+## Local model replaced with Gemma 4 E4B
+
+The on-device model moves from Qwen3-0.6B (`343,490,560` bytes) to
+`litert-community/gemma-4-E4B-it-litert-lm` /
+`gemma-4-E4B-it.litertlm` (`3,659,530,240` bytes, SHA-256
+`0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0`).
+The artifact is still downloaded separately, checksum-verified, and excluded
+from backup.
+
+Consequences recorded here so the tradeoff is explicit:
+
+- **Memory and device floor.** The model card reports roughly 3.3 GB peak RSS
+  on Android CPU at 2,048 context. The gate therefore rises from 3.5 GiB
+  (nominal 4 GB) to 5.5 GiB (nominal 6 GB), with 8 GB preferred. The LiteRT
+  context cap drops from 4,096 to 2,048 tokens to match the published memory
+  figures; SMS prompts and the extraction schema fit comfortably.
+- **Latency.** Decode is about 17 tok/s on an S26 Ultra CPU, so local parses are
+  slower than with the 0.6B model. Background work stays off the main thread and
+  OOM or native failure still falls back to rules.
+- **No settings migration.** There are no existing installs to migrate, so the
+  stored `localModelId` is not remapped from `Qwen3-0.6B`.
+- **License.** The LiteRT conversion repo and the base `google/gemma-4-E4B-it`
+  are tagged Apache-2.0, with the Gemma 4 license link on the base model card.
+- **Validation.** The real-engine instrumentation test is skipped unless the
+  3.66 GB artifact is installed. The shared `expenses_api34` AVD reports about
+  3.8 GiB and now fails the gate, so validating local inference requires raising
+  the AVD to 8 GB RAM and freeing about 8 GB of disk. Until that run happens,
+  `E2E_RESULTS.md` treats the local path as historical evidence only.

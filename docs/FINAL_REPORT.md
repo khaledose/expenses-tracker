@@ -9,7 +9,7 @@ Status: **implementation complete and validated** (backend + minimal setup UI).
   encrypted persistence.
 - Four deterministic templates plus InstaPay direction handling and date-only
   received-time fallback.
-- On-device Qwen3-0.6B INT4 through LiteRT-LM, with checksum-verified download,
+- On-device Gemma 4 E4B through LiteRT-LM, with checksum-verified download,
   resumable transfer, RAM/ABI gate, CPU inference, and rules fallback.
 - OpenAI-compatible remote parser with URL normalization, model discovery,
   structured-output capability fallback, consent, API-key isolation, and HTTP
@@ -55,9 +55,9 @@ Download it from the setup screen.
   are configuration/template work.
 - Remote parsing and sync depend on user-provided endpoints; no production
   backend or credentials are included.
-- Local model download requires keeping the app open.
+- Local model download requires keeping the app open and a ~3.66 GB transfer.
 - Force-stop/OEM battery management can delay SMS/work delivery.
-- Local 0.6B extraction is assistive: rules stay authoritative for amount,
+- Local Gemma 4 E4B extraction is assistive: rules stay authoritative for amount,
   currency, date, direction, and bank.
 - Android cannot read RCS or banking-app push notifications as SMS.
 - The transactions feed supports bank/date filters, pagination, and per-row
