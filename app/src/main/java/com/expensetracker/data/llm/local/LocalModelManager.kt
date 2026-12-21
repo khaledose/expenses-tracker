@@ -23,6 +23,13 @@ interface LocalModelManager {
     /** Releases any loaded engine and deletes the model, part, and sidecar. */
     suspend fun delete()
 
+    /**
+     * Copies an already-present, checksum-valid model from [legacyDir] into the
+     * active directory, then removes the legacy copy. Used once when shared
+     * storage becomes available. The default is a no-op for test doubles.
+     */
+    suspend fun adoptLegacyModel(legacyDir: File): LocalModelStatus = status.value
+
     /** Re-reads the on-disk state without touching the network. */
     fun refresh()
 }

@@ -422,7 +422,7 @@ private fun BudgetFormDialog(
     onDelete: () -> Unit,
 ) {
     var showStartPicker by remember { mutableStateOf(false) }
-    var showEndPicker by remember { mutableStateOf(false) }
+    var showRangePicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     AppFormScreen(
@@ -564,9 +564,7 @@ private fun BudgetFormDialog(
             )
         }
 
-        if (form.periodType == BudgetPeriodType.EVERY_N_DAYS ||
-            form.periodType == BudgetPeriodType.FIXED
-        ) {
+        if (form.periodType == BudgetPeriodType.EVERY_N_DAYS) {
             BudgetDateField(
                 label = BudgetsText.START_LABEL,
                 date = form.startDate,
@@ -577,12 +575,14 @@ private fun BudgetFormDialog(
         }
 
         if (form.periodType == BudgetPeriodType.FIXED) {
-            BudgetDateField(
-                label = BudgetsText.END_LABEL,
-                date = form.endDate,
+            // One field, one picker: a fixed budget is a single closed range.
+            BudgetRangeField(
+                label = BudgetsText.RANGE_LABEL,
+                from = form.startDate,
+                to = form.endDate,
                 error = form.dateError,
-                testTag = "budget_form_end",
-                onClick = { showEndPicker = true },
+                testTag = "budget_form_range",
+                onClick = { showRangePicker = true },
             )
         }
 
@@ -631,13 +631,15 @@ private fun BudgetFormDialog(
             )
         }
 
-        if (showEndPicker) {
-            BudgetDatePickerDialog(
-                initialDate = form.endDate ?: form.startDate,
-                onDismiss = { showEndPicker = false },
-                onPick = { date ->
-                    onEndDate(date)
-                    showEndPicker = false
+        if (showRangePicker) {
+            BudgetRangePickerDialog(
+                initialFrom = form.startDate,
+                initialTo = form.endDate,
+                onDismiss = { showRangePicker = false },
+                onPick = { from, to ->
+                    onStartDate(from)
+                    onEndDate(to)
+                    showRangePicker = false
                 },
             )
         }
@@ -806,6 +808,117 @@ private fun BudgetDateField(
         }
     }
 }
+
+@Composable
+private fun BudgetRangeField(
+    label: String,
+    from: LocalDate?,
+    to: LocalDate?,
+    error: String?,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AppOutlinedButton(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .testTag(testTag),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = budgetRangeLabel(from, to),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_calendar),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        error?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+internal fun budgetRangeLabel(from: LocalDate?, to: LocalDate?): String {
+    if (from == null || to == null) return BudgetsText.RANGE_PLACEHOLDER
+    return from.format(DATE_ONLY) + BudgetsText.RANGE_SEPARATOR + to.format(DATE_ONLY)
+}
+
+/** One Material range picker for a fixed budget; both bounds are chosen together. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun BudgetRangePickerDialog(
+    initialFrom: LocalDate?,
+    initialTo: LocalDate?,
+    onDismiss: () -> Unit,
+    onPick: (LocalDate, LocalDate) -> Unit,
+) {
+    val state = androidx.compose.material3.rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialFrom?.toPickerMillis(),
+        initialSelectedEndDateMillis = initialTo?.toPickerMillis(),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val start = state.selectedStartDateMillis
+                    val end = state.selectedEndDateMillis
+                    if (start != null && end != null) {
+                        onPick(
+                            Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate(),
+                            Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate(),
+                        )
+                    } else {
+                        onDismiss()
+                    }
+                },
+                enabled = state.selectedStartDateMillis != null &&
+                    state.selectedEndDateMillis != null,
+                modifier = Modifier.testTag("budget_range_confirm"),
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(BudgetsText.CANCEL) }
+        },
+    ) {
+        androidx.compose.material3.DateRangePicker(
+            state = state,
+            modifier = Modifier.height(460.dp),
+            title = {
+                Text(
+                    text = BudgetsText.RANGE_LABEL,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            showModeToggle = false,
+        )
+    }
+}
+
+private fun LocalDate.toPickerMillis(): Long =
+    atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
 @Composable
 private fun BudgetDatePickerDialog(

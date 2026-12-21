@@ -45,7 +45,6 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +57,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expensetracker.R
 import com.expensetracker.data.repository.ReviewDetail
 import com.expensetracker.domain.model.Category
@@ -98,57 +96,14 @@ private val REVIEW_DATE_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
 
 /**
- * Full-screen review detail. This is the only app surface allowed to render the
- * original SMS body; the body lives in local state read from [ReviewDetail] and
- * is never written to a notice, log, or notification.
+ * State-driven review form, hosted by the Sync status message detail. This is
+ * the only surface allowed to render the original SMS body; the body lives in
+ * [ReviewDetailUiState.detail] and never enters a list, notice, log, or
+ * notification.
  *
  * Approve reuses [TransactionEditParser] (the same validation as the transaction
- * editor) and hands the validated edit to [ReviewDetailViewModel.approve].
+ * editor) and hands the validated edit to the caller.
  */
-@Composable
-fun ReviewDetailScreen(
-    viewModel: ReviewDetailViewModel,
-    reviewItemId: String,
-    onBack: () -> Unit,
-    onFinished: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    LaunchedEffect(reviewItemId) {
-        viewModel.load(reviewItemId)
-    }
-
-    val notice = state.notice
-    LaunchedEffect(notice?.id) {
-        if (notice != null) {
-            snackbarHostState.showSnackbar(
-                message = notice.message,
-                withDismissAction = true,
-            )
-            viewModel.dismissNotice(notice.id)
-        }
-    }
-
-    val outcome = state.outcome
-    LaunchedEffect(outcome?.id) {
-        if (outcome != null) {
-            viewModel.consumeOutcome(outcome.id)
-            onFinished()
-        }
-    }
-
-    ReviewDetailContent(
-        state = state,
-        onBack = onBack,
-        onApprove = { edit -> viewModel.approve(reviewItemId, edit) },
-        onReject = { viewModel.reject(reviewItemId) },
-        snackbarHostState = snackbarHostState,
-        modifier = modifier,
-    )
-}
-
 @Composable
 internal fun ReviewDetailContent(
     state: ReviewDetailUiState,

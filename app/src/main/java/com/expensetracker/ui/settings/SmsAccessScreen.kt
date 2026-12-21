@@ -9,10 +9,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,8 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -30,7 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,7 +54,6 @@ import com.expensetracker.ui.components.AppButton
 import com.expensetracker.ui.components.AppOutlinedButton
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
@@ -104,7 +105,7 @@ fun SmsAccessScreen(
             },
             onOpenAppSettings = { openAppSettings(context) },
             onSelectRange = viewModel::selectImportRange,
-            onCustomDateSelected = viewModel::setCustomImportDate,
+            onCustomRangeSelected = viewModel::setCustomImportRange,
             onImport = {
                 if (state.readSmsPermissionGranted) {
                     viewModel.importInbox()
@@ -125,7 +126,7 @@ internal fun SmsAccessContent(
     onRequestReceivePermission: () -> Unit,
     onOpenAppSettings: () -> Unit,
     onSelectRange: (SmsImportRange) -> Unit,
-    onCustomDateSelected: (LocalDate) -> Unit,
+    onCustomRangeSelected: (LocalDate, LocalDate) -> Unit,
     onImport: () -> Unit,
 ) {
     var showHelp by remember { mutableStateOf(false) }
@@ -198,7 +199,8 @@ internal fun SmsAccessContent(
 
         if (state.importRange == SmsImportRange.CUSTOM) {
             SmsCustomDateField(
-                date = state.customImportDate,
+                from = state.customImportFrom,
+                to = state.customImportTo,
                 enabled = !state.importing,
                 onClick = { showCustomDatePicker = true },
             )
@@ -208,7 +210,7 @@ internal fun SmsAccessContent(
             AppButton(
                 onClick = {
                     if (state.importRange == SmsImportRange.CUSTOM &&
-                        state.customImportDate == null
+                        (state.customImportFrom == null || state.customImportTo == null)
                     ) {
                         showCustomDatePicker = true
                     } else {
@@ -288,22 +290,23 @@ internal fun SmsAccessContent(
     }
 
     if (showCustomDatePicker) {
-        SmsCustomDatePickerDialog(
-            initialDate = state.customImportDate
-                ?: LocalDate.now(ZoneId.of(SmsImportRange.BANK_ZONE)),
+        SmsCustomRangePickerDialog(
+            initialFrom = state.customImportFrom,
+            initialTo = state.customImportTo,
             onDismiss = { showCustomDatePicker = false },
-            onPick = { date ->
+            onPick = { from, to ->
                 showCustomDatePicker = false
-                onCustomDateSelected(date)
+                onCustomRangeSelected(from, to)
             },
         )
     }
 }
 
-/** Compact field that names the chosen inclusive start date for a custom import. */
+/** Compact field that names the chosen inclusive start and end for a custom import. */
 @Composable
 private fun SmsCustomDateField(
-    date: LocalDate?,
+    from: LocalDate?,
+    to: LocalDate?,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
@@ -316,20 +319,15 @@ private fun SmsCustomDateField(
             .testTag("inbox_custom_date"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = SettingsText.CUSTOM_DATE_LABEL,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = date?.let(SettingsText::formatImportDate)
-                    ?: SettingsText.CUSTOM_DATE_PLACEHOLDER,
+                text = customRangeLabel(from, to),
                 style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(start = 12.dp),
             )
         }
         Icon(
@@ -340,36 +338,44 @@ private fun SmsCustomDateField(
     }
 }
 
-/** Material single-date dialog labelled "Import from"; picker values are UTC midnights. */
+internal fun customRangeLabel(from: LocalDate?, to: LocalDate?): String {
+    if (from == null || to == null) return SettingsText.CUSTOM_DATE_PLACEHOLDER
+    return SettingsText.formatImportDate(from) +
+        SettingsText.CUSTOM_RANGE_SEPARATOR +
+        SettingsText.formatImportDate(to)
+}
+
+/**
+ * Material date-range dialog for Custom: both bounds are picked in the same
+ * surface. Picker values are UTC midnights, the stored values are local dates.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SmsCustomDatePickerDialog(
-    initialDate: LocalDate,
+private fun SmsCustomRangePickerDialog(
+    initialFrom: LocalDate?,
+    initialTo: LocalDate?,
     onDismiss: () -> Unit,
-    onPick: (LocalDate) -> Unit,
+    onPick: (LocalDate, LocalDate) -> Unit,
 ) {
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initialDate
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .toEpochMilli(),
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialFrom?.toPickerMillis(),
+        initialSelectedEndDateMillis = initialTo?.toPickerMillis(),
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
                 onClick = {
-                    val millis = state.selectedDateMillis
-                    if (millis != null) {
-                        onPick(
-                            Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate(),
-                        )
+                    val start = state.selectedStartDateMillis
+                    val end = state.selectedEndDateMillis
+                    if (start != null && end != null) {
+                        onPick(start.toLocalDate(), end.toLocalDate())
                     } else {
                         onDismiss()
                     }
                 },
+                enabled = state.selectedStartDateMillis != null &&
+                    state.selectedEndDateMillis != null,
                 modifier = Modifier.testTag("inbox_custom_date_confirm"),
             ) {
                 Text("OK")
@@ -379,9 +385,11 @@ private fun SmsCustomDatePickerDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     ) {
-        DatePicker(
+        DateRangePicker(
             state = state,
-            modifier = Modifier.testTag("inbox_custom_date_picker"),
+            modifier = Modifier
+                .height(460.dp)
+                .testTag("inbox_custom_date_picker"),
             title = {
                 Text(
                     text = SettingsText.CUSTOM_DATE_LABEL,
@@ -389,9 +397,16 @@ private fun SmsCustomDatePickerDialog(
                     style = MaterialTheme.typography.titleMedium,
                 )
             },
+            showModeToggle = false,
         )
     }
 }
+
+private fun LocalDate.toPickerMillis(): Long =
+    atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+private fun Long.toLocalDate(): LocalDate =
+    Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
 
 private fun openAppSettings(context: Context) {
     val intent = Intent(

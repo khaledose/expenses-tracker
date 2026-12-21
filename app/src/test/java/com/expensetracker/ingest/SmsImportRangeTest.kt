@@ -85,7 +85,7 @@ class SmsImportRangeTest {
     @Test
     fun allMessagesHasNoLowerBound() {
         assertNull(SmsImportRange.ALL_MESSAGES.lowerBound(clock))
-        assertTrue(SmsImportRange.ALL_MESSAGES.canImport(customDate = null))
+        assertTrue(SmsImportRange.ALL_MESSAGES.canImport(customFrom = null))
     }
 
     @Test
@@ -101,13 +101,67 @@ class SmsImportRangeTest {
     }
 
     @Test
-    fun customWithoutADateCannotImport() {
+    fun customWithoutBothDatesCannotImport() {
         assertNull(SmsImportRange.CUSTOM.lowerBound(clock, customDate = null))
-        assertFalse(SmsImportRange.CUSTOM.canImport(customDate = null))
-        assertTrue(SmsImportRange.CUSTOM.canImport(LocalDate.of(2026, 9, 1)))
+        assertFalse(SmsImportRange.CUSTOM.canImport(customFrom = null, customTo = null))
+        assertFalse(
+            SmsImportRange.CUSTOM.canImport(
+                customFrom = LocalDate.of(2026, 9, 1),
+                customTo = null,
+            ),
+        )
+        assertFalse(
+            SmsImportRange.CUSTOM.canImport(
+                customFrom = null,
+                customTo = LocalDate.of(2026, 9, 3),
+            ),
+        )
+        assertTrue(
+            SmsImportRange.CUSTOM.canImport(
+                customFrom = LocalDate.of(2026, 9, 1),
+                customTo = LocalDate.of(2026, 9, 3),
+            ),
+        )
         SmsImportRange.entries
             .filter { it != SmsImportRange.CUSTOM }
-            .forEach { assertTrue(it.canImport(customDate = null)) }
+            .forEach { assertTrue(it.canImport(customFrom = null)) }
+    }
+
+    @Test
+    fun customEndDateIsInclusive() {
+        // 1 September in Egypt summer time: midnight is 21:00Z the day before.
+        assertEquals(
+            Instant.parse("2026-08-31T21:00:00Z"),
+            SmsImportRange.CUSTOM.lowerBound(clock, customDate = LocalDate.of(2026, 9, 1)),
+        )
+        // The upper bound is exclusive, so the whole end day is included.
+        assertEquals(
+            Instant.parse("2026-09-03T21:00:00Z"),
+            SmsImportRange.CUSTOM.upperBoundExclusive(LocalDate.of(2026, 9, 3)),
+        )
+    }
+
+    @Test
+    fun reversedCustomRangeCannotImport() {
+        assertFalse(
+            SmsImportRange.CUSTOM.canImport(
+                customFrom = LocalDate.of(2026, 9, 5),
+                customTo = LocalDate.of(2026, 9, 1),
+            ),
+        )
+        // One-day ranges are valid.
+        assertTrue(
+            SmsImportRange.CUSTOM.canImport(
+                customFrom = LocalDate.of(2026, 9, 1),
+                customTo = LocalDate.of(2026, 9, 1),
+            ),
+        )
+    }
+
+    @Test
+    fun presetsHaveNoUpperBound() {
+        assertNull(SmsImportRange.THIS_MONTH.upperBoundExclusive(LocalDate.of(2026, 9, 3)))
+        assertNull(SmsImportRange.CUSTOM.upperBoundExclusive(null))
     }
 
     @Test

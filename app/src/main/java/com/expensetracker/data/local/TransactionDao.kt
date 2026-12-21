@@ -62,6 +62,8 @@ data class TransactionStatusRow(
     val occurredAt: Instant,
     val parseStatus: ParseStatus,
     val syncState: OutboxState?,
+    /** Null for manual rows or after the raw message was purged. */
+    val rawSmsId: Long?,
 )
 
 /**
@@ -89,6 +91,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun findById(id: String): TransactionEntity?
 
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+
     @Query("UPDATE transactions SET serverId = :serverId, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateServerId(id: String, serverId: String, updatedAt: Instant): Int
 
@@ -114,7 +119,8 @@ interface TransactionDao {
                t.merchant AS merchant,
                t.occurredAt AS occurredAt,
                t.parseStatus AS parseStatus,
-               o.state AS syncState
+               o.state AS syncState,
+               t.rawSmsId AS rawSmsId
         FROM transactions t
         LEFT JOIN outbox o
                ON o.entityType = 'TRANSACTION' AND o.entityId = t.id

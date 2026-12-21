@@ -1,8 +1,5 @@
 package com.expensetracker.data.repository
 
-import com.expensetracker.data.llm.local.LocalModelArtifact
-import com.expensetracker.data.llm.local.LocalModelManager
-import com.expensetracker.data.llm.local.LocalModelStatus
 import com.expensetracker.data.local.rawSmsEntity
 import com.expensetracker.data.local.seededInMemoryDatabase
 import com.expensetracker.data.local.testCashProfile
@@ -14,9 +11,7 @@ import com.expensetracker.domain.model.ParserSettings
 import com.expensetracker.notifications.DailyNotificationScheduler
 import com.expensetracker.testing.FakeSecretStore
 import com.expensetracker.testing.InMemoryPreferencesDataStore
-import java.io.File
 import java.time.Instant
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -43,7 +38,6 @@ class DataResetTest {
     private val database = seededInMemoryDatabase()
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var secretStore: FakeSecretStore
-    private lateinit var modelManager: RecordingLocalModelManager
     private lateinit var dedupeStore: RecordingDedupeStore
     private lateinit var syncScheduler: RecordingSyncScheduler
     private lateinit var dailyScheduler: RecordingDailyScheduler
@@ -52,7 +46,6 @@ class DataResetTest {
     fun setUp() {
         settingsRepository = SettingsRepository(InMemoryPreferencesDataStore())
         secretStore = FakeSecretStore()
-        modelManager = RecordingLocalModelManager()
         dedupeStore = RecordingDedupeStore()
         syncScheduler = RecordingSyncScheduler()
         dailyScheduler = RecordingDailyScheduler()
@@ -68,7 +61,6 @@ class DataResetTest {
         database = database,
         settingsRepository = settingsRepository,
         secretStore = secretStore,
-        localModelManager = modelManager,
         dedupeStore = dedupeStore,
         syncScheduler = syncScheduler,
         dailyNotificationScheduler = dailyScheduler,
@@ -148,7 +140,8 @@ class DataResetTest {
         // The database passphrase must survive; otherwise the file is unusable.
         assertEquals(32, secretStore.databasePassphrase().size)
 
-        assertTrue(modelManager.deleted)
+        // The downloaded model is not user data and is owned by the Parser page,
+        // so the reset never touches it.
         assertTrue(dedupeStore.cleared)
         assertTrue(syncScheduler.cancelled)
         assertTrue(syncScheduler.periodicEnsured)
@@ -167,24 +160,6 @@ class DataResetTest {
         assertEquals(1, database.transactionDao().count())
         assertFalse(database.categoryDao().listActive().isEmpty())
     }
-}
-
-private class RecordingLocalModelManager : LocalModelManager {
-    var deleted: Boolean = false
-
-    override val artifact: LocalModelArtifact = com.expensetracker.data.llm.local.LocalModelArtifacts.DEFAULT
-    override val status: MutableStateFlow<LocalModelStatus> =
-        MutableStateFlow(LocalModelStatus.NotDownloaded)
-
-    override fun modelFileIfReady(): File? = null
-
-    override suspend fun download(): LocalModelStatus = LocalModelStatus.NotDownloaded
-
-    override suspend fun delete() {
-        deleted = true
-    }
-
-    override fun refresh() = Unit
 }
 
 private class RecordingDedupeStore : NotificationDedupeStore {

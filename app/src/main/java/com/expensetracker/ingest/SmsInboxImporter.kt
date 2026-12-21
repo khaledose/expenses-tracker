@@ -31,10 +31,12 @@ interface SmsInboxImporter {
     /**
      * @param from inclusive lower bound on the message timestamp, or null for
      * the whole inbox. The reader applies it before any body is stored.
+     * @param toExclusive exclusive upper bound, or null for no upper bound.
      */
     suspend fun import(
         limit: Int = SmsInboxReader.DEFAULT_LIMIT,
         from: Instant? = null,
+        toExclusive: Instant? = null,
     ): InboxImportResult
 }
 
@@ -59,7 +61,11 @@ class DefaultSmsInboxImporter @Inject constructor(
     private val workScheduler: SmsWorkScheduler,
 ) : SmsInboxImporter {
 
-    override suspend fun import(limit: Int, from: Instant?): InboxImportResult {
+    override suspend fun import(
+        limit: Int,
+        from: Instant?,
+        toExclusive: Instant?,
+    ): InboxImportResult {
         // Seeded asset senders, any sender bound to a DB bank (auto-created
         // banks from earlier messages), and per-wallet overrides. Unknown
         // senders are only read when auto-create is enabled; the reader applies
@@ -73,7 +79,7 @@ class DefaultSmsInboxImporter @Inject constructor(
                 overrideSenders
             ).distinct()
         val includeUnknown = settingsRepository.settings.first().autoCreateEnabled
-        val read = reader.read(allowedSenders, limit, includeUnknown, from)
+        val read = reader.read(allowedSenders, limit, includeUnknown, from, toExclusive)
 
         var queued = 0
         var alreadyQueued = 0

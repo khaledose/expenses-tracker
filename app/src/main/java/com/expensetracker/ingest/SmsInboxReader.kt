@@ -38,11 +38,17 @@ interface SmsInboxReader {
      * still capped by [limit] and newest-first, so a full inbox is never read
      * in one pass.
      */
+    /**
+     * @param from inclusive lower bound on the message timestamp.
+     * @param toExclusive exclusive upper bound; callers pass the midnight after
+     * the last wanted day so an inclusive end date keeps the whole day.
+     */
     suspend fun read(
         senders: Collection<String>,
         limit: Int = DEFAULT_LIMIT,
         includeUnknownSenders: Boolean = false,
         from: Instant? = null,
+        toExclusive: Instant? = null,
     ): SmsInboxReadResult
 
     companion object {
@@ -73,6 +79,7 @@ class AndroidSmsInboxReader @Inject constructor(
         limit: Int,
         includeUnknownSenders: Boolean,
         from: Instant?,
+        toExclusive: Instant?,
     ): SmsInboxReadResult = withContext(ioDispatcher) {
         if (limit <= 0 || (senders.isEmpty() && !includeUnknownSenders)) {
             return@withContext SmsInboxReadResult(emptyList(), truncated = false)
@@ -93,7 +100,9 @@ class AndroidSmsInboxReader @Inject constructor(
             "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC",
         ) ?: return@withContext SmsInboxReadResult(emptyList(), truncated = false)
 
-        cursor.use { readInboxCursor(it, senders, limit, includeUnknownSenders, from) }
+        cursor.use {
+            readInboxCursor(it, senders, limit, includeUnknownSenders, from, toExclusive)
+        }
     }
 }
 
@@ -103,6 +112,7 @@ internal fun readInboxCursor(
     limit: Int,
     includeUnknownSenders: Boolean = false,
     from: Instant? = null,
+    toExclusive: Instant? = null,
 ): SmsInboxReadResult {
     if (limit <= 0) return SmsInboxReadResult(emptyList(), truncated = false)
 
@@ -132,6 +142,7 @@ internal fun readInboxCursor(
         // never even held in memory during a scoped import.
         val receivedMillis = cursor.getLong(dateIndex)
         if (from != null && receivedMillis < from.toEpochMilli()) continue
+        if (toExclusive != null && receivedMillis >= toExclusive.toEpochMilli()) continue
 
         val body = cursor.getString(bodyIndex)
         if (body.isNullOrBlank()) continue

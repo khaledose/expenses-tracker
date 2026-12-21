@@ -10,6 +10,8 @@ import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ReviewReason.LOW_CONFIDENCE
 import com.expensetracker.domain.model.ReviewReason.PARSE_FAILURE
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -37,6 +39,7 @@ class ProcessingStatusStoreTest {
         reviewDao = database.reviewDao(),
         transactionDao = database.transactionDao(),
         outboxDao = database.outboxDao(),
+        reviewQueueStore = EmptyReviewQueueStore,
     )
 
     @Test
@@ -159,4 +162,72 @@ class ProcessingStatusStoreTest {
             }
         }
     }
+
+    @Test
+    fun detailIsTheOnlyProjectionThatCarriesTheBody() = runTest {
+        val rawId = database.rawSmsDao().insert(
+            rawSmsEntity(fingerprint = "detail-secret", sender = "CIB"),
+        )
+
+        val detail = store().loadDetail(ProcessingTarget.ReceivedMessage(rawId))
+
+        assertEquals("synthetic body", detail?.body)
+        assertEquals(ProcessingListKind.RECEIVED, detail?.kind)
+        assertEquals(ProcessingTarget.ReceivedMessage(rawId), detail?.target)
+    }
+
+    @Test
+    fun receivedDetailUsesTheSameStateWordAsTheList() = runTest {
+        val rawId = database.rawSmsDao().insert(
+            rawSmsEntity(fingerprint = "detail-state", sender = "CIB"),
+        )
+        database.reviewDao().insert(
+            ReviewItemEntity(
+                id = "review-state",
+                rawSmsId = rawId,
+                reason = LOW_CONFIDENCE,
+                confidence = 0.3,
+                parsedJson = null,
+                createdAt = Instant.parse("2026-11-25T09:00:00Z"),
+            ),
+        )
+
+        val detail = store().loadDetail(ProcessingTarget.ReceivedMessage(rawId))
+
+        assertEquals("Awaiting review", detail?.status)
+        assertEquals(ProcessingTone.ATTENTION, detail?.tone)
+    }
+
+    @Test
+    fun detailTargetsCarryTheRightEntityId() = runTest {
+        val now = Instant.parse("2026-11-25T09:00:00Z")
+        val rawId = database.rawSmsDao().insert(rawSmsEntity(fingerprint = "targets"))
+        database.reviewDao().insert(
+            ReviewItemEntity(
+                id = "review-target",
+                rawSmsId = rawId,
+                reason = LOW_CONFIDENCE,
+                confidence = 0.3,
+                parsedJson = null,
+                createdAt = now,
+            ),
+        )
+
+        val awaiting = store().observeList(ProcessingListKind.AWAITING_REVIEW).first()
+        assertEquals(
+            ProcessingTarget.ReviewItem("review-target"),
+            awaiting.single().target,
+        )
+
+        val received = store().observeList(ProcessingListKind.RECEIVED).first()
+        assertTrue(received.all { it.target is ProcessingTarget.ReceivedMessage })
+    }
+}
+
+private object EmptyReviewQueueStore : ReviewQueueStore {
+    override fun observeQueue(): Flow<List<ReviewQueueEntry>> = MutableStateFlow(emptyList())
+
+    override fun observeCount(): Flow<Int> = MutableStateFlow(0)
+
+    override suspend fun loadDetail(reviewItemId: String): ReviewDetail? = null
 }

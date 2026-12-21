@@ -36,7 +36,8 @@ import okhttp3.Request
  * or checksum failure deletes the part so a corrupt file can never be promoted.
  */
 class DefaultLocalModelManager(
-    private val modelsDir: File,
+    /** Resolved per access so a storage-permission change can retarget it. */
+    private val modelsDir: () -> File,
     override val artifact: LocalModelArtifact,
     private val httpClient: OkHttpClient = buildLocalModelHttpClient(),
     private val engineRegistry: LocalEngineRegistry = LocalEngineRegistry(),
@@ -50,9 +51,9 @@ class DefaultLocalModelManager(
     private val _status = MutableStateFlow<LocalModelStatus>(LocalModelStatus.NotDownloaded)
     override val status: StateFlow<LocalModelStatus> = _status.asStateFlow()
 
-    private val modelFile: File = File(modelsDir, artifact.fileName)
-    private val partFile: File = File(modelsDir, "${artifact.fileName}.part")
-    private val checksumFile: File = File(modelsDir, "${artifact.fileName}.sha256")
+    private val modelFile: File get() = File(modelsDir(), artifact.fileName)
+    private val partFile: File get() = File(modelsDir(), "${artifact.fileName}.part")
+    private val checksumFile: File get() = File(modelsDir(), "${artifact.fileName}.sha256")
 
     init {
         setStatus(detectInitialStatus())
@@ -91,12 +92,50 @@ class DefaultLocalModelManager(
         }
     }
 
+    override suspend fun adoptLegacyModel(legacyDir: File): LocalModelStatus {
+        if (modelFileIfReady() != null) return LocalModelStatus.Ready
+        val targetDir = modelsDir()
+        if (legacyDir.absolutePath == targetDir.absolutePath) return status.value
+        val legacyFile = File(legacyDir, artifact.fileName)
+        if (!legacyFile.isFile || legacyFile.length() != artifact.sizeBytes) {
+            return status.value
+        }
+        if (availableBytes(targetDir) < artifact.sizeBytes + STORAGE_HEADROOM_BYTES) {
+            return status.value
+        }
+        return downloadMutex.withLock {
+            withContext(ioDispatcher) {
+                try {
+                    if (!targetDir.isDirectory &&
+                        !targetDir.mkdirs() &&
+                        !targetDir.isDirectory
+                    ) {
+                        return@withContext fail(LocalModelErrorCode.IO_FAILURE)
+                    }
+                    setStatus(LocalModelStatus.Verifying)
+                    legacyFile.copyTo(partFile, overwrite = true)
+                } catch (_: IOException) {
+                    partFile.delete()
+                    return@withContext fail(LocalModelErrorCode.IO_FAILURE)
+                }
+                val promoted = verifyAndPromote()
+                if (promoted is LocalModelStatus.Ready) {
+                    legacyFile.delete()
+                    File(legacyDir, "${artifact.fileName}.sha256").delete()
+                    File(legacyDir, "${artifact.fileName}.part").delete()
+                }
+                promoted
+            }
+        }
+    }
+
     override fun refresh() {
         if (_status.value is LocalModelStatus.Downloading) return
         setStatus(detectInitialStatus())
     }
 
     private suspend fun performDownload(): LocalModelStatus {
+        val modelsDir = modelsDir()
         if (!modelsDir.isDirectory && !modelsDir.mkdirs() && !modelsDir.isDirectory) {
             return fail(LocalModelErrorCode.IO_FAILURE)
         }

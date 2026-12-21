@@ -38,8 +38,6 @@ import com.expensetracker.ui.merchants.MerchantsScreen
 import com.expensetracker.ui.merchants.MerchantsViewModel
 import com.expensetracker.ui.profiles.BanksProfilesScreen
 import com.expensetracker.ui.profiles.ProfilesViewModel
-import com.expensetracker.ui.review.ReviewDetailViewModel
-import com.expensetracker.ui.review.ReviewQueueViewModel
 import com.expensetracker.ui.settings.DataManagementScreen
 import com.expensetracker.ui.settings.DataManagementViewModel
 import com.expensetracker.ui.settings.NotificationsScreen
@@ -98,24 +96,15 @@ private val SettingsRouteSaver: Saver<SettingsRoute, String> = Saver(
 )
 
 /**
- * What the shell hands the Transactions surface: the one-shot review deep link
- * and a reset counter that increments when the user re-selects the current tab.
- */
-data class TransactionsEntryPoint(
-    val reviewItemId: String? = null,
-    val resetSignal: Int = 0,
-)
-
-/**
  * The app shell. Keeps the four top-level surfaces under one Scaffold and owns
  * the dock selection plus the Settings back stack, so no navigation library is
  * required. Each destination keeps its own saved state, and Back unwinds the
  * Settings stack before leaving the selected tab.
  *
- * Review notification taps arrive as [notificationTarget] and are routed to the
- * Transactions review detail by the surface that owns that back stack. Other
- * destinations (budget, invoice, new card) are T14/T16 hooks: the shell already
- * has the target, but no surface claims it yet.
+ * Review notification taps arrive as [notificationTarget] and open Settings →
+ * Sync status → that review item. Other destinations (budget, invoice, new card)
+ * are T14/T16 hooks: the shell already has the target, but no surface claims it
+ * yet.
  */
 @Composable
 fun AppRoot(
@@ -123,8 +112,6 @@ fun AppRoot(
     transactionsViewModel: TransactionsViewModel,
     budgetsViewModel: BudgetsViewModel,
     dashboardViewModel: DashboardViewModel,
-    reviewQueueViewModel: ReviewQueueViewModel,
-    reviewDetailViewModel: ReviewDetailViewModel,
     profilesViewModel: ProfilesViewModel,
     merchantsViewModel: MerchantsViewModel,
     categoriesViewModel: CategoriesViewModel,
@@ -149,15 +136,10 @@ fun AppRoot(
                 modifier = modifier,
             )
         },
-        transactionsContent = { modifier, entryPoint, onOpenSettings, onOpenBillingSetup ->
+        transactionsContent = { modifier, onOpenSettings, onOpenBillingSetup ->
             TransactionsScreen(
                 viewModel = transactionsViewModel,
-                reviewQueueViewModel = reviewQueueViewModel,
-                reviewDetailViewModel = reviewDetailViewModel,
                 modifier = modifier,
-                initialReviewItemId = entryPoint.reviewItemId,
-                onInitialReviewConsumed = onNotificationTargetConsumed,
-                resetSignal = entryPoint.resetSignal,
                 onOpenSettings = onOpenSettings,
                 onOpenBillingSetup = onOpenBillingSetup,
             )
@@ -209,11 +191,16 @@ fun AppRoot(
                 modifier = modifier,
             )
         },
-        processingStatusContent = { modifier, onBack ->
+        processingStatusContent = { modifier, onBack, reviewItemId, onConsumed ->
             ProcessingStatusScreen(
                 viewModel = processingStatusViewModel,
                 onBack = onBack,
                 modifier = modifier,
+                initialReviewItemId = reviewItemId,
+                onInitialReviewConsumed = {
+                    onConsumed()
+                    onNotificationTargetConsumed()
+                },
             )
         },
         notificationsContent = { modifier, onBack ->
@@ -252,7 +239,6 @@ internal fun AppShell(
     },
     transactionsContent: @Composable (
         Modifier,
-        TransactionsEntryPoint,
         onOpenSettings: () -> Unit,
         onOpenProfileEditor: (String) -> Unit,
     ) -> Unit,
@@ -305,14 +291,18 @@ internal fun AppShell(
             modifier = modifier,
         )
     },
-    processingStatusContent: @Composable (Modifier, onBack: () -> Unit) -> Unit =
-        { modifier, onBack ->
-            SettingsSubpagePlaceholder(
-                destination = SettingsDestination.PROCESSING_STATUS,
-                onBack = onBack,
-                modifier = modifier,
-            )
-        },
+    processingStatusContent: @Composable (
+        Modifier,
+        onBack: () -> Unit,
+        reviewItemId: String?,
+        onReviewItemConsumed: () -> Unit,
+    ) -> Unit = { modifier, onBack, _, _ ->
+        SettingsSubpagePlaceholder(
+            destination = SettingsDestination.PROCESSING_STATUS,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    },
     notificationsContent: @Composable (Modifier, onBack: () -> Unit) -> Unit =
         { modifier, onBack ->
             SettingsSubpagePlaceholder(
@@ -335,17 +325,20 @@ internal fun AppShell(
     var settingsRoute by rememberSaveable(stateSaver = SettingsRouteSaver) {
         mutableStateOf<SettingsRoute>(SettingsRoute.Root)
     }
-    var transactionsResetSignal by rememberSaveable { mutableIntStateOf(0) }
+    // Held until the Sync status detail has loaded it, so a configuration
+    // change does not re-open the same review item.
+    var pendingReviewItemId by rememberSaveable { mutableStateOf<String?>(null) }
     val destinations = AppDestination.entries
     val current = destinations[selectedIndex.coerceIn(0, destinations.lastIndex)]
     val hasSettingsSubpage =
         current == AppDestination.SETTINGS && settingsRoute is SettingsRoute.Subpage
 
-    // A review notification must land on the Transactions tab even when the
-    // user was elsewhere; the surface then opens its detail route.
+    // A review notification opens Settings → Sync status → that review item.
     LaunchedEffect(notificationReviewItemId) {
         if (notificationReviewItemId != null) {
-            selectedIndex = AppDestination.TRANSACTIONS.ordinal
+            pendingReviewItemId = notificationReviewItemId
+            selectedIndex = AppDestination.SETTINGS.ordinal
+            settingsRoute = SettingsRoute.Subpage(SettingsDestination.PROCESSING_STATUS)
         }
     }
 
@@ -354,8 +347,6 @@ internal fun AppShell(
             // Re-selecting the current destination returns it to its root.
             when (destination) {
                 AppDestination.SETTINGS -> settingsRoute = SettingsRoute.Root
-                // The feed itself is the root; this pops review queue/detail.
-                AppDestination.TRANSACTIONS -> transactionsResetSignal += 1
                 else -> Unit
             }
         } else {
@@ -426,10 +417,6 @@ internal fun AppShell(
 
                 AppDestination.TRANSACTIONS -> transactionsContent(
                     contentModifier,
-                    TransactionsEntryPoint(
-                        reviewItemId = notificationReviewItemId,
-                        resetSignal = transactionsResetSignal,
-                    ),
                     { select(AppDestination.SETTINGS) },
                     openProfileEditor,
                 )
@@ -454,7 +441,12 @@ internal fun AppShell(
                                 syncServerContent(contentModifier, onBack)
 
                             SettingsDestination.PROCESSING_STATUS ->
-                                processingStatusContent(contentModifier, onBack)
+                                processingStatusContent(
+                                    contentModifier,
+                                    onBack,
+                                    pendingReviewItemId,
+                                    { pendingReviewItemId = null },
+                                )
 
                             SettingsDestination.PROFILES ->
                                 profilesContent(contentModifier, onBack)

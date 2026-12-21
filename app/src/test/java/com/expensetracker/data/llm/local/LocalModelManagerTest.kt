@@ -240,7 +240,7 @@ class LocalModelManagerTest {
         availableBytes: (File) -> Long = { Long.MAX_VALUE },
         listener: (LocalModelStatus) -> Unit = {},
     ): DefaultLocalModelManager = DefaultLocalModelManager(
-        modelsDir = modelsDir,
+        modelsDir = { modelsDir },
         artifact = artifact,
         httpClient = OkHttpClient(),
         engineRegistry = registry,

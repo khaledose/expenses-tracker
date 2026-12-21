@@ -41,9 +41,6 @@ object TransactionsText {
 
     const val EMPTY_TITLE = "No transactions yet"
     const val EMPTY_MESSAGE = "CIB and HSBC messages appear here automatically."
-    const val EMPTY_MONTH_TITLE = "No transactions this month"
-    const val EMPTY_MONTH_MESSAGE =
-        "New CIB and HSBC messages appear here automatically. Import older messages from Settings."
     const val EMPTY_FILTERED_TITLE = "No matching transactions"
     const val EMPTY_FILTERED_MESSAGE =
         "Try a different wallet, category, merchant, amount, or date range."
@@ -249,13 +246,6 @@ object TransactionsText {
         count == 0 -> if (filtered) "No matches" else "No transactions"
         count == 1 -> "1 transaction"
         else -> "$count transactions"
-    }
-
-    /** Count copy for the normal This month view; the period is explicit. */
-    fun defaultMonthCountLabel(count: Int): String = when (count) {
-        0 -> "0 transactions this month"
-        1 -> "1 transaction this month"
-        else -> "$count transactions this month"
     }
 
     /** Clock time for a feed row, "~" prefixed when the time was inferred. */

@@ -31,6 +31,18 @@ to per host.
 Play review is not guaranteed. For personal/sideload distribution, Play review
 does not apply, but the same privacy controls should remain.
 
+## All files access (local model)
+
+The local AI model is stored in the public `Download/ExpensesTracker/models`
+folder so it survives "Delete all data" and an app reinstall. Android 11+
+requires `MANAGE_EXTERNAL_STORAGE` for that path. This permission makes the app
+**ineligible for Google Play distribution**; the app is intended for
+personal/sideload use. If Play distribution is ever required, the model must
+move back to app-private storage (and be re-downloaded after a reinstall) or use
+a user-selected Storage Access Framework location. Without the grant the app
+already falls back to app-private storage, so only the reinstall guarantee is
+lost.
+
 ## Data safety
 
 If remote parsing or sync is enabled, the app transmits financial transaction

@@ -7,6 +7,7 @@ import com.expensetracker.data.llm.local.LocalModelArtifact
 import com.expensetracker.data.llm.local.LocalModelArtifacts
 import com.expensetracker.data.llm.local.LocalModelManager
 import com.expensetracker.data.llm.local.LocalModelStatus
+import com.expensetracker.data.llm.local.ModelStorageLocation
 import com.expensetracker.data.llm.remote.OpenAiCompatibleClient
 import com.expensetracker.data.llm.remote.RemoteCallError
 import com.expensetracker.data.llm.remote.RemoteConnectionTestResult
@@ -56,6 +57,7 @@ class SettingsViewModelTest {
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var secretStore: FakeSecretStore
     private lateinit var modelManager: FakeLocalModelManager
+    private lateinit var modelStorage: FakeModelStorageLocation
     private lateinit var capabilityGate: FakeDeviceCapabilityGate
     private lateinit var statusStore: FakeSetupStatusStore
     private lateinit var syncScheduler: FakeSyncScheduler
@@ -70,6 +72,7 @@ class SettingsViewModelTest {
         settingsRepository = SettingsRepository(InMemoryPreferencesDataStore())
         secretStore = FakeSecretStore()
         modelManager = FakeLocalModelManager()
+        modelStorage = FakeModelStorageLocation()
         capabilityGate = FakeDeviceCapabilityGate()
         statusStore = FakeSetupStatusStore()
         syncScheduler = FakeSyncScheduler()
@@ -90,6 +93,7 @@ class SettingsViewModelTest {
         settingsRepository = settingsRepository,
         secretStore = secretStore,
         localModelManager = modelManager,
+        modelStorage = modelStorage,
         deviceCapabilityGate = capabilityGate,
         remoteModelCatalog = remoteCatalog,
         statusStore = statusStore,
@@ -384,6 +388,26 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun modelStorageStateAndExplicitMoveAreTracked() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+            assertFalse(viewModel.uiState.value.modelStorageShared)
+
+            modelStorage.grantShared()
+            viewModel.onResume()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.modelStorageShared)
+
+            modelManager.nextDownloadStatus = LocalModelStatus.Ready
+            viewModel.moveModelToSharedStorage()
+            advanceUntilIdle()
+
+            assertEquals(1, modelManager.adoptCalls)
+            assertEquals(LocalModelStatus.Ready, viewModel.uiState.value.modelStatus)
+            assertTrue(viewModel.uiState.value.notice?.message?.startsWith("Model moved") == true)
+        }
+
+    @Test
     fun permissionResultUpdatesStateAndNotice() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             val viewModel = loadedViewModel()
@@ -520,7 +544,7 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun customRangePassesTheChosenStartInstant() =
+    fun customRangePassesTheChosenClosedRange() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             val viewModel = loadedViewModel()
             viewModel.clock = java.time.Clock.fixed(
@@ -528,7 +552,10 @@ class SettingsViewModelTest {
                 java.time.ZoneOffset.UTC,
             )
 
-            viewModel.setCustomImportDate(java.time.LocalDate.of(2026, 9, 1))
+            viewModel.setCustomImportRange(
+                java.time.LocalDate.of(2026, 9, 1),
+                java.time.LocalDate.of(2026, 9, 3),
+            )
             assertEquals(
                 com.expensetracker.ingest.SmsImportRange.CUSTOM,
                 viewModel.uiState.value.importRange,
@@ -541,7 +568,28 @@ class SettingsViewModelTest {
                 java.time.Instant.parse("2026-08-31T21:00:00Z"),
                 inboxImporter.lastFrom,
             )
+            // The end date is inclusive: the bound is midnight after 3 September.
+            assertEquals(
+                java.time.Instant.parse("2026-09-03T21:00:00Z"),
+                inboxImporter.lastToExclusive,
+            )
             assertEquals(1, inboxImporter.importCalls)
+        }
+
+    @Test
+    fun customRangeWithReversedBoundsNeverImports() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            val viewModel = loadedViewModel()
+
+            viewModel.setCustomImportRange(
+                java.time.LocalDate.of(2026, 9, 5),
+                java.time.LocalDate.of(2026, 9, 1),
+            )
+            viewModel.importInbox()
+            advanceUntilIdle()
+
+            assertEquals(0, inboxImporter.importCalls)
+            assertTrue(viewModel.uiState.value.notice?.isError == true)
         }
 
     @Test
@@ -600,6 +648,7 @@ private class FakeLocalModelManager : LocalModelManager {
 
     var downloadCalls: Int = 0
     var deleteCalls: Int = 0
+    var adoptCalls: Int = 0
     var refreshCalls: Int = 0
     var nextDownloadStatus: LocalModelStatus = LocalModelStatus.Ready
 
@@ -616,8 +665,32 @@ private class FakeLocalModelManager : LocalModelManager {
         statusState.value = LocalModelStatus.NotDownloaded
     }
 
+    override suspend fun adoptLegacyModel(legacyDir: File): LocalModelStatus {
+        adoptCalls += 1
+        statusState.value = nextDownloadStatus
+        return nextDownloadStatus
+    }
+
     override fun refresh() {
         refreshCalls += 1
+    }
+}
+
+private class FakeModelStorageLocation(
+    private var shared: Boolean = false,
+) : ModelStorageLocation {
+    override val legacyPrivateDir: File = File("private", "models")
+    override val dir: File = if (shared) File("shared", "models") else legacyPrivateDir
+    override val isShared: Boolean get() = shared
+
+    var refreshes: Int = 0
+
+    fun grantShared() {
+        shared = true
+    }
+
+    override fun refresh() {
+        refreshes += 1
     }
 }
 
@@ -677,13 +750,16 @@ private class FakeSmsInboxImporter : SmsInboxImporter {
     var failure: Exception? = null
     var importCalls: Int = 0
     var lastFrom: java.time.Instant? = null
+    var lastToExclusive: java.time.Instant? = null
 
     override suspend fun import(
         limit: Int,
         from: java.time.Instant?,
+        toExclusive: java.time.Instant?,
     ): InboxImportResult {
         importCalls += 1
         lastFrom = from
+        lastToExclusive = toExclusive
         failure?.let { throw it }
         return result
     }

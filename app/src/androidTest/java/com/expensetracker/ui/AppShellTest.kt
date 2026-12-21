@@ -41,7 +41,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, onOpenSettings, _ ->
+                    transactionsContent = { modifier, onOpenSettings, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -129,7 +129,7 @@ class AppShellTest {
                             }
                         }
                     },
-                    transactionsContent = { modifier, _, _, _ ->
+                    transactionsContent = { modifier, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -193,20 +193,19 @@ class AppShellTest {
     }
 
     @Test
-    fun reselectingTransactionsIncrementsItsResetSignal() {
+    fun reselectingTransactionsKeepsTheFeed() {
+        var opened = 0
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, entryPoint, _, _ ->
+                    transactionsContent = { modifier, _, _ ->
+                        opened += 1
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
                                 .testTag("test_transactions"),
                         ) {
-                            Text(
-                                text = "reset=${entryPoint.resetSignal}",
-                                modifier = Modifier.testTag("test_reset_signal"),
-                            )
+                            Text("Transactions")
                         }
                     },
                     parserContent = { _, _ -> },
@@ -214,39 +213,45 @@ class AppShellTest {
             }
         }
 
-        composeRule.onNodeWithTag("test_reset_signal").assertTextContains("reset=0")
-
+        composeRule.onNodeWithTag("test_transactions").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_transactions").performClick()
-
-        composeRule.onNodeWithTag("test_reset_signal").assertTextContains("reset=1")
+        composeRule.onNodeWithTag("test_transactions").assertIsDisplayed()
     }
 
     @Test
-    fun reviewNotificationLandsOnTransactionsWithItsItem() {
+    fun reviewNotificationOpensSyncStatusWithItsItem() {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, entryPoint, _, _ ->
+                    transactionsContent = { modifier, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
                                 .testTag("test_transactions"),
+                        ) { Text("Transactions") }
+                    },
+                    parserContent = { _, _ -> },
+                    processingStatusContent = { modifier, _, reviewItemId, _ ->
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("test_status_slot"),
                         ) {
                             Text(
-                                text = "review=${entryPoint.reviewItemId}",
+                                text = "review=$reviewItemId",
                                 modifier = Modifier.testTag("test_review_item"),
                             )
                         }
                     },
-                    parserContent = { _, _ -> },
                     notificationReviewItemId = "r9",
-                    startDestination = AppDestination.SETTINGS,
+                    startDestination = AppDestination.TRANSACTIONS,
                 )
             }
         }
 
-        composeRule.onNodeWithTag("screen_settings_hub").assertDoesNotExist()
+        composeRule.onNodeWithTag("test_status_slot").assertIsDisplayed()
         composeRule.onNodeWithTag("test_review_item").assertTextContains("review=r9")
+        composeRule.onNodeWithTag("screen_settings_hub").assertDoesNotExist()
     }
 
     @Test
@@ -275,7 +280,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, _, _ ->
+                    transactionsContent = { modifier, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -328,7 +333,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, _, _ ->
+                    transactionsContent = { modifier, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -369,7 +374,7 @@ class AppShellTest {
         composeRule.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, _, _ ->
+                    transactionsContent = { modifier, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()
@@ -385,7 +390,7 @@ class AppShellTest {
                     syncServerContent = { modifier, onBack ->
                         TaggedSubpage("test_sync_slot", "Sync server", modifier, onBack)
                     },
-                    processingStatusContent = { modifier, onBack ->
+                    processingStatusContent = { modifier, onBack, _, _ ->
                         TaggedSubpage("test_status_slot", "Status", modifier, onBack)
                     },
                     notificationsContent = { modifier, onBack ->
@@ -421,7 +426,7 @@ class AppShellTest {
         restorationTester.setContent {
             ExpensesTrackerTheme {
                 AppShell(
-                    transactionsContent = { modifier, _, _, _ ->
+                    transactionsContent = { modifier, _, _ ->
                         Column(
                             modifier = modifier
                                 .fillMaxSize()

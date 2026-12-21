@@ -1,5 +1,10 @@
 package com.expensetracker.ui.settings
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -70,6 +76,7 @@ fun ParserScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val notice = state.notice
     LaunchedEffect(notice?.id) {
@@ -91,6 +98,8 @@ fun ParserScreen(
             onSelectParserType = viewModel::selectParserType,
             onDownloadModel = viewModel::downloadModel,
             onDeleteModel = viewModel::deleteModel,
+            onAllowAllFilesAccess = { openAllFilesAccess(context) },
+            onMoveModel = viewModel::moveModelToSharedStorage,
             onSaveRemote = viewModel::saveRemoteSettings,
             onTestRemote = viewModel::testRemoteConnection,
             onClearApiKey = viewModel::clearRemoteApiKey,
@@ -109,6 +118,8 @@ internal fun ParserContent(
     onSelectParserType: (ParserType) -> Unit,
     onDownloadModel: () -> Unit,
     onDeleteModel: () -> Unit,
+    onAllowAllFilesAccess: () -> Unit = {},
+    onMoveModel: () -> Unit = {},
     onSaveRemote: (String, String, StructuredOutputMode, Boolean, String) -> Unit,
     onTestRemote: (String, String, StructuredOutputMode, Boolean, String) -> Unit,
     onClearApiKey: () -> Unit,
@@ -152,6 +163,8 @@ internal fun ParserContent(
                 state = state,
                 onDownloadModel = onDownloadModel,
                 onDeleteModel = onDeleteModel,
+                onAllowAllFilesAccess = onAllowAllFilesAccess,
+                onMoveModel = onMoveModel,
             )
 
             ParserType.REMOTE -> RemoteParserContent(
@@ -241,12 +254,45 @@ private fun LocalParserContent(
     state: SettingsUiState,
     onDownloadModel: () -> Unit,
     onDeleteModel: () -> Unit,
+    onAllowAllFilesAccess: () -> Unit,
+    onMoveModel: () -> Unit,
 ) {
     Text(
         text = SettingsText.deviceCapabilityText(state.deviceCapability),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Text(
+        text = if (state.modelStorageShared) {
+            "Storage: Downloads/ExpensesTracker/models (kept across reinstall)"
+        } else {
+            "Storage: app-private (deleted if the app is uninstalled)"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = if (state.modelStorageShared) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.tertiary
+        },
+        modifier = Modifier.testTag("local_model_storage"),
+    )
+    if (!state.modelStorageShared && Build.VERSION.SDK_INT >= 30) {
+        TextButton(
+            onClick = onAllowAllFilesAccess,
+            modifier = Modifier.testTag("local_allow_all_files"),
+        ) {
+            Text("Allow all-files access")
+        }
+    }
+    if (state.modelStorageShared && state.modelStatus != LocalModelStatus.Ready) {
+        AppOutlinedButton(
+            onClick = onMoveModel,
+            enabled = !state.modelBusy,
+            modifier = Modifier.testTag("local_move_model"),
+        ) {
+            Text("Move existing model here")
+        }
+    }
     Text(
         text = "Model ${state.localModelId} (${SettingsText.formatBytes(state.localModelSizeBytes)})",
         style = MaterialTheme.typography.bodyMedium,
@@ -560,4 +606,22 @@ private fun modelStatusColor(status: LocalModelStatus) = when (status) {
         MaterialTheme.colorScheme.tertiary
 
     LocalModelStatus.NotDownloaded -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+/**
+ * Opens the All-files-access grant for this app, falling back to the general
+ * list on OEMs that do not expose the per-app screen.
+ */
+private fun openAllFilesAccess(context: Context) {
+    if (Build.VERSION.SDK_INT < 30) return
+    val perApp = Intent(
+        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+        Uri.fromParts("package", context.packageName, null),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(perApp) }.recoverCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
 }

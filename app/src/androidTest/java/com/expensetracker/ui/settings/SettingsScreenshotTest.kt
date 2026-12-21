@@ -76,7 +76,7 @@ class SettingsScreenshotTest {
                                     onRequestReceivePermission = {},
                                     onOpenAppSettings = {},
                                     onSelectRange = {},
-                                    onCustomDateSelected = {},
+                                    onCustomRangeSelected = { _, _ -> },
                                     onImport = {},
                                 )
                             }
@@ -91,12 +91,13 @@ class SettingsScreenshotTest {
                                         smsPermissionGranted = true,
                                         readSmsPermissionGranted = true,
                                         importRange = SmsImportRange.CUSTOM,
-                                        customImportDate = LocalDate.of(2026, 9, 1),
+                                        customImportFrom = LocalDate.of(2026, 9, 1),
+                                        customImportTo = LocalDate.of(2026, 9, 30),
                                     ),
                                     onRequestReceivePermission = {},
                                     onOpenAppSettings = {},
                                     onSelectRange = {},
-                                    onCustomDateSelected = {},
+                                    onCustomRangeSelected = { _, _ -> },
                                     onImport = {},
                                 )
                             }

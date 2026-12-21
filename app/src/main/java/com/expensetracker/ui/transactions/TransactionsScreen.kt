@@ -1,6 +1,5 @@
 package com.expensetracker.ui.transactions
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,7 +38,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -52,7 +49,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.expensetracker.R
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
-import com.expensetracker.domain.model.Direction
 import com.expensetracker.domain.model.InvoicePeriod
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ProfileFilter
@@ -63,10 +59,7 @@ import com.expensetracker.ui.components.AmountText
 import com.expensetracker.ui.components.AppOutlinedButton
 import com.expensetracker.ui.components.AppTopAppBar
 import com.expensetracker.ui.components.EmptyState
-import com.expensetracker.ui.review.ReviewDetailScreen
-import com.expensetracker.ui.review.ReviewDetailViewModel
-import com.expensetracker.ui.review.ReviewQueueScreen
-import com.expensetracker.ui.review.ReviewQueueViewModel
+import com.expensetracker.ui.theme.moneyColor
 import java.util.UUID
 
 /** How close to the end of the feed triggers the next page. */
@@ -90,19 +83,14 @@ data class TransactionsActions(
 )
 
 /**
- * Transactions surface: the filtered feed plus the review queue/detail back
- * stack. Review navigation is local state ([TransactionReviewNavigation]); the
- * notification deep link arrives as [initialReviewItemId] and is consumed once.
+ * Transactions surface: the filtered feed, the filter sheet, and the full-screen
+ * add/edit forms. Review lives under Settings → Sync status, so this surface has
+ * no review banner or back stack.
  */
 @Composable
 fun TransactionsScreen(
     viewModel: TransactionsViewModel,
-    reviewQueueViewModel: ReviewQueueViewModel,
-    reviewDetailViewModel: ReviewDetailViewModel,
     modifier: Modifier = Modifier,
-    initialReviewItemId: String? = null,
-    onInitialReviewConsumed: () -> Unit = {},
-    resetSignal: Int = 0,
     onOpenSettings: () -> Unit = {},
     onOpenBillingSetup: (String) -> Unit = {},
 ) {
@@ -157,38 +145,15 @@ fun TransactionsScreen(
             .fillMaxSize()
             .testTag("transactions_surface"),
     ) {
-        TransactionReviewNavigation(
-            initialReviewItemId = initialReviewItemId,
-            onInitialReviewConsumed = onInitialReviewConsumed,
-            resetSignal = resetSignal,
-            feed = { openReviewQueue ->
-                TransactionsContent(
-                    state = state,
-                    actions = actions,
-                    snackbarHostState = snackbarHostState,
-                    onEdit = { editing = it },
-                    onAdd = { creating = true },
-                    onOpenFilters = { showFilters = true },
-                    onOpenReviewQueue = openReviewQueue,
-                    onOpenSettings = onOpenSettings,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            },
-            queue = { onBack, onOpenReview ->
-                ReviewQueueScreen(
-                    viewModel = reviewQueueViewModel,
-                    onBack = onBack,
-                    onOpenReview = onOpenReview,
-                )
-            },
-            detail = { reviewItemId, onBack, onFinished ->
-                ReviewDetailScreen(
-                    viewModel = reviewDetailViewModel,
-                    reviewItemId = reviewItemId,
-                    onBack = onBack,
-                    onFinished = onFinished,
-                )
-            },
+        TransactionsContent(
+            state = state,
+            actions = actions,
+            snackbarHostState = snackbarHostState,
+            onEdit = { editing = it },
+            onAdd = { creating = true },
+            onOpenFilters = { showFilters = true },
+            onOpenSettings = onOpenSettings,
+            modifier = Modifier.fillMaxSize(),
         )
 
         if (showFilters) {
@@ -231,7 +196,6 @@ internal fun TransactionsContent(
     onEdit: (TransactionListItem) -> Unit,
     onAdd: () -> Unit = {},
     onOpenFilters: () -> Unit = {},
-    onOpenReviewQueue: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -286,11 +250,6 @@ internal fun TransactionsContent(
             onAdd = onAdd,
         )
 
-        NeedsReviewBanner(
-            count = state.pendingReviewCount,
-            onOpenQueue = onOpenReviewQueue,
-        )
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -300,9 +259,6 @@ internal fun TransactionsContent(
             Text(
                 text = when {
                     state.loading && state.totalCount == 0 -> ""
-                    state.isDefaultMonthView ->
-                        TransactionsText.defaultMonthCountLabel(state.totalCount)
-
                     else -> TransactionsText.countLabel(
                         state.totalCount,
                         filtered = state.isFiltered,
@@ -334,15 +290,15 @@ internal fun TransactionsContent(
             )
         }
 
-        val emptyTitle = when {
-            state.isFiltered -> TransactionsText.EMPTY_FILTERED_TITLE
-            state.isDefaultMonthView -> TransactionsText.EMPTY_MONTH_TITLE
-            else -> TransactionsText.EMPTY_TITLE
+        val emptyTitle = if (state.isFiltered) {
+            TransactionsText.EMPTY_FILTERED_TITLE
+        } else {
+            TransactionsText.EMPTY_TITLE
         }
-        val emptyMessage = when {
-            state.isFiltered -> TransactionsText.EMPTY_FILTERED_MESSAGE
-            state.isDefaultMonthView -> TransactionsText.EMPTY_MONTH_MESSAGE
-            else -> TransactionsText.EMPTY_MESSAGE
+        val emptyMessage = if (state.isFiltered) {
+            TransactionsText.EMPTY_FILTERED_MESSAGE
+        } else {
+            TransactionsText.EMPTY_MESSAGE
         }
         val emptyActionLabel = if (state.isFiltered) {
             TransactionsText.CLEAR_FILTERS
@@ -473,56 +429,6 @@ private fun TransactionsTopBar(
             }
         },
     )
-}
-
-/**
- * One-line amber banner. Tertiary is the design-system signal for "needs
- * review"; the row is hidden entirely at zero so a clean feed has no chrome.
- */
-@Composable
-private fun NeedsReviewBanner(
-    count: Int,
-    onOpenQueue: () -> Unit,
-) {
-    if (count <= 0) return
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.tertiaryContainer)
-            .clickable(
-                onClickLabel = TransactionsText.REVIEW_BANNER_ACTION,
-                role = Role.Button,
-                onClick = onOpenQueue,
-            )
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag("transactions_review_banner"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_pending),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = TransactionsText.reviewBannerLabel(count),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onTertiaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-            modifier = Modifier.size(18.dp),
-        )
-    }
 }
 
 @Composable
@@ -690,11 +596,7 @@ private fun TransactionRow(
     display: TransactionRowDisplay,
     onClick: () -> Unit,
 ) {
-    val amountColor = when (display.item.transaction.direction) {
-        Direction.CREDIT -> MaterialTheme.colorScheme.primary
-        Direction.DEBIT -> MaterialTheme.colorScheme.onSurface
-        Direction.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val amountColor = moneyColor(display.item.transaction.direction)
     val timeModifier = if (display.timePrecisionInferred) {
         Modifier.semantics {
             contentDescription = "Approximate time ${display.time.removePrefix("~")}"

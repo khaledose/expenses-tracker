@@ -93,6 +93,25 @@ class SmsInboxReaderTest {
     }
 
     @Test
+    fun upperBoundIsExclusiveSoTheChosenEndDayIsKept() {
+        val cursor = MatrixCursor(columns)
+        cursor.addRow(arrayOf<Any?>(1L, "CIB", "too old", 900L, null))
+        cursor.addRow(arrayOf<Any?>(2L, "CIB", "first", 1_000L, null))
+        cursor.addRow(arrayOf<Any?>(3L, "CIB", "end day", 1_999L, null))
+        cursor.addRow(arrayOf<Any?>(4L, "CIB", "after", 2_000L, null))
+
+        val result = readInboxCursor(
+            cursor,
+            listOf("CIB"),
+            limit = 10,
+            from = Instant.ofEpochMilli(1_000L),
+            toExclusive = Instant.ofEpochMilli(2_000L),
+        )
+
+        assertEquals(listOf("first", "end day"), result.messages.map { it.body })
+    }
+
+    @Test
     fun unknownSendersAreOnlyIncludedWhenRequestedAndOnlyWhenFinancial() {
         val cursor = MatrixCursor(columns)
         cursor.addRow(arrayOf<Any?>(1L, "CIB", "known body", 5_000L, null))

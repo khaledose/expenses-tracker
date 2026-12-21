@@ -17,8 +17,6 @@ import com.expensetracker.ui.categories.CategoriesViewModel
 import com.expensetracker.ui.dashboard.DashboardViewModel
 import com.expensetracker.ui.merchants.MerchantsViewModel
 import com.expensetracker.ui.profiles.ProfilesViewModel
-import com.expensetracker.ui.review.ReviewDetailViewModel
-import com.expensetracker.ui.review.ReviewQueueViewModel
 import com.expensetracker.ui.settings.DataManagementViewModel
 import com.expensetracker.ui.settings.NotificationsViewModel
 import com.expensetracker.ui.settings.ProcessingStatusViewModel
@@ -39,8 +37,6 @@ class MainActivity : ComponentActivity() {
     private val settingsViewModel: SettingsViewModel by viewModels()
     private val budgetsViewModel: BudgetsViewModel by viewModels()
     private val dashboardViewModel: DashboardViewModel by viewModels()
-    private val reviewQueueViewModel: ReviewQueueViewModel by viewModels()
-    private val reviewDetailViewModel: ReviewDetailViewModel by viewModels()
     private val profilesViewModel: ProfilesViewModel by viewModels()
     private val merchantsViewModel: MerchantsViewModel by viewModels()
     private val categoriesViewModel: CategoriesViewModel by viewModels()
@@ -65,8 +61,6 @@ class MainActivity : ComponentActivity() {
                     transactionsViewModel = transactionViewModel,
                     budgetsViewModel = budgetsViewModel,
                     dashboardViewModel = dashboardViewModel,
-                    reviewQueueViewModel = reviewQueueViewModel,
-                    reviewDetailViewModel = reviewDetailViewModel,
                     profilesViewModel = profilesViewModel,
                     merchantsViewModel = merchantsViewModel,
                     categoriesViewModel = categoriesViewModel,

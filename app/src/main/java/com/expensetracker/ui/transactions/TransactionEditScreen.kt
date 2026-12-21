@@ -51,7 +51,7 @@ import com.expensetracker.ui.components.AppFormScreen
 import com.expensetracker.ui.components.AppSaveBar
 import com.expensetracker.ui.components.CategoryPicker
 import com.expensetracker.ui.components.ProfilePicker
-import com.expensetracker.ui.theme.AmountLargeTextStyle
+import com.expensetracker.ui.theme.Amount
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -448,34 +448,49 @@ private fun AmountCurrencyFields(
     onAmount: (String) -> Unit,
     onCurrency: (String) -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        OutlinedTextField(
-            value = amount,
-            onValueChange = onAmount,
-            label = { Text("Amount") },
-            singleLine = true,
-            textStyle = AmountLargeTextStyle,
-            isError = amountError != null,
-            supportingText = amountError?.let { { Text(it) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier
-                .weight(2f)
-                .testTag(amountTag),
-        )
-        OutlinedTextField(
-            value = currency,
-            onValueChange = onCurrency,
-            label = { Text("Currency") },
-            singleLine = true,
-            isError = currencyError != null,
-            supportingText = currencyError?.let { { Text(it) } },
-            modifier = Modifier
-                .weight(1f)
-                .testTag(currencyTag),
-        )
+    // Both fields share one input style and one minimum height, and their
+    // errors render on one line below the row. Per-field supporting text used
+    // to make the two outlined boxes different heights whenever only one side
+    // was invalid.
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            OutlinedTextField(
+                value = amount,
+                onValueChange = onAmount,
+                label = { Text("Amount") },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.Amount,
+                isError = amountError != null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier
+                    .weight(2f)
+                    .defaultMinSize(minHeight = 56.dp)
+                    .testTag(amountTag),
+            )
+            OutlinedTextField(
+                value = currency,
+                onValueChange = onCurrency,
+                label = { Text("Currency") },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.Amount,
+                isError = currencyError != null,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 56.dp)
+                    .testTag(currencyTag),
+            )
+        }
+        (amountError ?: currencyError)?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("${amountTag}_error"),
+            )
+        }
     }
 }
 

@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.expensetracker.data.repository.InvoiceProfile
 import com.expensetracker.data.repository.InvoiceRepository
-import com.expensetracker.data.repository.ReviewQueueStore
 import com.expensetracker.data.repository.TransactionEditor
 import com.expensetracker.data.repository.TransactionEditorOptionsStore
 import com.expensetracker.data.repository.TransactionFeedStore
@@ -51,8 +50,10 @@ import kotlinx.coroutines.withContext
  * pages and never require loading everything first. Filter options and the
  * review count are live repository flows.
  *
- * The default view is This month + Newest first; [clearFilters] is the
- * explicit "show everything" action and resets to All time + Newest first.
+ * The default view is All time + Newest first. Imported inbox messages and
+ * approved review items often carry a bank date from an earlier month, so a
+ * month default silently hid rows the user had just processed. "This month"
+ * remains an explicit period choice in the filter sheet.
  */
 @HiltViewModel
 class TransactionsViewModel @Inject constructor(
@@ -61,7 +62,6 @@ class TransactionsViewModel @Inject constructor(
     private val invoiceRepository: InvoiceRepository,
     private val billingClock: BillingClock,
     private val editorOptionsStore: TransactionEditorOptionsStore,
-    private val reviewQueueStore: ReviewQueueStore,
     private val editor: TransactionEditor,
     private val manualAlerts: ManualTransactionAlertHook,
     private val syncScheduler: SyncScheduler,
@@ -80,17 +80,13 @@ class TransactionsViewModel @Inject constructor(
         val feed: List<TransactionFeedEntry>,
     )
 
-    private val today: LocalDate = billingClock.today()
-    private val initialRange: DateRange =
-        TransactionDateRanges.resolve(DateRangePreset.THIS_MONTH, today)
     private val initialFilter: TransactionFilter = TransactionFilter.ALL
-        .withDateRange(initialRange.from, initialRange.toInclusive)
         .withSort(TransactionSort.NEWEST)
 
     private val _uiState = MutableStateFlow(
         TransactionsUiState(
             filter = initialFilter,
-            preset = DateRangePreset.THIS_MONTH,
+            preset = DateRangePreset.ALL_TIME,
         ),
     )
     val uiState: StateFlow<TransactionsUiState> = _uiState.asStateFlow()
@@ -156,23 +152,17 @@ class TransactionsViewModel @Inject constructor(
                     invoiceProfiles = profiles
                     refreshInvoiceState()
                 }
+        }
+        viewModelScope.launch {
             // Editor pickers are live too: a profile/category created while
-            // the screen is open must be selectable on the next save.
+            // the screen is open must be selectable on the next save. This is
+            // its own collector: the invoice flow above never completes, so
+            // sharing a coroutine would leave the pickers permanently empty.
             editorOptionsStore.observeOptions()
                 .flowOn(ioDispatcher)
                 .catch { /* Keep the last good options; validation stays honest. */ }
                 .collect { options ->
                     _uiState.update { it.copy(editorOptions = options) }
-                }
-        }
-        viewModelScope.launch {
-            // The banner is advisory, so a failed count must never blank the
-            // feed or show a stale number: it falls back to zero.
-            reviewQueueStore.observeCount()
-                .flowOn(ioDispatcher)
-                .catch { emit(0) }
-                .collect { count ->
-                    _uiState.update { it.copy(pendingReviewCount = count.coerceAtLeast(0)) }
                 }
         }
         refreshInvoiceState()

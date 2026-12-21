@@ -34,11 +34,17 @@ data class SettingsUiState(
     val importResult: InboxImportResult? = null,
     val importRange: SmsImportRange = SmsImportRange.DEFAULT,
     /** Inclusive start date for [SmsImportRange.CUSTOM]; null until chosen. */
-    val customImportDate: LocalDate? = null,
+    val customImportFrom: LocalDate? = null,
+    /** Inclusive end date for [SmsImportRange.CUSTOM]; null until chosen. */
+    val customImportTo: LocalDate? = null,
     val deviceCapability: DeviceCapabilityAssessment? = null,
     val modelStatus: LocalModelStatus = LocalModelStatus.NotDownloaded,
     val localModelId: String = ParserSettings.DEFAULT_LOCAL_MODEL_ID,
     val localModelSizeBytes: Long = 0L,
+    /** True when the model lives in the shared Downloads folder. */
+    val modelStorageShared: Boolean = false,
+    /** Human-readable active model directory, for the storage status line. */
+    val modelStoragePath: String = "",
     val modelBusy: Boolean = false,
     val counts: SetupCounts = SetupCounts(),
     val countsLoading: Boolean = false,

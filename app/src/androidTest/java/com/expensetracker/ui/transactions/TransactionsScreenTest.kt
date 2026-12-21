@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -68,41 +69,6 @@ class TransactionsScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val today = LocalDate.of(2026, 11, 25)
-
-    // --- Needs Review banner ------------------------------------------------
-
-    @Test
-    fun reviewBannerShowsThePendingCountAndOpensTheQueue() {
-        var opened = false
-        setFeed(
-            state = feedState(
-                pendingReviewCount = 3,
-                items = listOf(item(profileName = "CIB 4017")),
-            ),
-            onOpenReviewQueue = { opened = true },
-        )
-
-        composeRule.onNodeWithTag("transactions_review_banner").assertIsDisplayed()
-        composeRule.onNodeWithText("3 messages need review").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("transactions_review_banner").performClick()
-        assertTrue(opened)
-    }
-
-    @Test
-    fun reviewBannerIsHiddenAtZero() {
-        setFeed(state = feedState(pendingReviewCount = 0, items = listOf(item())))
-
-        composeRule.onNodeWithTag("transactions_review_banner").assertDoesNotExist()
-        composeRule.onNodeWithText("1 message needs review").assertDoesNotExist()
-    }
-
-    @Test
-    fun reviewBannerUsesSingularCopyForOneItem() {
-        setFeed(state = feedState(pendingReviewCount = 1, items = listOf(item())))
-
-        composeRule.onNodeWithText("1 message needs review").assertIsDisplayed()
-    }
 
     // --- Rows ---------------------------------------------------------------
 
@@ -177,14 +143,14 @@ class TransactionsScreenTest {
 
     @Test
     fun loadingStateShowsProgressWithoutAnEmptyState() {
-        setFeed(state = TransactionsUiState(loading = true, pendingReviewCount = 0))
+        setFeed(state = TransactionsUiState(loading = true))
 
         composeRule.onNodeWithTag("transactions_empty").assertDoesNotExist()
     }
 
     @Test
     fun emptyStateIsExplicit() {
-        setFeed(state = TransactionsUiState(loading = false, pendingReviewCount = 0))
+        setFeed(state = TransactionsUiState(loading = false))
 
         composeRule.onNodeWithTag("transactions_empty").assertIsDisplayed()
         composeRule.onNodeWithText(TransactionsText.EMPTY_TITLE).assertIsDisplayed()
@@ -206,8 +172,12 @@ class TransactionsScreenTest {
         assertTrue(cleared)
     }
 
+    /**
+     * An explicitly chosen period is a real filter: it gets a badge and a
+     * removable chip. Only the All-time default is chip-free.
+     */
     @Test
-    fun defaultMonthEmptyStateReadsAsTheNormalView() {
+    fun explicitMonthSelectionReadsAsAnActiveFilter() {
         setFeed(
             state = feedState(
                 items = emptyList(),
@@ -220,11 +190,14 @@ class TransactionsScreenTest {
         )
 
         composeRule.onNodeWithTag("transactions_empty").assertIsDisplayed()
-        composeRule.onNodeWithText(TransactionsText.EMPTY_FILTERED_TITLE).assertDoesNotExist()
+        composeRule.onNodeWithText(TransactionsText.EMPTY_FILTERED_TITLE).assertIsDisplayed()
         composeRule.onNodeWithTag("transactions_summary")
-            .assertTextContains(TransactionsText.defaultMonthCountLabel(0))
-        composeRule.onNodeWithTag("transactions_filter_badge").assertDoesNotExist()
-        composeRule.onNodeWithTag("filter_active_date").assertDoesNotExist()
+            .assertTextContains(TransactionsText.countLabel(0, filtered = true))
+        // The badge is a bare outline; the filter button's description is the
+        // accessible "active" signal.
+        composeRule.onNodeWithContentDescription(TransactionsText.FILTER_ACTION_ACTIVE)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_active_date").assertIsDisplayed()
     }
 
     // --- Active chips -------------------------------------------------------
@@ -597,127 +570,10 @@ class TransactionsScreenTest {
         assertEquals("p1", setupProfileId)
     }
 
-    // --- Review back stack --------------------------------------------------
-
-    @Test
-    fun reviewQueueAndDetailUnwindBackToTheFeed() {
-        setReviewNavigation(initialReviewItemId = null)
-
-        composeRule.onNodeWithTag("fake_feed").assertIsDisplayed()
-        composeRule.onNodeWithTag("fake_open_queue").performClick()
-        composeRule.onNodeWithTag("fake_queue").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("fake_open_r1").performClick()
-        composeRule.onNodeWithTag("fake_detail_r1").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("fake_back_detail").performClick()
-        composeRule.onNodeWithTag("fake_queue").assertIsDisplayed()
-
-        pressSystemBack()
-        composeRule.onNodeWithTag("fake_feed").assertIsDisplayed()
-    }
-
-    @Test
-    fun systemBackFromDetailReturnsToTheQueue() {
-        setReviewNavigation(initialReviewItemId = null)
-        composeRule.onNodeWithTag("fake_open_queue").performClick()
-        composeRule.onNodeWithTag("fake_open_r1").performClick()
-
-        pressSystemBack()
-        composeRule.onNodeWithTag("fake_queue").assertIsDisplayed()
-
-        pressSystemBack()
-        composeRule.onNodeWithTag("fake_feed").assertIsDisplayed()
-    }
-
-    @Test
-    fun approvedDetailFinishesBackToTheQueue() {
-        setReviewNavigation(initialReviewItemId = null)
-        composeRule.onNodeWithTag("fake_open_queue").performClick()
-        composeRule.onNodeWithTag("fake_open_r1").performClick()
-
-        composeRule.onNodeWithTag("fake_finish").performClick()
-        composeRule.onNodeWithTag("fake_queue").assertIsDisplayed()
-    }
-
-    @Test
-    fun notificationDeepLinkOpensTheDetailAndIsConsumedOnce() {
-        var consumed = 0
-        composeRule.setContent {
-            ExpensesTrackerTheme {
-                TransactionReviewNavigation(
-                    initialReviewItemId = "r7",
-                    onInitialReviewConsumed = { consumed += 1 },
-                    feed = { openQueue -> FakeFeed(openQueue) },
-                    queue = { onBack, onOpen -> FakeQueue(onBack, onOpen) },
-                    detail = { id, onBack, onFinished -> FakeDetail(id, onBack, onFinished) },
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("fake_detail_r7").assertIsDisplayed()
-        composeRule.waitForIdle()
-        assertEquals(1, consumed)
-
-        pressSystemBack()
-        composeRule.onNodeWithTag("fake_queue").assertIsDisplayed()
-    }
-
-    @Test
-    fun reselectingTheTransactionsTabResetsTheReviewStack() {
-        val resetSignal = mutableIntStateOf(0)
-        composeRule.setContent {
-            ExpensesTrackerTheme {
-                TransactionReviewNavigation(
-                    initialReviewItemId = null,
-                    onInitialReviewConsumed = {},
-                    resetSignal = resetSignal.intValue,
-                    feed = { openQueue -> FakeFeed(openQueue) },
-                    queue = { onBack, onOpen -> FakeQueue(onBack, onOpen) },
-                    detail = { id, onBack, onFinished -> FakeDetail(id, onBack, onFinished) },
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("fake_open_queue").performClick()
-        composeRule.onNodeWithTag("fake_open_r1").performClick()
-        composeRule.onNodeWithTag("fake_detail_r1").assertIsDisplayed()
-
-        composeRule.runOnIdle { resetSignal.intValue = 1 }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("fake_feed").assertIsDisplayed()
-    }
-
-    @Test
-    fun reviewRouteSurvivesStateRestoration() {
-        val restorationTester = StateRestorationTester(composeRule)
-        restorationTester.setContent {
-            ExpensesTrackerTheme {
-                TransactionReviewNavigation(
-                    initialReviewItemId = null,
-                    onInitialReviewConsumed = {},
-                    feed = { openQueue -> FakeFeed(openQueue) },
-                    queue = { onBack, onOpen -> FakeQueue(onBack, onOpen) },
-                    detail = { id, onBack, onFinished -> FakeDetail(id, onBack, onFinished) },
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("fake_open_queue").performClick()
-        composeRule.onNodeWithTag("fake_open_r1").performClick()
-        composeRule.onNodeWithTag("fake_detail_r1").assertIsDisplayed()
-
-        restorationTester.emulateSavedInstanceStateRestore()
-
-        composeRule.onNodeWithTag("fake_detail_r1").assertIsDisplayed()
-    }
-
     // --- Harness ------------------------------------------------------------
 
     private fun setFeed(
         state: TransactionsUiState,
-        onOpenReviewQueue: () -> Unit = {},
         onClearFilters: () -> Unit = {},
         onSelectProfile: (ProfileFilter) -> Unit = {},
         onSelectCategory: (String?) -> Unit = {},
@@ -747,38 +603,15 @@ class TransactionsScreenTest {
                     actions = actions,
                     snackbarHostState = snackbar,
                     onEdit = {},
-                    onOpenReviewQueue = onOpenReviewQueue,
                 )
             }
         }
-    }
-
-    private fun setReviewNavigation(initialReviewItemId: String?) {
-        composeRule.setContent {
-            ExpensesTrackerTheme {
-                TransactionReviewNavigation(
-                    initialReviewItemId = initialReviewItemId,
-                    onInitialReviewConsumed = {},
-                    feed = { openQueue -> FakeFeed(openQueue) },
-                    queue = { onBack, onOpen -> FakeQueue(onBack, onOpen) },
-                    detail = { id, onBack, onFinished -> FakeDetail(id, onBack, onFinished) },
-                )
-            }
-        }
-    }
-
-    private fun pressSystemBack() {
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
     }
 
     private fun feedState(
         items: List<TransactionListItem>,
         filter: TransactionFilter = TransactionFilter.ALL,
         filterOptions: TransactionFilterOptions = TransactionFilterOptions(),
-        pendingReviewCount: Int = 0,
         availableInvoicePeriods: List<InvoicePeriod> = emptyList(),
         invoiceFilterHint: InvoiceFilterHint? = null,
         preset: DateRangePreset = DateRangePreset.ALL_TIME,
@@ -790,7 +623,6 @@ class TransactionsScreenTest {
         filterOptions = filterOptions,
         filter = filter,
         preset = preset,
-        pendingReviewCount = pendingReviewCount,
         availableInvoicePeriods = availableInvoicePeriods,
         invoiceFilterHint = invoiceFilterHint,
     )
@@ -894,41 +726,5 @@ class TransactionsScreenTest {
 
     private companion object {
         val FIXED_INSTANT: Instant = Instant.parse("2026-11-25T09:05:00Z")
-    }
-}
-
-@Composable
-private fun FakeFeed(onOpenQueue: () -> Unit) {
-    Column(modifier = Modifier.testTag("fake_feed")) {
-        Text("Feed")
-        TextButton(onClick = onOpenQueue, modifier = Modifier.testTag("fake_open_queue")) {
-            Text("Open queue")
-        }
-    }
-}
-
-@Composable
-private fun FakeQueue(onBack: () -> Unit, onOpen: (String) -> Unit) {
-    Column(modifier = Modifier.testTag("fake_queue")) {
-        Text("Queue")
-        TextButton(onClick = { onOpen("r1") }, modifier = Modifier.testTag("fake_open_r1")) {
-            Text("Open r1")
-        }
-        TextButton(onClick = onBack, modifier = Modifier.testTag("fake_back_queue")) {
-            Text("Back")
-        }
-    }
-}
-
-@Composable
-private fun FakeDetail(id: String, onBack: () -> Unit, onFinished: () -> Unit) {
-    Column(modifier = Modifier.testTag("fake_detail_$id")) {
-        Text("Detail $id")
-        TextButton(onClick = onBack, modifier = Modifier.testTag("fake_back_detail")) {
-            Text("Back")
-        }
-        TextButton(onClick = onFinished, modifier = Modifier.testTag("fake_finish")) {
-            Text("Approve")
-        }
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.expensetracker.data.repository.ReviewDetail
-import com.expensetracker.data.repository.ReviewQueueEntry
 import com.expensetracker.domain.model.ReviewItem
 import com.expensetracker.domain.model.ReviewParsedDraft
 import com.expensetracker.domain.model.ReviewReason
@@ -24,9 +23,9 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Captures light/dark/font-scale-1.3 evidence for the review surfaces while
- * they are not yet wired into T11 navigation. Files are written to the app's
- * external files directory and pulled by the validation script.
+ * Captures light/dark/font-scale-1.3 evidence for the shared review form that
+ * Sync status now hosts. Files are written to the app's external files
+ * directory and pulled by the validation script.
  */
 class ReviewScreenshotTest {
 
@@ -34,12 +33,11 @@ class ReviewScreenshotTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private data class Shot(
-        val detail: Boolean,
         val dark: Boolean,
         val fontScale: Float,
     )
 
-    private val config = mutableStateOf(Shot(detail = false, dark = false, fontScale = 1f))
+    private val config = mutableStateOf(Shot(dark = false, fontScale = 1f))
 
     @Test
     fun capturesReviewSurfacesInLightDarkAndLargeFont() {
@@ -52,36 +50,19 @@ class ReviewScreenshotTest {
                         fontScale = shot.fontScale,
                     ),
                 ) {
-                    if (shot.detail) {
-                        ReviewDetailContent(
-                            state = ReviewDetailUiState(loading = false, detail = detail()),
-                            onBack = {},
-                            onApprove = {},
-                            onReject = {},
-                        )
-                    } else {
-                        ReviewQueueContent(
-                            state = ReviewQueueUiState(
-                                loading = false,
-                                entries = listOf(
-                                    entry("r1", ReviewReason.LOW_CONFIDENCE, 0.6),
-                                    entry("r2", ReviewReason.PARSE_FAILURE, 0.0),
-                                ),
-                            ),
-                            onBack = {},
-                            onOpenReview = {},
-                        )
-                    }
+                    ReviewDetailContent(
+                        state = ReviewDetailUiState(loading = false, detail = detail()),
+                        onBack = {},
+                        onApprove = {},
+                        onReject = {},
+                    )
                 }
             }
         }
 
-        capture("review_queue_light.png", Shot(detail = false, dark = false, fontScale = 1f))
-        capture("review_queue_dark.png", Shot(detail = false, dark = true, fontScale = 1f))
-        capture("review_queue_font1.3.png", Shot(detail = false, dark = false, fontScale = 1.3f))
-        capture("review_detail_light.png", Shot(detail = true, dark = false, fontScale = 1f))
-        capture("review_detail_dark.png", Shot(detail = true, dark = true, fontScale = 1f))
-        capture("review_detail_font1.3.png", Shot(detail = true, dark = false, fontScale = 1.3f))
+        capture("review_detail_light.png", Shot(dark = false, fontScale = 1f))
+        capture("review_detail_dark.png", Shot(dark = true, fontScale = 1f))
+        capture("review_detail_font1.3.png", Shot(dark = false, fontScale = 1.3f))
     }
 
     private fun capture(name: String, shot: Shot) {
@@ -100,21 +81,6 @@ class ReviewScreenshotTest {
         }
         assertTrue("Missing screenshot $name", file.length() > 0L)
     }
-
-    private fun entry(
-        id: String,
-        reason: ReviewReason,
-        confidence: Double,
-    ): ReviewQueueEntry = ReviewQueueEntry(
-        reviewItemId = id,
-        rawSmsId = id.removePrefix("r").toLong(),
-        reason = reason,
-        confidence = confidence,
-        sender = "CIB",
-        receivedAt = Instant.parse("2026-11-25T09:05:00Z"),
-        merchant = if (reason == ReviewReason.LOW_CONFIDENCE) "Flash Technolog" else null,
-        createdAt = Instant.parse("2026-11-25T09:05:00Z"),
-    )
 
     private fun detail(): ReviewDetail = ReviewDetail(
         item = ReviewItem(

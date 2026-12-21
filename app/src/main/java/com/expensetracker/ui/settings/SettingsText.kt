@@ -54,9 +54,10 @@ object SettingsText {
     const val IMPORT_IN_PROGRESS = "Scanning the inbox..."
     const val IMPORT_BUTTON = "Import messages"
     const val READ_PERMISSION_BUTTON = "Allow inbox access"
-    const val CUSTOM_DATE_LABEL = "Import from"
-    const val CUSTOM_DATE_PLACEHOLDER = "Choose a date"
-    const val CUSTOM_DATE_MISSING = "Choose a date to import from."
+    const val CUSTOM_DATE_LABEL = "Import range"
+    const val CUSTOM_DATE_PLACEHOLDER = "Choose both dates"
+    const val CUSTOM_DATE_MISSING = "Choose a start and end date to import."
+    const val CUSTOM_RANGE_SEPARATOR = " – "
     const val HELP_DIALOG_CLOSE = "Close"
 
     const val MODEL_KEEP_OPEN_NOTE = "Keep this screen open while the model downloads."

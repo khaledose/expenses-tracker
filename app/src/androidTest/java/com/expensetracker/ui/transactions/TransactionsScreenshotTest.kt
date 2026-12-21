@@ -107,7 +107,6 @@ class TransactionsScreenshotTest {
                                 actions = TransactionsActions(),
                                 snackbarHostState = remember { SnackbarHostState() },
                                 onEdit = {},
-                                onOpenReviewQueue = {},
                             )
                         }
                     }
@@ -257,7 +256,6 @@ class TransactionsScreenshotTest {
                 from = LocalDate.of(2026, 11, 1),
                 toInclusive = LocalDate.of(2026, 11, 25),
             ),
-            pendingReviewCount = 2,
             availableInvoicePeriods = if (shot.setup) emptyList() else periods,
             invoiceFilterHint = if (shot.setup) {
                 InvoiceFilterHint.SetupRequired(

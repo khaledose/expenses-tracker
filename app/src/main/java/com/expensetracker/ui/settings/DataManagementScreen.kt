@@ -64,13 +64,14 @@ internal fun DataManagementContent(
     SettingsSection(
         title = "Delete all data",
         supporting = "Removes message copies, transactions, review items, budgets, cards, " +
-            "categories, settings, secret keys, and the downloaded local model.",
+            "categories, settings, and secret keys. The downloaded AI model is kept.",
         showDivider = false,
         modifier = Modifier.testTag("section_delete_all"),
     ) {
         Text(
             text = "Afterwards the app re-seeds the installed banks, the default categories, " +
-                "and the Cash profile, exactly like a fresh install. This cannot be undone.",
+                "and the Cash profile, exactly like a fresh install. The local model stays " +
+                "downloaded. This cannot be undone.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -135,7 +136,8 @@ internal fun DeleteAllDialog(
             Column {
                 Text(
                     text = "This permanently removes every transaction, message copy, " +
-                        "review item, budget, profile, category edit, and setting. " +
+                        "review item, budget, profile, category edit, and setting. The " +
+                        "downloaded AI model is not removed. " +
                         "Type ${DataManagementViewModel.CONFIRMATION_PHRASE} to confirm.",
                     style = MaterialTheme.typography.bodyMedium,
                 )

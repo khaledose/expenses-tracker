@@ -5,7 +5,6 @@ import com.expensetracker.data.repository.TransactionFilterOptions
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
 import com.expensetracker.domain.model.InvoicePeriod
-import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.TransactionFilter
 import com.expensetracker.domain.model.TransactionListItem
 import com.expensetracker.domain.model.TransactionSort
@@ -35,8 +34,6 @@ data class TransactionsUiState(
     val filter: TransactionFilter = TransactionFilter.ALL,
     val preset: DateRangePreset = DateRangePreset.ALL_TIME,
     val customRange: DateRange = DateRange(null, null),
-    /** Pending review items; drives the Needs Review banner. */
-    val pendingReviewCount: Int = 0,
     /**
      * T14 hook. The billing module populates invoice windows once a credit
      * profile has a valid cycle; until then the sheet shows [invoiceFilterHint].
@@ -55,25 +52,12 @@ data class TransactionsUiState(
     val hasMore: Boolean get() = items.size < totalCount
 
     /**
-     * The normal first view: this month, newest first, no other narrowing.
-     * It is a period default, not a user-applied filter, so it must not show an
-     * active-filter badge or a removable chip, and an empty feed should read
-     * "No transactions this month" rather than "No matches".
+     * True when the user narrowed the feed. The normal first view is All time
+     * with no chips, so selecting any period (including This month) is an
+     * explicit filter and gets a removable chip.
      */
-    val isDefaultMonthView: Boolean
-        get() = preset == DateRangePreset.THIS_MONTH &&
-            filter.invoicePeriod == null &&
-            filter.profile == ProfileFilter.All &&
-            filter.categoryId == null &&
-            filter.merchantId == null &&
-            !filter.hasAmountRange &&
-            filter.syncState == null
-
-    /** True only when the user narrowed the feed beyond the month default. */
-    val isFiltered: Boolean get() = filter.isActive && !isDefaultMonthView
+    val isFiltered: Boolean get() = filter.isActive
 
     /** Current feed order; sorting lives on the filter so pagination agrees. */
     val sort: TransactionSort get() = filter.sort
-
-    val showReviewBanner: Boolean get() = pendingReviewCount > 0
 }

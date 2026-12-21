@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /**
  * `MIGRATION_6_7` on a v6-shaped `merchants` table.
@@ -18,6 +19,7 @@ import org.robolectric.RuntimeEnvironment
  * added, existing rows survive with a null key, and the lookup index exists.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class Migration6To7Test {
 
     @Test

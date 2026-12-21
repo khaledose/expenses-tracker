@@ -4,9 +4,6 @@ import com.expensetracker.data.repository.InvoiceProfile
 import com.expensetracker.data.repository.InvoiceRepository
 import com.expensetracker.data.repository.TransactionEditorOptions
 import com.expensetracker.data.repository.TransactionEditorOptionsStore
-import com.expensetracker.data.repository.ReviewDetail
-import com.expensetracker.data.repository.ReviewQueueEntry
-import com.expensetracker.data.repository.ReviewQueueStore
 import com.expensetracker.data.repository.TransactionEditor
 import com.expensetracker.data.repository.TransactionFeedStore
 import com.expensetracker.data.repository.TransactionFilterOption
@@ -15,6 +12,7 @@ import com.expensetracker.data.repository.TransactionFilterOptionsStore
 import com.expensetracker.data.sync.SyncScheduler
 import com.expensetracker.domain.billing.BillingClock
 import com.expensetracker.domain.model.Category
+import com.expensetracker.domain.model.CategoryRecord
 import com.expensetracker.domain.model.Channel
 import com.expensetracker.domain.model.DateRange
 import com.expensetracker.domain.model.DateRangePreset
@@ -25,6 +23,7 @@ import com.expensetracker.domain.model.ManualTransaction
 import com.expensetracker.domain.model.OutboxState
 import com.expensetracker.domain.model.ParseStatus
 import com.expensetracker.domain.model.ParserMode
+import com.expensetracker.domain.model.Profile
 import com.expensetracker.domain.model.ProfileFilter
 import com.expensetracker.domain.model.ProfileType
 import com.expensetracker.domain.model.TimePrecision
@@ -64,7 +63,6 @@ class TransactionsViewModelTest {
     private lateinit var filterOptionsStore: FakeFilterOptionsStore
     private lateinit var invoiceRepository: FakeInvoiceRepository
     private lateinit var editorOptionsStore: FakeEditorOptionsStore
-    private lateinit var reviewQueueStore: FakeReviewQueueStore
     private lateinit var editor: FakeTransactionEditor
     private lateinit var manualAlerts: FakeManualAlertHook
     private lateinit var syncScheduler: FakeSyncScheduler
@@ -77,7 +75,6 @@ class TransactionsViewModelTest {
         filterOptionsStore = FakeFilterOptionsStore()
         invoiceRepository = FakeInvoiceRepository()
         editorOptionsStore = FakeEditorOptionsStore()
-        reviewQueueStore = FakeReviewQueueStore()
         editor = FakeTransactionEditor()
         manualAlerts = FakeManualAlertHook()
         syncScheduler = FakeSyncScheduler()
@@ -89,7 +86,6 @@ class TransactionsViewModelTest {
         invoiceRepository = invoiceRepository,
         billingClock = BillingClock { today },
         editorOptionsStore = editorOptionsStore,
-        reviewQueueStore = reviewQueueStore,
         editor = editor,
         manualAlerts = manualAlerts,
         syncScheduler = syncScheduler,
@@ -148,8 +144,13 @@ class TransactionsViewModelTest {
             assertEquals(listOf(TransactionsViewModel.PAGE_SIZE), feedStore.requestedLimits)
         }
 
+    /**
+     * Regression: an approved or imported row often carries a bank date from
+     * an earlier month. The first view must show it without the user changing
+     * a filter, otherwise a just-parsed transaction looks lost.
+     */
     @Test
-    fun defaultViewIsThisMonthNewestFirst() =
+    fun defaultViewShowsEveryDateNewestFirst() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             feedStore.items.value = listOf(
                 item(occurredOn = LocalDate.of(2026, 10, 31)),
@@ -159,13 +160,12 @@ class TransactionsViewModelTest {
 
             val state = loadedViewModel().uiState.value
 
-            assertEquals(DateRangePreset.THIS_MONTH, state.preset)
-            assertEquals(LocalDate.of(2026, 11, 1), state.filter.from)
-            assertEquals(LocalDate.of(2026, 11, 26), state.filter.toInclusive)
+            assertEquals(DateRangePreset.ALL_TIME, state.preset)
+            assertNull(state.filter.from)
+            assertNull(state.filter.toInclusive)
             assertEquals(TransactionSort.NEWEST, state.filter.sort)
-            assertEquals(2, state.items.size)
-            assertEquals(2, state.totalCount)
-            assertTrue(state.isDefaultMonthView)
+            assertEquals(3, state.items.size)
+            assertEquals(3, state.totalCount)
             assertFalse(state.isFiltered)
         }
 
@@ -329,22 +329,6 @@ class TransactionsViewModelTest {
         }
 
     @Test
-    fun reviewCountDrivesTheBannerAndHidesAtZero() =
-        runTest(mainDispatcherRule.testDispatcher.scheduler) {
-            reviewQueueStore.count.value = 3
-
-            val viewModel = loadedViewModel()
-            assertEquals(3, viewModel.uiState.value.pendingReviewCount)
-            assertTrue(viewModel.uiState.value.showReviewBanner)
-
-            reviewQueueStore.count.value = 0
-            advanceUntilIdle()
-
-            assertEquals(0, viewModel.uiState.value.pendingReviewCount)
-            assertFalse(viewModel.uiState.value.showReviewBanner)
-        }
-
-    @Test
     fun filterOptionsAreCollectedFromTheStore() =
         runTest(mainDispatcherRule.testDispatcher.scheduler) {
             filterOptionsStore.options.value = TransactionFilterOptions(
@@ -439,8 +423,7 @@ class TransactionsViewModelTest {
             assertEquals(LocalDate.of(2026, 11, 1), state.filter.from)
             assertEquals(LocalDate.of(2026, 11, 25), state.filter.toInclusive)
             assertEquals(2, state.items.size)
-            assertTrue(state.isDefaultMonthView)
-            assertFalse(state.isFiltered)
+            assertTrue(state.isFiltered)
         }
 
     @Test
@@ -714,6 +697,66 @@ class TransactionsViewModelTest {
             assertTrue(state.availableInvoicePeriods.isEmpty())
         }
 
+    /**
+     * Regression: the editor options used to be collected in the same
+     * coroutine as the never-completing invoice-profiles flow, so the pickers
+     * stayed empty for the whole session.
+     */
+    @Test
+    fun editorPickerOptionsReachTheStateWhileInvoiceProfilesKeepEmitting() =
+        runTest(mainDispatcherRule.testDispatcher.scheduler) {
+            editorOptionsStore.options.value = TransactionEditorOptions(
+                profiles = listOf(
+                    Profile(
+                        id = "cash-1",
+                        groupId = "group-cash",
+                        type = ProfileType.CASH,
+                        name = "Cash wallet",
+                        bankId = null,
+                        last4 = null,
+                        billingStartDay = null,
+                        billingCycleDays = null,
+                        autoCreated = false,
+                        needsSetup = false,
+                        createdAt = Instant.parse("2026-11-01T00:00:00Z"),
+                        updatedAt = Instant.parse("2026-11-01T00:00:00Z"),
+                    ),
+                ),
+                categories = listOf(
+                    CategoryRecord(
+                        id = "cat-groceries",
+                        systemKey = Category.GROCERIES.name,
+                        name = "Groceries",
+                        icon = "cart",
+                        color = "#006B57",
+                        createdAt = Instant.parse("2026-11-01T00:00:00Z"),
+                        updatedAt = Instant.parse("2026-11-01T00:00:00Z"),
+                    ),
+                ),
+            )
+
+            val viewModel = loadedViewModel()
+
+            val state = viewModel.uiState.value
+            assertEquals(1, state.editorOptions.categories.size)
+            assertEquals("Groceries", state.editorOptions.categories.single().name)
+            assertEquals("cash-1", state.editorOptions.cashProfileId)
+
+            // A fresh invoice emission must not starve the pickers any more.
+            invoiceRepository.profiles.value = listOf(
+                InvoiceProfile(
+                    id = "card-1",
+                    name = "Visa",
+                    type = ProfileType.CREDIT,
+                    billingStartDay = 21,
+                    billingCycleDays = 30,
+                ),
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, viewModel.uiState.value.editorOptions.categories.size)
+        }
+
     private fun edit(): TransactionEdit = TransactionEdit(
         amountMinor = 8721,
         currency = "EGP",
@@ -861,18 +904,9 @@ private class FakeInvoiceRepository : InvoiceRepository {
 }
 
 private class FakeEditorOptionsStore : TransactionEditorOptionsStore {
-    override fun observeOptions(): Flow<TransactionEditorOptions> =
-        MutableStateFlow(TransactionEditorOptions())
-}
+    val options = MutableStateFlow(TransactionEditorOptions())
 
-private class FakeReviewQueueStore : ReviewQueueStore {
-    val count = MutableStateFlow(0)
-
-    override fun observeQueue(): Flow<List<ReviewQueueEntry>> = MutableStateFlow(emptyList())
-
-    override fun observeCount(): Flow<Int> = count
-
-    override suspend fun loadDetail(reviewItemId: String): ReviewDetail? = null
+    override fun observeOptions(): Flow<TransactionEditorOptions> = options
 }
 
 private class FakeManualAlertHook : ManualTransactionAlertHook {

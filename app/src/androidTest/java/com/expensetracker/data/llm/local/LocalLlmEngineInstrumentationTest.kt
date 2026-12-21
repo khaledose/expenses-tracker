@@ -53,7 +53,7 @@ class LocalLlmEngineInstrumentationTest {
     fun realEngineReturnsExtractableJsonForSyntheticMessage() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = DefaultLocalModelManager(
-            modelsDir = File(context.filesDir, "models"),
+            modelsDir = { File(context.filesDir, "models") },
             artifact = LocalModelArtifacts.GEMMA_4_E4B,
         )
         manager.refresh()

@@ -899,3 +899,98 @@ Consequences recorded here so the tradeoff is explicit:
   3.8 GiB and now fails the gate, so validating local inference requires raising
   the AVD to 8 GB RAM and freeing about 8 GB of disk. Until that run happens,
   `E2E_RESULTS.md` treats the local path as historical evidence only.
+
+## v8 - Local model in shared Downloads storage
+
+- **The model lives in `Download/ExpensesTracker/models`, not app-private
+  storage.** Android deletes app-private files on uninstall, so a 3.66 GB model
+  would have to be re-downloaded after a reinstall. `ModelStorageLocation`
+  resolves the shared directory when the app may write there and otherwise falls
+  back to `filesDir/models`; the Parser page names which one is active.
+- **All files access is a deliberate tradeoff.** API 30+ needs
+  `MANAGE_EXTERNAL_STORAGE` for a public directory path; API 29 uses
+  `requestLegacyExternalStorage` and API 26-28 use `WRITE_EXTERNAL_STORAGE`.
+  `MANAGE_EXTERNAL_STORAGE` makes the app ineligible for Play distribution. This
+  is a personal, sideloaded ledger; `docs/PLAY_STORE.md` records the constraint.
+- **The model is not user data.** "Delete all data" no longer deletes it; the
+  Parser page owns "Delete model". The model is non-secret and its checksum
+  sidecar is verified on startup.
+- **Migration is explicit.** When shared storage becomes available, the Parser
+  page offers "Move existing model here"; a 3.66 GB copy never runs silently at
+  startup. `LocalModelManager.adoptLegacyModel` verifies the checksum, promotes
+  atomically, then removes the private copy.
+
+## v8 - Review lives in Sync status
+
+- **Transactions has no review surface.** The Needs Review banner, the queue
+  screen, and the feed/queue/detail back stack are removed. `ProcessingStatusStore`
+  rows carry a typed `ProcessingTarget`, and the six Sync status lists are the
+  queue.
+- **The message detail is the only body surface.** It replaces the review detail
+  and extends it to Received, Parsed, Synced, and Pending rows. Raw SMS may be
+  rendered only there; lists still project sender, date, and state.
+- **Actions are per status.** Received: parse again / delete message (the
+  transaction survives via `ON DELETE SET NULL`). Parsed: delete transaction
+  (its outbox row goes with it). Awaiting review / Failed: approve / reject
+  through the existing `ReviewApprovalGateway`. Synced: remove from list.
+  Pending: sync now / remove from queue (the transaction stays local).
+- **Notification deep links retarget.** Review and parse-failure notifications
+  open Settings → Sync status with that review item instead of the Transactions
+  tab.
+
+## v8 - Money direction colours
+
+- `moneyTone(Direction)` is pure and tests the mapping; `moneyColor` renders it
+  with theme roles: expense `error` red, income `primary` green, unknown
+  `onSurfaceVariant`. The status word remains the state signal, so colour is
+  never the only cue and no raw hex is introduced.
+
+## v8 - One picker per closed range
+
+- **Custom SMS import is a range.** `SmsImportRange.canImport` requires both
+  bounds and rejects a reversed range; `upperBoundExclusive` returns midnight
+  after the inclusive end day. `SmsInboxReader` and `SmsInboxImporter` gained a
+  matching exclusive upper bound.
+- **A fixed budget is one range.** The form shows a single "Period range" field
+  and one `DateRangePicker`; every-N-days budgets keep their single start date.
+
+## v8 - Editor field alignment
+
+- Amount and Currency share `MaterialTheme.typography.Amount` and a 56 dp
+  minimum height, with one shared error line below the row. Per-field supporting
+  text made the boxes different heights whenever only one side was invalid.
+
+## v8 - Editor pickers were starving
+
+- `TransactionsViewModel` collected `TransactionEditorOptionsStore` after a
+  never-completing invoice-profile collector in the same coroutine, so the
+  category and wallet pickers stayed empty for the whole session. The collector
+  now has its own `viewModelScope.launch`, and a regression test asserts options
+  reach the state while invoice emissions continue.
+
+## v8 - Transactions opens on the whole ledger
+
+- **The This month default hid just-parsed rows.** Bank bodies carry their own
+  date, and imported inbox messages or approved review items routinely arrive
+  with a date from an earlier month. On the first day of a month the old default
+  showed "No transactions this month" while a parsed row sat in Room, which read
+  as data loss. The first view is now All time + Newest first.
+- **The month is still available.** This month remains a normal period preset;
+  choosing it now shows the active-filter badge and a removable date chip, so
+  the UI is honest that a filter is applied. The dashboard keeps its own This
+  month default because it is a spending summary, not a ledger.
+
+## v8 - Message detail rhythm
+
+- **The detail was one unspaced column.** `SettingsSubpage` supplies a plain
+  content column, and the detail emitted status, headings, cards, transaction
+  fields, and action buttons back-to-back. It now opens with a tight status
+  caption, then uses `SectionHeader` (16 dp above, 8 dp below) for the original
+  message and parsed transaction, one tonal card per group, and a divider plus
+  16 dp before the actions so destructive buttons do not sit against data.
+- **The parsed card leads with merchant and amount.** Direction is written as
+  "Expense"/"Income" next to the date, so the red/green money colour is never
+  the only carrier, and the reference is a trailing line.
+- **No new components.** The fix reuses `SectionHeader`, `SettingsSubpage`,
+  theme roles, and the shared button styles; it does not add a second card or
+  text style.

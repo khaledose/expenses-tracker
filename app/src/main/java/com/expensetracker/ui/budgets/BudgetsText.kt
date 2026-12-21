@@ -46,6 +46,9 @@ object BudgetsText {
     const val INTERVAL_LABEL = "Days per period"
     const val START_LABEL = "Start date"
     const val END_LABEL = "End date"
+    const val RANGE_LABEL = "Period range"
+    const val RANGE_PLACEHOLDER = "Choose both dates"
+    const val RANGE_SEPARATOR = " – "
     const val THRESHOLD_LABEL = "Alert threshold (%)"
 
     const val PICK_CATEGORY = "Choose a category"

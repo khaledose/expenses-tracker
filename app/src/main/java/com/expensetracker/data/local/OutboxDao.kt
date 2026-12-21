@@ -25,6 +25,15 @@ interface OutboxDao {
     )
     suspend fun findByEntity(entityType: OutboxEntityType, entityId: String): OutboxEntity?
 
+    @Query("SELECT * FROM outbox WHERE id = :id")
+    suspend fun findById(id: Long): OutboxEntity?
+
+    @Query("DELETE FROM outbox WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
+
+    @Query("DELETE FROM outbox WHERE entityType = :entityType AND entityId = :entityId")
+    suspend fun deleteByEntity(entityType: OutboxEntityType, entityId: String): Int
+
     /**
      * Durable pending work for one entity type: state PENDING and either never
      * attempted or due. Oldest first so sync preserves creation order.

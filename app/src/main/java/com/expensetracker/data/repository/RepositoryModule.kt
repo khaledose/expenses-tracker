@@ -276,11 +276,13 @@ object RepositoryModule {
         reviewDao: ReviewDao,
         transactionDao: TransactionDao,
         outboxDao: OutboxDao,
+        reviewQueueStore: ReviewQueueStore,
     ): ProcessingStatusStore = RoomProcessingStatusStore(
         rawSmsDao = rawSmsDao,
         reviewDao = reviewDao,
         transactionDao = transactionDao,
         outboxDao = outboxDao,
+        reviewQueueStore = reviewQueueStore,
     )
 
     @Provides
@@ -290,7 +292,6 @@ object RepositoryModule {
         database: ExpensesDatabase,
         settingsRepository: com.expensetracker.data.settings.SettingsRepository,
         secretStore: com.expensetracker.data.secret.SecretStore,
-        localModelManager: com.expensetracker.data.llm.local.LocalModelManager,
         dedupeStore: com.expensetracker.data.notifications.NotificationDedupeStore,
         syncScheduler: com.expensetracker.data.sync.SyncScheduler,
         dailyNotificationScheduler: DailyNotificationScheduler,
@@ -299,7 +300,6 @@ object RepositoryModule {
         database = database,
         settingsRepository = settingsRepository,
         secretStore = secretStore,
-        localModelManager = localModelManager,
         dedupeStore = dedupeStore,
         syncScheduler = syncScheduler,
         dailyNotificationScheduler = dailyNotificationScheduler,

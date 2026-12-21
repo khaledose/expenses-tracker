@@ -1,18 +1,15 @@
 package com.expensetracker.ui.review
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.expensetracker.data.repository.ReviewDetail
-import com.expensetracker.data.repository.ReviewQueueEntry
 import com.expensetracker.domain.model.ReviewItem
 import com.expensetracker.domain.model.ReviewParsedDraft
 import com.expensetracker.domain.model.ReviewReason
@@ -27,9 +24,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Compose coverage for the review surfaces. The screens are hosted directly
- * with fake state/callbacks so the test does not need Hilt or the app shell
- * (T11 owns navigation wiring).
+ * Compose coverage for the shared review form, now hosted by Settings → Sync
+ * status. The screen is driven by fake state/callbacks, so no Hilt is needed.
  */
 class ReviewScreenTest {
 
@@ -37,51 +33,6 @@ class ReviewScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val body = "Synthetic body: card ending 4017 charged EGP 87.21."
-
-    @Test
-    fun queueShowsReasonSenderDateConfidenceAndMerchantButNoBody() {
-        var opened: String? = null
-        composeRule.setContent {
-            ExpensesTrackerTheme {
-                ReviewQueueContent(
-                    state = ReviewQueueUiState(
-                        loading = false,
-                        entries = listOf(
-                            entry("r1", ReviewReason.LOW_CONFIDENCE, confidence = 0.6),
-                        ),
-                    ),
-                    onBack = {},
-                    onOpenReview = { opened = it },
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("review_queue_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("Low confidence").assertIsDisplayed()
-        composeRule.onNodeWithText("60% confidence").assertIsDisplayed()
-        composeRule.onNodeWithText("Flash Technolog").assertIsDisplayed()
-        composeRule.onNodeWithText("CIB · 25 Nov 2026, 11:05").assertIsDisplayed()
-        composeRule.onAllNodesWithText(body).assertCountEquals(0)
-
-        composeRule.onNodeWithTag("review_item_r1").performClick()
-        assertEquals("r1", opened)
-    }
-
-    @Test
-    fun queueEmptyStateIsExplicit() {
-        composeRule.setContent {
-            ExpensesTrackerTheme {
-                ReviewQueueContent(
-                    state = ReviewQueueUiState(loading = false, entries = emptyList()),
-                    onBack = {},
-                    onOpenReview = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("review_queue_empty").assertIsDisplayed()
-        composeRule.onNodeWithText(ReviewText.EMPTY_TITLE).assertIsDisplayed()
-    }
 
     @Test
     fun detailShowsTheOnlyRawBodyAndPrefillsParsedFields() {
@@ -221,21 +172,6 @@ class ReviewScreenTest {
         composeRule.onNodeWithText("Enter a positive amount, for example 87.21.")
             .assertIsDisplayed()
     }
-
-    private fun entry(
-        id: String,
-        reason: ReviewReason,
-        confidence: Double,
-    ): ReviewQueueEntry = ReviewQueueEntry(
-        reviewItemId = id,
-        rawSmsId = 1L,
-        reason = reason,
-        confidence = confidence,
-        sender = "CIB",
-        receivedAt = Instant.parse("2026-11-25T09:05:00Z"),
-        merchant = "Flash Technolog",
-        createdAt = Instant.parse("2026-11-25T09:05:00Z"),
-    )
 
     private fun detail(
         parsed: ReviewParsedDraft? = parsed(),

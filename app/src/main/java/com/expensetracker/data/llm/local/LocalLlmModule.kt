@@ -16,11 +16,19 @@ object LocalLlmModule {
 
     @Provides
     @Singleton
-    fun provideLocalModelManager(
+    fun provideModelStorageLocation(
         @ApplicationContext context: Context,
+    ): ModelStorageLocation = AndroidModelStorageLocation(context)
+
+    @Provides
+    @Singleton
+    fun provideLocalModelManager(
+        storage: ModelStorageLocation,
         engineRegistry: LocalEngineRegistry,
     ): LocalModelManager = DefaultLocalModelManager(
-        modelsDir = File(context.filesDir, "models"),
+        // Resolved per access, so granting file access retargets the next
+        // refresh instead of pinning the app-private directory for the process.
+        modelsDir = { storage.dir },
         artifact = LocalModelArtifacts.GEMMA_4_E4B,
         httpClient = buildLocalModelHttpClient(),
         engineRegistry = engineRegistry,

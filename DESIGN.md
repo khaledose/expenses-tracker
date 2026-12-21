@@ -258,10 +258,15 @@ roles. Dynamic color is intentionally disabled so the ledger identity is stable.
 
 **Color rules:**
 
+- Money direction is red for an expense (`DEBIT`) and green for income
+  (`CREDIT`). Use `moneyColor`/`moneyTone`; never a raw hex. The status word
+  ("Blocked", "Pending", "Review") still carries state, so colour is never the
+  only signal.
 - Green is brand and positive money (`CREDIT`). It is not decoration.
 - Amber (`tertiary`) means pending, needs review, setup needed, or an incomplete
   step.
-- Error red means blocked or failed, not a missing permission.
+- Error red means blocked or failed, not a missing permission. The same red also
+  marks an expense amount; the status word disambiguates.
 - Synced rows get no colored status.
 - Never set colored text on a colored container; use the matching `on*` role.
 - Dividers use `outlineVariant` at full opacity, 1 px.
@@ -344,7 +349,10 @@ cards; never use arbitrary shadows for decoration.
   separated by inset dividers. No per-row card.
 - Row: merchant or category, category · wallet · origin, amount, time, and only
   the status that needs attention (Pending, Blocked, Review). Synced shows no
-  status.
+  status. The amount is `error` red for an expense and `primary` green for
+  income; unknown stays `onSurfaceVariant`.
+- There is no review banner or review stack on this surface. Review is a Sync
+  status list.
 - Default view is **This month + Newest first**. The default month is the normal
   view, not an active filter: it gets no badge and no removable chip, and an
   empty feed reads "No transactions this month". "Clear all" is the explicit
@@ -392,6 +400,10 @@ cards; never use arbitrary shadows for decoration.
   are not shown or editable here and pass through unchanged on save.
 - "Wallet" is the user-facing word for the shared `ProfilePicker`; its component,
   options, and test tags are unchanged.
+- Amount and Currency sit in one row with the same text style and minimum
+  height, and their errors render on one shared line below the row. A per-field
+  supporting line is not allowed because it makes the two boxes different
+  heights.
 - Use Material date/time pickers; never make the user type a format.
 - Sticky bottom bar with a full-width save button; inline field errors only.
 - Manual entry uses Cash by default; wallet and category pickers reuse the
@@ -408,18 +420,27 @@ cards; never use arbitrary shadows for decoration.
 - Keep Material date/time pickers, the custom-range picker, the sender-picker
   overlay, and the transaction filter bottom sheet in their standard modal form.
 
-### Review queue
+### Sync status message detail
 
-- Full-screen detail with the parsed fields prefilled, a confidence score, and
-  the original SMS body **only in this detail surface**. Never show the body in
-  the feed, list, notification, log, or sync.
-- The correction form uses the same **Type** control as the transaction editor:
-  Expense or Income only, never a raw direction. Parsed instrument type and
-  last-4 remain editable provenance fields here.
+- Review lives under Settings → Sync status. There is no review queue or review
+  banner on Transactions; the Awaiting review and Failed counters are the queue.
+- Opening any status row shows one full-screen detail. The original SMS body is
+  rendered **only there**; never in a status list, the feed, a notification, a
+  log, or the sync payload. The list carries one short line: "Message text is
+  shown only after opening a row."
+- Awaiting review and Failed reuse the transaction-editor form: parsed fields
+  prefilled, a confidence score, the same **Type** control (Expense or Income,
+  never a raw direction), and editable instrument provenance.
 - Approve is the primary action; Reject is a text/destructive action and must
   confirm because it is irreversible.
-- The queue is a flat list with reason, sender, date, and confidence. No raw body
-  in the list.
+- One action set per status:
+  - Received: Parse again, Delete message (the parsed transaction is kept).
+  - Parsed: Delete transaction (also removes its sync queue row).
+  - Awaiting review / Failed: Approve, Reject.
+  - Synced: Remove from list (the transaction stays).
+  - Pending: Sync now, Remove from queue (the transaction stays local and
+    unsynced).
+- Destructive actions confirm and explain the destination of any kept data.
 
 ### Dashboard
 
@@ -446,6 +467,9 @@ cards; never use arbitrary shadows for decoration.
 - Flat list of budget rows: category, period, spent/limit, progress bar, threshold
   marker. Over/near states use error/tertiary text, not color alone.
 - One primary action: add budget. Editing opens a full-screen form.
+- A fixed budget is one closed period chosen in one Material date-range picker;
+  the form shows a single "Period range" field (`start – end`), not two date
+  fields. Every-N-days budgets keep their single start date.
 - Ended fixed budgets remain visible with an "Ended" label and no active
   progress animation.
 
@@ -555,9 +579,9 @@ Three Settings subpages built from grouped flat lists and inset dividers.
 - Every row stays flat, 56 dp minimum, with the count right-aligned and a
   chevron; tapping it opens that list. The loading indicator sits above the rows
   and does not shift them.
-- The opened list carries one short privacy line ("Message text is never shown
-  here.") only where rows derive from SMS — Received, Failed, and Awaiting
-  review. Sync-only lists (Synced, Pending) carry no disclaimer.
+- List rows are tappable and open the message detail. Received, Parsed, Failed,
+  and Awaiting review carry one short privacy line ("Message text is shown only
+  after opening a row."); sync-only lists (Synced, Pending) carry no disclaimer.
 
 ### SMS access
 - Two compact sections only: **Permission** then **Import messages**. No long
@@ -579,9 +603,10 @@ Three Settings subpages built from grouped flat lists and inset dividers.
   Custom. Lower bounds are 00:00 `Africa/Cairo`; This week starts on the locale
   week's first day, This month on day 1, This year on 1 January, and All messages
   has no bound.
-- Custom shows the chosen date in a compact full-date field and opens a Material
-  single-date picker labelled "Import from". Cancelling keeps the previous range;
-  a custom import never runs without a chosen date.
+- Custom is one closed range: a compact field shows `start – end` and opens one
+  Material date-range picker. Both bounds are chosen in the same dialog, the end
+  date is inclusive, and the end cannot precede the start. Cancelling keeps the
+  previous range; a custom import never runs until both dates exist.
 - One "Open app settings" action per state; never duplicate it.
 
 ### Notifications

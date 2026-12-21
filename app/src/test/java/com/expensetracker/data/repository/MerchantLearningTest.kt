@@ -16,9 +16,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** The write side of merchant category learning. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class MerchantLearningTest {
 
     private val groceries = SeedData.categoryId(Category.GROCERIES)

@@ -19,6 +19,24 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!--
+        The local AI model is a multi-gigabyte, non-secret artifact kept in
+        Download/ExpensesTracker/models so it survives "Delete all data" and an
+        app reinstall. Android 11+ requires All files access for a public
+        directory path; Android 10 uses the legacy flag and Android 8-9 the
+        runtime write permission. Without the grant the app keeps the model
+        app-private instead.
+    -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!--
         SMS is core, but declaring telephony as optional keeps the app
         installable on tablets/ChromeOS where the UI can still explain that no
         SMS service is available. This also satisfies Play's implied-feature
@@ -36,8 +54,10 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
+        android:requestLegacyExternalStorage="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ExpensesTracker">
+        android:theme="@style/Theme.ExpensesTracker"
+        tools:ignore="ScopedStorage">
 
         <!-- LiteRT-LM GPU backend; optional native libraries must not block install. -->
         <uses-native-library

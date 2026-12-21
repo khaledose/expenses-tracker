@@ -1,6 +1,6 @@
 # Agent Working Agreement
 
-This repository is an Android app: bank-SMS expense ingestion with an on-device or remote LLM parser, local encrypted storage, two-level profiles/merchant mappings/categories/budgets, and an outbox-based sync engine. The current product round is v7; see `docs/REQUIREMENTS_V7_PROFILES_DASHBOARD.md`.
+This repository is an Android app: bank-SMS expense ingestion with an on-device or remote LLM parser, local encrypted storage, two-level profiles/merchant mappings/categories/budgets, and an outbox-based sync engine. The current product round is v8; see `docs/REQUIREMENTS_V8_POLISH.md`. The v7 baseline remains in `docs/REQUIREMENTS_V7_PROFILES_DASHBOARD.md`.
 
 Read these first:
 
@@ -52,7 +52,7 @@ Do not change these versions unless a build failure requires it. If you must cha
 - Work only inside the assigned phase/task. Do not implement future-phase features.
 - Read existing code before editing. Keep package structure and naming consistent.
 - Surfaces are the Dashboard, Transactions, Budgets, and Settings tabs under a bottom navigation dock. Settings is a hub with Profiles, Categories, Merchants, Parser, Sync server, Sync status, Notifications, SMS access, and Data management. Transactions supports filtering, pagination, per-row correction, and manual entry.
-- Raw SMS bodies must never be written to logs, analytics, crash reports, feed rows, notifications, or the sync API. They may be displayed only in the Review detail surface, where the user must approve or reject a parse. Update the task's validation evidence to prove no body leaked elsewhere.
+- Raw SMS bodies must never be written to logs, analytics, crash reports, feed rows, notifications, status lists, or the sync API. They may be displayed only in the Sync status message detail (Settings → Sync status → open a row), where the user can approve or reject a parse or inspect and delete the message. Update the task's validation evidence to prove no body leaked elsewhere.
 - UI work must read `DESIGN.md` and use the existing Material 3 roles, type scale, shapes, spacing, shared components, and Impeccable review pass. Do not invent a parallel design system.
 - Never commit API keys, sync tokens, model files, or `local.properties`.
 - Use `BigDecimal`/minor units for money. Never use `Double` for amounts.

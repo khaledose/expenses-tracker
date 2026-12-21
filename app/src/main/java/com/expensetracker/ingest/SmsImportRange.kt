@@ -10,9 +10,9 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 
 /**
- * Preset inbox import windows. Each range is a lower bound only: the scan runs
- * from that boundary through now, and [SmsInboxImporter.import] keeps its
- * single `from` parameter.
+ * Preset inbox import windows. Presets are a lower bound only: the scan runs
+ * from that boundary through now. **Custom** is a closed date range with both
+ * an inclusive start and an inclusive end.
  *
  * Boundaries are bank-local. A day starts at 00:00 Africa/Cairo, matching the
  * timestamp rules used everywhere else in the app:
@@ -23,7 +23,8 @@ import java.util.Locale
  * - **This month** starts on day 1.
  * - **This year** starts on 1 January.
  * - **All messages** has no lower bound.
- * - **Custom** uses the chosen date as the inclusive lower bound.
+ * - **Custom** uses the chosen start date as the inclusive lower bound and the
+ *   chosen end date as the inclusive upper bound.
  */
 enum class SmsImportRange(val label: String) {
     THIS_WEEK("This week"),
@@ -60,8 +61,28 @@ enum class SmsImportRange(val label: String) {
         return start.atStartOfDay(zone).toInstant()
     }
 
-    /** False only for [CUSTOM] before a date is chosen. */
-    fun canImport(customDate: LocalDate?): Boolean = !needsCustomDate || customDate != null
+    /**
+     * False for [CUSTOM] until both dates are chosen and the end is not before
+     * the start. Every preset is always importable.
+     */
+    fun canImport(customFrom: LocalDate?, customTo: LocalDate? = null): Boolean =
+        !needsCustomDate ||
+            (
+                customFrom != null &&
+                    customTo != null &&
+                    !customTo.isBefore(customFrom)
+                )
+
+    /**
+     * Exclusive upper bound for [CUSTOM]: midnight *after* the chosen inclusive
+     * end date, so the whole end day is imported. Null for presets and until an
+     * end date is chosen.
+     */
+    fun upperBoundExclusive(customTo: LocalDate? = null): Instant? {
+        if (this != CUSTOM) return null
+        val end = customTo ?: return null
+        return end.plusDays(1).atStartOfDay(ZoneId.of(BANK_ZONE)).toInstant()
+    }
 
     companion object {
         const val BANK_ZONE: String = "Africa/Cairo"

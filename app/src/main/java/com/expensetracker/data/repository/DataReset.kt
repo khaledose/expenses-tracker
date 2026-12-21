@@ -3,7 +3,6 @@ package com.expensetracker.data.repository
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import androidx.room.withTransaction
-import com.expensetracker.data.llm.local.LocalModelManager
 import com.expensetracker.data.local.DatabaseSeeder
 import com.expensetracker.data.local.ExpensesDatabase
 import com.expensetracker.data.notifications.NotificationDedupeStore
@@ -40,9 +39,13 @@ interface DataReset {
  * - every non-secret preference (parser, sync URL, toggles, thresholds);
  * - the API key and sync token. The database passphrase is deliberately kept:
  *   deleting it would make the encrypted file unreadable instead of empty;
- * - the downloaded local model file;
  * - the notification dedupe identities;
  * - pending one-time sync work and the daily "run now" job.
+ *
+ * What is kept:
+ * - the downloaded local model. It lives in shared Downloads storage, is not
+ *   user data, and deleting it would only force a multi-gigabyte re-download.
+ *   The Parser page owns its own "Delete model" action.
  *
  * What is restored:
  * - the installed bank list, every seeded category, the Cash group (with no
@@ -56,7 +59,6 @@ class DefaultDataReset @Inject constructor(
     private val database: ExpensesDatabase,
     private val settingsRepository: SettingsRepository,
     private val secretStore: SecretStore,
-    private val localModelManager: LocalModelManager,
     private val dedupeStore: NotificationDedupeStore,
     private val syncScheduler: SyncScheduler,
     private val dailyNotificationScheduler: DailyNotificationScheduler,
@@ -79,7 +81,8 @@ class DefaultDataReset @Inject constructor(
         settingsRepository.clearAllSettings()
         secretStore.setRemoteLlmApiKey(null)
         secretStore.setSyncToken(null)
-        localModelManager.delete()
+        // The downloaded model is intentionally kept: it is not user data and
+        // lives outside the wiped database/settings.
         dedupeStore.clear()
 
         // Re-arm the durable defaults: the periodic sync safety net and the

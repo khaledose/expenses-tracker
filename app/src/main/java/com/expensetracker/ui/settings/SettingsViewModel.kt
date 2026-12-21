@@ -6,6 +6,7 @@ import com.expensetracker.BuildConfig
 import com.expensetracker.data.llm.local.DeviceCapabilityGate
 import com.expensetracker.data.llm.local.LocalModelManager
 import com.expensetracker.data.llm.local.LocalModelStatus
+import com.expensetracker.data.llm.local.ModelStorageLocation
 import com.expensetracker.data.llm.remote.RemoteConnectionTestResult
 import com.expensetracker.data.llm.remote.RemoteCallError
 import com.expensetracker.data.llm.remote.RemoteEndpointParser
@@ -53,6 +54,7 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val secretStore: SecretStore,
     private val localModelManager: LocalModelManager,
+    private val modelStorage: ModelStorageLocation,
     private val deviceCapabilityGate: DeviceCapabilityGate,
     private val remoteModelCatalog: RemoteModelCatalog,
     private val statusStore: SetupStatusStore,
@@ -69,6 +71,8 @@ class SettingsViewModel @Inject constructor(
             localModelId = localModelManager.artifact.modelId,
             localModelSizeBytes = localModelManager.artifact.sizeBytes,
             modelStatus = localModelManager.status.value,
+            modelStorageShared = modelStorage.isShared,
+            modelStoragePath = modelStorage.dir.path,
         ),
     )
 
@@ -176,19 +180,22 @@ class SettingsViewModel @Inject constructor(
     fun importInbox() {
         if (_uiState.value.importing) return
         val state = _uiState.value
-        if (!state.importRange.canImport(state.customImportDate)) {
+        if (!state.importRange.canImport(state.customImportFrom, state.customImportTo)) {
             publishNotice(SettingsText.CUSTOM_DATE_MISSING, isError = true)
             return
         }
         val from = state.importRange.lowerBound(
             clock = clock,
-            customDate = state.customImportDate,
+            customDate = state.customImportFrom,
             firstDayOfWeek = firstDayOfWeek,
         )
+        val toExclusive = state.importRange.upperBoundExclusive(state.customImportTo)
         _uiState.update { it.copy(importing = true, importResult = null) }
         viewModelScope.launch {
             try {
-                val result = withContext(ioDispatcher) { inboxImporter.import(from = from) }
+                val result = withContext(ioDispatcher) {
+                    inboxImporter.import(from = from, toExclusive = toExclusive)
+                }
                 _uiState.update { it.copy(importing = false, importResult = result) }
                 publishNotice(SettingsText.importSummary(result))
                 loadCounts()
@@ -210,12 +217,16 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * Records the inclusive start date for [SmsImportRange.CUSTOM] and selects
-     * that range so the chosen date is visible immediately.
+     * Records the closed range for [SmsImportRange.CUSTOM] and selects that
+     * range so both chosen dates are visible immediately.
      */
-    fun setCustomImportDate(date: java.time.LocalDate) {
+    fun setCustomImportRange(from: java.time.LocalDate, to: java.time.LocalDate) {
         _uiState.update {
-            it.copy(importRange = SmsImportRange.CUSTOM, customImportDate = date)
+            it.copy(
+                importRange = SmsImportRange.CUSTOM,
+                customImportFrom = from,
+                customImportTo = to,
+            )
         }
     }
 
@@ -302,6 +313,48 @@ class SettingsViewModel @Inject constructor(
                 throw error
             } catch (_: Exception) {
                 publishNotice("Could not delete the model.", isError = true)
+            } finally {
+                _uiState.update { it.copy(modelBusy = false) }
+            }
+        }
+    }
+
+    /**
+     * One-time move of an already-downloaded app-private model into shared
+     * Downloads storage. Never runs at startup: a 3.6 GB copy must stay an
+     * explicit user action.
+     */
+    fun moveModelToSharedStorage() {
+        if (_uiState.value.modelBusy) return
+        _uiState.update { it.copy(modelBusy = true) }
+        viewModelScope.launch {
+            try {
+                val storage = withContext(ioDispatcher) {
+                    modelStorage.refresh()
+                    val adopted = localModelManager.adoptLegacyModel(modelStorage.legacyPrivateDir)
+                    localModelManager.refresh()
+                    Triple(adopted, modelStorage.isShared, modelStorage.dir.path)
+                }
+                val status = storage.first
+                _uiState.update {
+                    it.copy(
+                        modelStorageShared = storage.second,
+                        modelStoragePath = storage.third,
+                    )
+                }
+                publishNotice(
+                    if (status == LocalModelStatus.Ready) {
+                        "Model moved to shared Downloads storage."
+                    } else {
+                        "No app-private model was found to move."
+                    },
+                    isError = status != LocalModelStatus.Ready,
+                )
+                loadCounts()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                publishNotice("Could not move the model.", isError = true)
             } finally {
                 _uiState.update { it.copy(modelBusy = false) }
             }
@@ -586,7 +639,13 @@ class SettingsViewModel @Inject constructor(
         val readGranted = readPermissionChecker.isGranted()
         val flags = withContext(ioDispatcher) { readSecretFlags() }
         val capability = withContext(ioDispatcher) { deviceCapabilityGate.assess() }
-        withContext(ioDispatcher) { localModelManager.refresh() }
+        // A storage grant made in system settings only takes effect after the
+        // location is re-resolved; the model manager follows it on refresh.
+        val storage = withContext(ioDispatcher) {
+            modelStorage.refresh()
+            localModelManager.refresh()
+            modelStorage.isShared to modelStorage.dir.path
+        }
         _uiState.update {
             it.copy(
                 smsPermissionGranted = granted,
@@ -594,6 +653,8 @@ class SettingsViewModel @Inject constructor(
                 hasApiKey = flags.hasApiKey,
                 hasSyncToken = flags.hasSyncToken,
                 deviceCapability = capability,
+                modelStorageShared = storage.first,
+                modelStoragePath = storage.second,
             )
         }
     }

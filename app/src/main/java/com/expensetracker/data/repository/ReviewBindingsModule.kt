@@ -21,4 +21,8 @@ abstract class ReviewBindingsModule {
     @Binds
     @Singleton
     abstract fun bindReviewQueueStore(store: RoomReviewQueueStore): ReviewQueueStore
+
+    @Binds
+    @Singleton
+    abstract fun bindProcessingActions(actions: RoomProcessingActions): ProcessingActions
 }

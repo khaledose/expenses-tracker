@@ -5,6 +5,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -229,6 +230,25 @@ class BudgetsScreenTest {
 
         assertEquals(1, saves)
         composeRule.onNodeWithTag("screen_budgets").assertIsDisplayed()
+    }
+
+    @Test
+    fun fixedPeriodUsesOneRangeFieldAndOnePicker() {
+        setContent(baseState(groups = emptyList()))
+
+        composeRule.onNodeWithTag("budgets_add").performClick()
+        composeRule.onNodeWithTag("budget_form_period").performClick()
+        composeRule.onNodeWithTag("budget_form_period_option_FIXED").performClick()
+
+        composeRule.onNodeWithTag("budget_form_range").assertIsDisplayed()
+        composeRule.onNodeWithText(BudgetsText.RANGE_PLACEHOLDER).assertIsDisplayed()
+        composeRule.onNodeWithTag("budget_form_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("budget_form_end").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("budget_form_range").performClick()
+        composeRule.onNodeWithTag("budget_range_confirm").assertIsDisplayed()
+        // Both bounds are required, so confirm starts disabled.
+        composeRule.onNodeWithTag("budget_range_confirm").assertIsNotEnabled()
     }
 
     @Test
